@@ -472,6 +472,9 @@
     else if (h === 'recados') recadosTela();
     else if (h === 'agenda') agendaTela();
     else if (h === 'oracao') oracaoTela();
+    else if (h === 'cuidado') cuidadoTela();
+    else if (h.startsWith('c-')) cuidadoPedidoTela(h.slice(2));
+    else if (h === 'ajuda') ajudaTela();
     else if (h === 'testemunhos') testemunhosTela();
     else if (h === 'celula') celulaTela();
     else if (h === 'passos') passosTela();
@@ -585,7 +588,7 @@
         <p class="dica">${nDias >= 4 ? 'Meta da semana alcançada! Continue firme.' : 'Estudar a Palavra pelo menos 4 dias por semana faz diferença.'}</p>
         ${up ? `<a class="continuar" href="#p-${ultima}"><span><small>Continuar de onde parou</small><b>${esc(up.titulo)}${tUp ? ' · ' + esc(tUp.titulo) : ''}</b></span>${IC.seta}</a>`
           : (iProx >= 0 ? `<a class="continuar" href="#t-${cam[iProx].id}"><span><small>Comece por aqui</small><b>${esc(cam[iProx].titulo)}</b></span>${IC.seta}</a>` : '')}
-      </section><div id="iniIgreja"></div><div id="iniPush"></div></div>
+      </section><div id="iniCuidado"></div><div id="iniIgreja"></div><div id="iniPush"></div></div>
       <div class="b-lado"><div class="b-plano"><div class="secao-t"><h2>${st ? 'Hoje no seu plano' : 'Plano de leitura'}</h2><a href="#plano">${st ? 'Ver plano' : 'Escolher'}</a></div>
       ${st ? `<div class="caminho" id="hojePlano">${st.pend.length ? st.hoje.slice(0, 3).map(linhaItem).join('') : '<p class="mut">Plano concluído! 🎉 Escolha o próximo.</p>'}</div><p class="mut" style="margin:8px 0 0">${esc(st.pl.titulo)} · dia ${st.dia} de ${st.D}${st.atrasados > st.porDia ? ` · ${st.atrasados} atrasadas` : ''}</p>`
         : `<a class="atalho" href="#plano"><span class="ico">${IC.cal}</span><span><b>Escolha um plano de leitura</b><small>A Bíblia em ordem, a Bíblia inteira, o Novo Testamento e mais</small></span></a>`}</div>
@@ -619,7 +622,7 @@
         <div class="grade">${comp.map(t => { const n = t.paginas.filter(s => lidos.has(s)).length;
           return `<a class="card trilha" style="text-decoration:none;color:inherit" href="#t-${t.id}">${t.livros ? `<small class="livrostxt">${esc(t.livros)}</small>` : ''}<h3>${esc(t.titulo)}</h3><p>${esc(t.descricao)}</p>${barra(n, t.paginas.length)}<p class="mut" style="margin:6px 0 0">${n} de ${t.paginas.length} lidas</p></a>`; }).join('')}</div></div>` : ''}
 </div>`;
-    ligarCaps(app); ligarSentir(app); fotoNoAvatar($('avatarIni')); pintarIgrejaVida(); convitePush();
+    ligarCaps(app); ligarSentir(app); fotoNoAvatar($('avatarIni')); pintarIgrejaVida(); pintarCuidado(); convitePush();
     app.querySelectorAll('[data-cap-v]').forEach(b => b.onclick = () => { const [cd, c, a, z] = b.dataset.capV.split('.'); BS_BIBLIA.abrir(cd, +c, +a, +z); });
   }
 
@@ -1498,19 +1501,274 @@
     app.innerHTML = topoIg('Pedidos de oração') + `<h1>🙏 Pedidos de oração</h1>
       <p class="dia-vers">"Orai uns pelos outros" (${BS_BIBLIA.linkar('Tiago 5:16')}).</p>
       <form class="card" id="fPed"><label for="pdT">Seu pedido</label><textarea id="pdT" maxlength="1500" required style="min-height:90px"></textarea>
-        <label class="perm"><input type="radio" name="pdV" value="p" checked><span><b>Só para a liderança</b><small>Somente quem cuida da oração na igreja vê.</small></span></label>
+        <label class="perm"><input type="radio" name="pdV" value="c" checked><span><b>🔒 Só para meu líder (protegido)</b><small>Vai cifrado. Só o seu líder lê; nem o administrador nem a plataforma.</small></span></label>
         <label class="perm"><input type="radio" name="pdV" value="m"><span><b>Mural da igreja</b><small>Depois de aprovado, todos podem orar com você.</small></span></label>
-        <label style="display:flex;gap:10px;align-items:center;font-weight:400;margin-top:8px"><input type="checkbox" id="pdA" style="width:20px;height:20px"> Não mostrar meu nome</label>
-        <p class="erro" id="pdErro"></p><button class="btn pri">Enviar pedido</button></form>
+        <label style="display:flex;gap:10px;align-items:center;font-weight:400;margin-top:8px" id="pdAl"><input type="checkbox" id="pdA" style="width:20px;height:20px"> Não mostrar meu nome no mural</label>
+        <p class="erro" id="pdErro"></p><button class="btn pri" id="pdEnv">Enviar pedido</button> <a class="btn" href="#cuidado">🔒 Meus pedidos protegidos</a></form>
       ${meus.length ? `<h2>Meus pedidos</h2>${meus.map(x => `<div class="card pedido"><small class="mut">${new Date(x.criado_em).toLocaleDateString('pt-BR')} · ${x.privado ? '🔒 liderança' : 'mural'} · ${stTxt[x.status]}</small><p style="white-space:pre-wrap;margin:6px 0">${esc(x.texto)}</p>${x.resposta ? `<p class="dia-prat">🙌 ${esc(x.resposta)}</p>` : ''}<button class="btn peq" data-apagar="${x.id}">Apagar</button></div>`).join('')}` : ''}
       <h2>Mural de oração</h2>${mural.length ? mural.map(card).join('') : '<p class="mut">Nenhum pedido no mural.</p>'}`;
+    const pdModo = () => app.querySelector('[name="pdV"]:checked').value;
+    const pdVer = () => { $('pdAl').style.display = pdModo() === 'm' ? 'flex' : 'none'; }; pdVer();
+    app.querySelectorAll('[name="pdV"]').forEach(r => r.onchange = pdVer);
     $('fPed').onsubmit = async e => { e.preventDefault();
-      const { error } = await sb.from('pedidos_oracao').insert({ igreja_id: membro.igreja_id, user_id: uid, nome: membro.nome, texto: $('pdT').value.trim(), privado: app.querySelector('[name="pdV"]:checked').value === 'p', anonimo: $('pdA').checked });
+      if (pdModo() === 'c') { const bt = $('pdEnv'); bt.disabled = true; bt.textContent = 'Enviando…'; $('pdErro').textContent = '';
+        try { if (!CZ.ok) throw new Error('Este navegador não tem a proteção necessária. Use o mural ou atualize o app.');
+          await enviarProtegido('oracao', $('pdT').value.trim()); alert('Pedido enviado ao seu líder 🙏'); location.hash = '#cuidado';
+        } catch (er) { $('pdErro').textContent = er.message; bt.disabled = false; bt.textContent = 'Enviar pedido'; } return; }
+      const { error } = await sb.from('pedidos_oracao').insert({ igreja_id: membro.igreja_id, user_id: uid, nome: membro.nome, texto: $('pdT').value.trim(), privado: false, anonimo: $('pdA').checked });
       if (error) { $('pdErro').textContent = 'Não foi possível enviar: ' + error.message; return; } oracaoTela(); };
     app.querySelectorAll('[data-orar]').forEach(b => b.onclick = async () => { const id = b.dataset.orar;
       const r = eu.has(id) ? await sb.from('oracao_apoios').delete().eq('pedido_id', id).eq('user_id', uid) : await sb.from('oracao_apoios').insert({ pedido_id: id, user_id: uid });
       if (r.error) return alert('Sem conexão. Tente de novo.'); oracaoTela(); });
     app.querySelectorAll('[data-apagar]').forEach(b => b.onclick = async () => { if (!confirm('Apagar este pedido?')) return; await sb.from('pedidos_oracao').delete().eq('id', b.dataset.apagar); oracaoTela(); });
+  }
+  // ---------------- 2D · Cuidado pastoral: oração protegida e 🆘 Preciso de ajuda ----------------
+  // Cifra de ponta a ponta no navegador (WebCrypto). O servidor só guarda o que já chegou cifrado.
+  // Cada líder/pastor tem um par RSA-OAEP; a chave privada fica cifrada com a "senha de orações"
+  // e com um código de recuperação de 24 letras. Cada mensagem tem a própria chave AES-GCM,
+  // com uma cópia cifrada para cada destinatário.
+  const CZ = (() => {
+    const S = crypto.subtle, te = new TextEncoder(), td = new TextDecoder(), ITER = 600000, LETRAS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+    const b64 = buf => { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(s); };
+    const de64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+    const ale = n => crypto.getRandomValues(new Uint8Array(n));
+    const RSA = { name: 'RSA-OAEP', hash: 'SHA-256' };
+    async function derivar(segredo, sal) {
+      const base = await S.importKey('raw', te.encode(segredo), 'PBKDF2', false, ['deriveKey']);
+      return S.deriveKey({ name: 'PBKDF2', salt: sal, iterations: ITER, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    }
+    async function embrulhar(bytes, segredo) { const s = ale(16), i = ale(12), k = await derivar(segredo, s);
+      return JSON.stringify({ v: 1, s: b64(s), i: b64(i), c: b64(await S.encrypt({ name: 'AES-GCM', iv: i }, k, bytes)) }); }
+    async function desembrulhar(txt, segredo) { const o = JSON.parse(txt), k = await derivar(segredo, de64(o.s));
+      return new Uint8Array(await S.decrypt({ name: 'AES-GCM', iv: de64(o.i) }, k, de64(o.c))); }
+    const normCodigo = c => String(c || '').toUpperCase().replace(/[^A-Z]/g, '');
+    function novoCodigo() { let c = ''; while (c.length < 24) for (const x of ale(32)) { if (x < 240 && c.length < 24) c += LETRAS[x % 24]; } return c; }
+    async function novoPar() {
+      const par = await S.generateKey({ ...RSA, modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) }, true, ['encrypt', 'decrypt']);
+      return { publica: b64(await S.exportKey('spki', par.publicKey)), pkcs8: new Uint8Array(await S.exportKey('pkcs8', par.privateKey)) };
+    }
+    const privada = pk => S.importKey('pkcs8', pk, RSA, false, ['decrypt']);
+    const publica = s => S.importKey('spki', de64(s), RSA, false, ['encrypt']);
+    // abre o blob da privada com a senha ou com o código de recuperação
+    async function abrirPkcs8(linha, segredo) {
+      try { return await desembrulhar(linha.priv_senha, segredo); } catch (e) {}
+      const cod = normCodigo(segredo);
+      if (cod.length === 24) try { return await desembrulhar(linha.priv_codigo, cod); } catch (e) {}
+      return null;
+    }
+    async function cifrar(obj, dest) { // dest: [{ m: membro_id, publica }]
+      const raw = ale(32), i = ale(12), k = await S.importKey('raw', raw, 'AES-GCM', false, ['encrypt']);
+      const dados = b64(await S.encrypt({ name: 'AES-GCM', iv: i }, k, te.encode(JSON.stringify(obj))));
+      const chaves = []; const vistos = new Set();
+      for (const d of dest) { if (vistos.has(d.m)) continue; vistos.add(d.m); chaves.push({ m: d.m, k: b64(await S.encrypt(RSA, await publica(d.publica), raw)) }); }
+      return { iv: b64(i), dados, chaves };
+    }
+    const abrirChave = async (priv, chave) => new Uint8Array(await S.decrypt(RSA, priv, de64(chave)));
+    async function decifrar(priv, msg) {
+      const k = await S.importKey('raw', await abrirChave(priv, msg.chave), 'AES-GCM', false, ['decrypt']);
+      return JSON.parse(td.decode(await S.decrypt({ name: 'AES-GCM', iv: de64(msg.iv) }, k, de64(msg.dados))));
+    }
+    const recifrar = async (priv, chave, pub) => b64(await S.encrypt(RSA, await publica(pub), await abrirChave(priv, chave)));
+    return { embrulhar, abrirPkcs8, normCodigo, novoCodigo, novoPar, privada, cifrar, decifrar, recifrar, ok: !!(window.crypto && crypto.subtle) };
+  })();
+  let cuidPriv = null, cuidLinha = null, cuidEstado = null, cuidAposAbrir = null; // a chave aberta fica só na memória desta sessão
+  const cuidLocal = { get: () => LS.get('bs-cuid', {}), set(id, t) { const m = LS.get('bs-cuid', {}); if (t == null) delete m[id]; else m[id] = { t, em: Date.now() }; LS.set('bs-cuid', m); } };
+  const grupos = c => c.match(/.{1,4}/g).join(' ');
+  async function carregarCuidEstado() { const { data, error } = await sb.rpc('cuidado_estado'); cuidEstado = error ? null : data; return cuidEstado; }
+
+  // Início: 🆘 para todos e, para líder/cuidado pastoral, a caixa protegida
+  async function pintarCuidado() {
+    const box = $('iniCuidado'); if (!box || !membro || !CZ.ok) return;
+    const st = await carregarCuidEstado(); if (!st || !$('iniCuidado')) return;
+    const caixa = st.lider || st.pastoral;
+    box.innerHTML = `<a class="btn-ajuda" href="#ajuda"><span>🆘</span><span><b>Preciso de ajuda</b><small>Fale com quem cuida de você, em sigilo</small></span></a>`
+      + (caixa ? `<a class="aviso-recado" href="#cuidado"><span class="ar-ico">🔒</span><span><small>${st.chave ? (st.novos ? st.novos + (st.novos > 1 ? ' pedidos novos' : ' pedido novo') : 'Nenhum pedido novo') : 'Ative para receber pedidos dos seus liderados'}</small><b>Pedidos protegidos${st.pastoral ? ' · 💛 Cuidado pastoral' : ''}</b></span>${IC.seta}</a>` : '');
+  }
+
+  async function enviarProtegido(tipo, texto) {
+    const { data: dest, error } = await sb.rpc('cuidado_destinatarios', { p_tipo: tipo });
+    if (error) throw new Error('Sem conexão. Tente de novo.');
+    if (!dest || !dest.length || (tipo === 'oracao' && !dest.some(d => d.papel === 'lider')))
+      throw new Error(tipo === 'oracao' ? 'Seu líder ainda não ativou as orações protegidas. Você pode pôr o pedido no mural ou falar com ele pessoalmente.'
+        : 'Ainda não há ninguém com as orações protegidas ativadas na sua igreja. Procure o seu líder ou o pastor pessoalmente.');
+    const c = await CZ.cifrar({ t: texto }, dest.map(d => ({ m: d.membro_id, publica: d.publica })));
+    const { data: id, error: e2 } = await sb.rpc('cuidado_enviar', { p_tipo: tipo, p_iv: c.iv, p_dados: c.dados, p_chaves: c.chaves });
+    if (e2) throw new Error(e2.message);
+    cuidLocal.set(id, texto); // cópia só neste aparelho, para a pessoa reler o que escreveu
+    return dest;
+  }
+
+  function ajudaTela() {
+    app.innerHTML = topoIg('Preciso de ajuda', '#inicio') + `<h1>🆘 Preciso de ajuda</h1>
+      <div class="card acolhe"><p>Você não está sozinho. Seja o que for, há pessoas na sua igreja que querem caminhar com você.</p>
+        <p class="dia-vers">“Levai as cargas uns dos outros, e assim cumprireis a lei de Cristo” (${BS_BIBLIA.linkar('Gálatas 6:2')}).</p></div>
+      <form class="card" id="fAj"><label for="ajT">Conte o que está acontecendo</label><textarea id="ajT" maxlength="1500" required style="min-height:120px" placeholder="Escreva com as suas palavras. Pode ser curto."></textarea>
+        <p class="mut" style="font-size:14px">🔒 Vai cifrado para o seu líder e para o cuidado pastoral da igreja. Nem o administrador nem a plataforma conseguem ler.</p>
+        <p class="erro" id="ajErro"></p><button class="btn pri" id="ajEnv">Enviar pedido de ajuda</button></form>`;
+    if (!CZ.ok) { $('ajErro').textContent = 'Este navegador não tem a proteção necessária. Atualize o app ou use outro navegador.'; $('ajEnv').disabled = true; return; }
+    $('fAj').onsubmit = async e => { e.preventDefault(); const t = $('ajT').value.trim(); if (t.length < 3) return;
+      const bt = $('ajEnv'); bt.disabled = true; bt.textContent = 'Enviando…'; $('ajErro').textContent = '';
+      try { const dest = await enviarProtegido('ajuda', t);
+        app.innerHTML = topoIg('Preciso de ajuda', '#inicio') + `<h1>🆘 Pedido enviado</h1><div class="card acolhe"><p><b>Recebemos o seu pedido.</b> ${dest.some(d => d.papel === 'lider') ? 'Seu líder e o cuidado pastoral' : 'O cuidado pastoral'} já foram avisados e vão falar com você.</p>
+          <p class="dia-vers">“Levai as cargas uns dos outros” (${BS_BIBLIA.linkar('Gálatas 6:2')}).</p></div><p><a class="btn" href="#cuidado">Ver meus pedidos</a> <a class="btn" href="#inicio">Voltar ao início</a></p>`;
+      } catch (er) { $('ajErro').textContent = er.message; bt.disabled = false; bt.textContent = 'Enviar pedido de ajuda'; } };
+  }
+
+  const ST_MEU = { novo: 'enviado', lido: 'recebido 🙏', encaminhado: 'recebido 🙏', devolvido: 'recebido 🙏', concluido: 'concluído ✓' };
+  function stRecebido(p) {
+    if (p.status === 'novo') return '🆕 novo'; if (p.status === 'concluido') return 'concluído ✓';
+    if (p.status === 'encaminhado') return p.pastor_id === membro.id ? '💛 encaminhado a você' : 'encaminhado a ' + (p.pastor_nome || 'pastor');
+    if (p.status === 'devolvido') return p.lider_id === membro.id ? '💛 orientação do pastor' : 'devolvido ao líder';
+    return 'lido';
+  }
+  const TIPO_C = { oracao: '🙏 Oração', ajuda: '🆘 Ajuda' };
+
+  // ativar / trocar senha / recriar chave
+  function formSenhaHtml(titulo, comAtual) {
+    return `<form class="card" id="fCs"><h2 style="margin-top:0">${titulo}</h2>
+      ${comAtual ? '<label for="csA">Senha atual ou código de recuperação</label><input id="csA" type="password" autocomplete="off" required>' : ''}
+      <label for="csN">${comAtual ? 'Nova senha de orações' : 'Crie uma senha de orações'}</label><input id="csN" type="password" minlength="8" autocomplete="new-password" required>
+      <label for="csC">Repita a senha</label><input id="csC" type="password" minlength="8" autocomplete="new-password" required>
+      <p class="mut" style="font-size:14px">Use uma senha diferente da senha do app (mínimo 8 caracteres). Sem ela e sem o código de recuperação, ninguém abre os pedidos, nem a igreja nem a plataforma.</p>
+      <p class="erro" id="csErro"></p><button class="btn pri" id="csOk">${comAtual ? 'Trocar senha' : 'Ativar'}</button> <a class="btn" href="#cuidado">Cancelar</a></form>`;
+  }
+  function lerSenhaNova() { const n = $('csN').value, c = $('csC').value;
+    if (n.length < 8) { $('csErro').textContent = 'A senha precisa ter pelo menos 8 caracteres.'; return null; }
+    if (n !== c) { $('csErro').textContent = 'As senhas não conferem.'; return null; } return n; }
+  async function criarChave(recriar) {
+    app.innerHTML = topoIg('Orações protegidas', '#cuidado') + `<h1>🔒 ${recriar ? 'Recriar chave' : 'Ativar orações protegidas'}</h1>
+      ${recriar ? '<p class="erro">Atenção: os pedidos que você já recebeu não poderão mais ser abertos. Use só se perdeu a senha e o código.</p>' : '<p class="mut">Os pedidos dos seus liderados chegam cifrados. Só você abre, com a senha de orações.</p>'}` + formSenhaHtml(recriar ? 'Nova senha' : 'Senha de orações', false);
+    $('fCs').onsubmit = async e => { e.preventDefault(); const senha = lerSenhaNova(); if (!senha) return;
+      if (recriar && !confirm('Recriar a chave apaga o acesso a todos os pedidos que você já recebeu. Continuar?')) return;
+      const bt = $('csOk'); bt.disabled = true; bt.textContent = 'Gerando a chave…';
+      try { const par = await CZ.novoPar(), cod = CZ.novoCodigo();
+        const [ps, pc] = await Promise.all([CZ.embrulhar(par.pkcs8, senha), CZ.embrulhar(par.pkcs8, cod)]);
+        app.innerHTML = topoIg('Orações protegidas', '#cuidado') + `<h1>🔑 Seu código de recuperação</h1>
+          <div class="card"><p>Anote este código num lugar seguro (papel guardado ou gerenciador de senhas). <b>Ele aparece uma única vez.</b> Se você esquecer a senha, só ele abre os pedidos.</p>
+          <p class="cod-recup" id="csCod">${grupos(cod)}</p><button type="button" class="btn peq" id="csCop">Copiar código</button>
+          <label class="perm" style="margin-top:12px"><input type="checkbox" id="csAnot"><span><b>Anotei o código em lugar seguro</b><small>Senha e código perdidos = pedidos perdidos.</small></span></label>
+          <p class="erro" id="csErro"></p><button class="btn pri" id="csFim" disabled>Concluir</button></div>`;
+        $('csCop').onclick = () => navigator.clipboard && navigator.clipboard.writeText(grupos(cod)).then(() => { $('csCop').textContent = 'Copiado ✓'; }, () => {});
+        $('csAnot').onchange = () => { $('csFim').disabled = !$('csAnot').checked; };
+        $('csFim').onclick = async () => { $('csFim').disabled = true; $('csFim').textContent = 'Salvando…';
+          const { error } = await sb.rpc('salvar_chave_oracao', { p_publica: par.publica, p_senha: ps, p_codigo: pc });
+          if (error) { $('csErro').textContent = 'Não foi possível salvar: ' + error.message; $('csFim').disabled = false; $('csFim').textContent = 'Concluir'; return; }
+          cuidPriv = await CZ.privada(par.pkcs8); cuidLinha = null; cuidadoTela(); };
+      } catch (er) { $('csErro').textContent = 'Erro ao gerar a chave: ' + er.message; bt.disabled = false; bt.textContent = 'Ativar'; } };
+  }
+  async function minhaLinhaChave() { if (cuidLinha) return cuidLinha;
+    const { data, error } = await sb.from('chaves_oracao').select('*').eq('membro_id', membro.id).maybeSingle(); if (error) throw new Error('Sem conexão.'); return (cuidLinha = data); }
+  async function trocarSenha() {
+    app.innerHTML = topoIg('Orações protegidas', '#cuidado') + '<h1>🔑 Trocar a senha de orações</h1>' + formSenhaHtml('Nova senha', true);
+    $('fCs').onsubmit = async e => { e.preventDefault(); const senha = lerSenhaNova(); if (!senha) return;
+      const bt = $('csOk'); bt.disabled = true; bt.textContent = 'Conferindo…'; $('csErro').textContent = '';
+      try { const l = await minhaLinhaChave(), pk = l && await CZ.abrirPkcs8(l, $('csA').value);
+        if (!pk) { $('csErro').textContent = 'Senha atual ou código incorreto.'; bt.disabled = false; bt.textContent = 'Trocar senha'; return; }
+        const ps = await CZ.embrulhar(pk, senha);
+        const { error } = await sb.rpc('salvar_chave_oracao', { p_publica: l.publica, p_senha: ps, p_codigo: l.priv_codigo });
+        if (error) throw new Error(error.message);
+        cuidPriv = await CZ.privada(pk); cuidLinha = null; alert('Senha trocada ✓'); cuidadoTela();
+      } catch (er) { $('csErro').textContent = er.message; bt.disabled = false; bt.textContent = 'Trocar senha'; } };
+  }
+
+  async function cuidadoTela() {
+    app.innerHTML = topoIg('Pedidos protegidos') + '<p class="mut">Carregando…</p>';
+    const [st, li] = await Promise.all([carregarCuidEstado(), sb.rpc('cuidado_lista')]);
+    if (location.hash !== '#cuidado') return;
+    if (!st || li.error) { app.innerHTML = topoIg('Pedidos protegidos') + '<p class="mut">Os pedidos protegidos ainda não estão disponíveis na sua igreja.</p>'; return; }
+    const caixa = st.lider || st.pastoral, todos = li.data || [], meus = todos.filter(p => p.meu), receb = todos.filter(p => !p.meu), loc = cuidLocal.get();
+    let html = topoIg('Pedidos protegidos') + '<h1>🔒 Pedidos protegidos</h1>';
+    if (caixa) {
+      if (!CZ.ok) html += '<p class="erro">Este navegador não tem a proteção necessária para abrir os pedidos.</p>';
+      else if (!st.chave) html += `<div class="card"><h2 style="margin-top:0">Ative as orações protegidas</h2><p>Os pedidos de oração dos seus liderados${st.pastoral ? ' e os 🆘 pedidos de ajuda' : ''} chegam cifrados. Você cria uma senha de orações e só você consegue ler.</p><button class="btn pri" id="cAtivar">Ativar agora</button></div>`;
+      else if (!cuidPriv) html += `<form class="card" id="fAbrir"><h2 style="margin-top:0">🔑 Abrir a caixa</h2><label for="abS">Senha de orações (ou código de recuperação)</label><input id="abS" type="password" autocomplete="off" required>
+        <p class="erro" id="abErro"></p><button class="btn pri" id="abOk">Abrir</button></form>
+        <p class="mut">${receb.length} ${receb.length === 1 ? 'pedido' : 'pedidos'} na caixa${st.novos ? ` · <b>${st.novos} ${st.novos > 1 ? 'novos' : 'novo'}</b>` : ''}.</p>`;
+      else {
+        const ajuda = receb.filter(p => p.tipo === 'ajuda'), oracao = receb.filter(p => p.tipo !== 'ajuda');
+        const linha = p => `<a class="card pedido cuid-item${['novo'].includes(p.status) || (p.status === 'encaminhado' && p.pastor_id === membro.id) || (p.status === 'devolvido' && p.lider_id === membro.id) ? ' novo' : ''}" href="#c-${p.id}">
+          <small class="mut">${TIPO_C[p.tipo]} · ${new Date(p.criado_em).toLocaleDateString('pt-BR')} · ${esc(stRecebido(p))}</small><b>${esc(p.autor_nome || '')}</b>${p.celula ? `<small class="mut">🏠 ${esc(p.celula)}</small>` : ''}</a>`;
+        html += (st.pastoral ? `<h2>🆘 Pedidos de ajuda</h2>${ajuda.length ? ajuda.map(linha).join('') : '<p class="mut">Nenhum pedido de ajuda.</p>'}` : (ajuda.length ? `<h2>🆘 Pedidos de ajuda</h2>${ajuda.map(linha).join('')}` : ''))
+          + `<h2>🙏 Pedidos de oração</h2>${oracao.length ? oracao.map(linha).join('') : '<p class="mut">Nenhum pedido de oração.</p>'}
+          <div class="linha-acoes" style="margin-top:16px"><button class="btn peq" id="cFechar">🔒 Fechar a caixa</button><button class="btn peq" id="cTrocar">Trocar senha</button><button class="btn peq" id="cRecriar">Perdi senha e código</button></div>`;
+      }
+      if (st.chave && !cuidPriv) html += '<p><button class="btn peq" id="cRecriar">Perdi a senha e o código</button></p>';
+    }
+    html += `<h2>Meus pedidos</h2><p class="mut" style="margin-top:-6px">O texto fica guardado só neste aparelho. Ninguém da igreja vê esta lista.</p>
+      ${meus.length ? meus.map(p => `<div class="card pedido"><small class="mut">${TIPO_C[p.tipo]} · ${new Date(p.criado_em).toLocaleDateString('pt-BR')} · ${ST_MEU[p.status]}${p.tipo === 'oracao' && p.lider_nome ? ' · para ' + esc(p.lider_nome.split(' ')[0]) : ''}</small>
+        <p style="white-space:pre-wrap;margin:6px 0">${loc[p.id] ? esc(loc[p.id].t) : '<i class="mut">🔒 Texto cifrado (enviado de outro aparelho)</i>'}</p><button class="btn peq" data-cexc="${p.id}">Excluir</button></div>`).join('') : '<p class="mut">Você ainda não enviou pedidos protegidos.</p>'}
+      <p><a class="btn" href="#oracao">🙏 Novo pedido de oração</a> <a class="btn" href="#ajuda">🆘 Preciso de ajuda</a></p>`;
+    app.innerHTML = html;
+    if ($('cAtivar')) $('cAtivar').onclick = () => criarChave(false);
+    if ($('cRecriar')) $('cRecriar').onclick = () => criarChave(true);
+    if ($('cTrocar')) $('cTrocar').onclick = trocarSenha;
+    if ($('cFechar')) $('cFechar').onclick = () => { cuidPriv = null; cuidadoTela(); };
+    if ($('fAbrir')) $('fAbrir').onsubmit = async e => { e.preventDefault(); const bt = $('abOk'); bt.disabled = true; bt.textContent = 'Abrindo…'; $('abErro').textContent = '';
+      try { const l = await minhaLinhaChave(), pk = l && await CZ.abrirPkcs8(l, $('abS').value);
+        if (!pk) { $('abErro').textContent = 'Senha ou código incorreto.'; bt.disabled = false; bt.textContent = 'Abrir'; return; }
+        cuidPriv = await CZ.privada(pk);
+        if (cuidAposAbrir) { const h = cuidAposAbrir; cuidAposAbrir = null; location.hash = h; } else cuidadoTela();
+      } catch (er) { $('abErro').textContent = er.message; bt.disabled = false; bt.textContent = 'Abrir'; } };
+    app.querySelectorAll('[data-cexc]').forEach(b => b.onclick = async () => { if (!confirm('Excluir este pedido? Ele some também para quem recebeu.')) return;
+      const { error } = await sb.rpc('cuidado_excluir', { p_pedido: b.dataset.cexc }); if (error) return alert(error.message); cuidLocal.set(b.dataset.cexc, null); cuidadoTela(); });
+  }
+
+  async function cuidadoPedidoTela(id) {
+    if (!cuidPriv) { cuidAposAbrir = '#c-' + id; location.hash = '#cuidado'; return; }
+    app.innerHTML = topoIg('Pedido protegido', '#cuidado') + '<p class="mut">Abrindo…</p>';
+    const [li, ms] = await Promise.all([sb.rpc('cuidado_lista'), sb.rpc('cuidado_msgs_de', { p_pedido: id })]);
+    if (location.hash !== '#c-' + id) return;
+    const p = (li.data || []).find(x => x.id === id);
+    if (!p || ms.error || !(ms.data || []).length) { app.innerHTML = topoIg('Pedido protegido', '#cuidado') + '<p class="mut">Pedido não encontrado.</p>'; return; }
+    const msgs = [];
+    for (const m of ms.data) { try { msgs.push({ ...m, o: await CZ.decifrar(cuidPriv, m) }); } catch (e) { msgs.push({ ...m, o: null }); } }
+    if (p.status === 'novo' && !p.meu) sb.rpc('cuidado_status', { p_pedido: id, p_status: 'lido' }).then(() => {}, () => {});
+    const souLider = p.lider_id === membro.id, souPastor = cuidEstado && cuidEstado.pastoral;
+    const rot = { pedido: p.tipo === 'ajuda' ? '🆘 Pedido de ajuda' : '🙏 Pedido de oração', encaminhamento: '📝 Nota do líder', orientacao: '💛 Orientação do pastor' };
+    const tel = t => t ? `<a href="https://wa.me/${esc(t)}" target="_blank" rel="noopener">${esc(BS.telefoneFormatado(t))}</a>` : '';
+    app.innerHTML = topoIg('Pedido protegido', '#cuidado') + `<h1>${TIPO_C[p.tipo]}</h1>
+      <div class="card"><b>${esc(p.autor_nome || '')}</b>${p.autor_tel ? ' · ' + tel(p.autor_tel) : ''}${p.celula ? `<br><span class="mut">🏠 ${esc(p.celula)}</span>` : ''}
+        ${p.lider_nome ? `<br><span class="mut">Líder: ${esc(p.lider_nome)}${p.lider_tel && !souLider ? ' · ' + tel(p.lider_tel) : ''}</span>` : ''}${p.pastor_nome ? `<br><span class="mut">Cuidado pastoral: ${esc(p.pastor_nome)}</span>` : ''}
+        <br><small class="mut">${new Date(p.criado_em).toLocaleString('pt-BR')} · ${esc(stRecebido(p))}</small></div>
+      ${msgs.map(m => `<div class="card pedido"><small class="mut">${rot[m.tipo]}${m.tipo !== 'pedido' && m.autor_nome ? ' · ' + esc(m.autor_nome) : ''} · ${new Date(m.criado_em).toLocaleString('pt-BR')}</small>
+        <p style="white-space:pre-wrap;margin:6px 0">${m.o ? esc(m.o.t) : '<i class="erro">Não foi possível abrir esta mensagem.</i>'}</p></div>`).join('')}
+      <div id="cAcao"></div>
+      <div class="linha-acoes" style="margin-top:12px">
+        ${souLider && p.status !== 'concluido' ? '<button class="btn" id="cEnc">💛 Encaminhar ao pastor</button>' : ''}
+        ${souPastor && !souLider && p.lider_id && p.status !== 'concluido' ? '<button class="btn" id="cDev">↩️ Devolver ao líder</button>' : ''}
+        ${p.status !== 'concluido' ? '<button class="btn" id="cConc">✓ Concluir</button>' : ''}
+        <button class="btn" id="cExc">Excluir da minha caixa</button></div>`;
+    const caixaTexto = (tit, ph, obrig, extra) => { $('cAcao').innerHTML = `<form class="card" id="fAc"><h2 style="margin-top:0">${tit}</h2>${extra || ''}<label for="acT">${ph}</label>
+      <textarea id="acT" maxlength="1500" ${obrig ? 'required' : ''} style="min-height:90px"></textarea><p class="mut" style="font-size:14px">🔒 Vai cifrado.</p><p class="erro" id="acErro"></p>
+      <button class="btn pri" id="acOk">Enviar</button> <button type="button" class="btn" id="acCanc">Cancelar</button></form>`;
+      $('acCanc').onclick = () => { $('cAcao').innerHTML = ''; }; $('cAcao').scrollIntoView({ behavior: 'smooth' }); };
+    if ($('cEnc')) $('cEnc').onclick = async () => {
+      const { data: pas, error } = await sb.rpc('cuidado_pastores'); if (error) return alert('Sem conexão.');
+      if (!(pas || []).length) return alert('Ainda não há ninguém do cuidado pastoral com as orações protegidas ativadas.');
+      caixaTexto('💛 Encaminhar ao pastor', 'Nota para o pastor (opcional)', false, `<label for="acP">Para quem</label><select id="acP">${pas.map(x => `<option value="${x.membro_id}">${esc(x.nome)}</option>`).join('')}</select>
+        <p class="mut" style="font-size:14px">Vão juntos: o pedido, o nome, a célula e os seus dados de líder.</p>`);
+      $('fAc').onsubmit = async e => { e.preventDefault(); const bt = $('acOk'); bt.disabled = true; bt.textContent = 'Enviando…';
+        try { const ps = pas.find(x => x.membro_id === $('acP').value), copias = [];
+          for (const m of msgs) if (m.o) copias.push({ msg: m.id, k: await CZ.recifrar(cuidPriv, m.chave, ps.publica) });
+          const nota = $('acT').value.trim(); let c = { iv: '', dados: '', chaves: [] };
+          if (nota) c = await CZ.cifrar({ t: nota }, [{ m: membro.id, publica: (await minhaLinhaChave()).publica }, { m: ps.membro_id, publica: ps.publica }]);
+          const { error: er } = await sb.rpc('cuidado_encaminhar', { p_pedido: id, p_pastor: ps.membro_id, p_copias: copias, p_iv: c.iv, p_dados: c.dados, p_chaves: c.chaves });
+          if (er) throw new Error(er.message); alert('Encaminhado ✓'); cuidadoPedidoTela(id);
+        } catch (er) { $('acErro').textContent = er.message; bt.disabled = false; bt.textContent = 'Enviar'; } };
+    };
+    if ($('cDev')) $('cDev').onclick = () => {
+      caixaTexto('↩️ Devolver ao líder', 'Orientação para o líder', true);
+      $('fAc').onsubmit = async e => { e.preventDefault(); const bt = $('acOk'); bt.disabled = true; bt.textContent = 'Enviando…';
+        try { const { data: pubL, error: e1 } = await sb.rpc('cuidado_chave_publica', { p_membro: p.lider_id });
+          if (e1) throw new Error('Sem conexão.'); if (!pubL) throw new Error('O líder ainda não ativou as orações protegidas.');
+          const c = await CZ.cifrar({ t: $('acT').value.trim() }, [{ m: membro.id, publica: (await minhaLinhaChave()).publica }, { m: p.lider_id, publica: pubL }]);
+          const { error: er } = await sb.rpc('cuidado_devolver', { p_pedido: id, p_iv: c.iv, p_dados: c.dados, p_chaves: c.chaves });
+          if (er) throw new Error(er.message); alert('Devolvido ao líder ✓'); cuidadoPedidoTela(id);
+        } catch (er) { $('acErro').textContent = er.message; bt.disabled = false; bt.textContent = 'Enviar'; } };
+    };
+    if ($('cConc')) $('cConc').onclick = async () => { const { error } = await sb.rpc('cuidado_status', { p_pedido: id, p_status: 'concluido' }); if (error) return alert(error.message); cuidadoPedidoTela(id); };
+    $('cExc').onclick = async () => { if (!confirm('Tirar este pedido da sua caixa? Você não poderá mais abri-lo.')) return;
+      const { error } = await sb.rpc('cuidado_excluir', { p_pedido: id }); if (error) return alert(error.message); location.hash = '#cuidado'; };
   }
   async function testemunhosTela() {
     app.innerHTML = topoIg('Testemunhos') + '<p class="mut">Carregando…</p>';
@@ -1758,6 +2016,7 @@
         ${minhaCel ? `<a class="ig-bt" href="#celula"><span>🏠</span><b>${minhaCel.sou_lider ? 'Minha célula (líder)' : 'Minha célula'}</b><small>${esc(minhaCel.nome)}</small></a>` : ''}
         <a class="ig-bt" href="#agenda"><span>📅</span><b>Agenda</b>${ev ? `<small>${esc(ev.a.titulo)} · ${esc(quandoEv(ev.d))}</small>` : ''}</a>
         <a class="ig-bt" href="#oracao"><span>🙏</span><b>Oração</b><small>Pedir e orar uns pelos outros</small></a>
+        <a class="ig-bt" href="#cuidado"><span>🔒</span><b>Pedidos protegidos</b><small>Oração e ajuda em sigilo</small></a>
         <a class="ig-bt" href="#testemunhos"><span>✨</span><b>Testemunhos</b><small>O que Deus tem feito</small></a></div>
       ${paras.length ? `<div class="card igreja-hist"><h2 style="margin-top:0">Nossa história</h2>${paras.map(t => `<p>${esc(t)}</p>`).join('')}</div>` : ''}`;
     ligarPedidos(app);
