@@ -33,6 +33,10 @@
     ['departamentos', 'Departamentos', 'Cronogramas e escalas.'], ['financeiro', 'Financeiro', 'Entradas e saídas da igreja.'], ['relatorios', 'Relatórios', 'Números e acompanhamento.']
   ];
   const nomeModulo = k => (MODULOS.find(m => m[0] === k) || [k, k])[1];
+  // funções no culto: valem para qualquer perfil (membro, líder, admin)
+  const FUNCOES = [['midia', '📺 Mídia', 'Vê a Central ao vivo com os avisos do Kids, do estacionamento e da liderança, e busca placas.'],
+    ['estacionamento', '🚗 Estacionamento', 'Manda avisos para a mídia e busca o dono do carro pela placa.'], ['kids', '🧸 Equipe do Kids', 'Manda avisos do Kids para a mídia.']];
+  let funcoes = new Set();
 
   // ---------- modal ----------
   function abrirModal(html) { $('modalCorpo').innerHTML = html; $('modal').classList.remove('oculto'); }
@@ -848,6 +852,85 @@
       recarregar((await sb.from('membro_cargos').insert({ cargo_id: sel.dataset.cgsel, membro_id: sel.value, igreja_id: eu.igreja_id })).error); });
   }
 
+  // ---------- 📺 Central ao vivo (Mídia) ----------
+  let centralCanal = null, centralPoll = null, centralSom = true, centralVistos = new Set(), centralRelogio = null;
+  function pararCentral() { try { if (centralCanal) sb.removeChannel(centralCanal); } catch (e) {} centralCanal = null; clearInterval(centralPoll); clearInterval(centralRelogio); }
+  function bip() { if (!centralSom) return; try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain();
+    o.frequency.value = 880; o.connect(g); g.connect(a.destination); g.gain.setValueAtTime(.25, a.currentTime); g.gain.exponentialRampToValueAtTime(.001, a.currentTime + .6); o.start(); o.stop(a.currentTime + .6); } catch (e) {} }
+  const ORIG_CT = { kids: '🧸 Kids', estacionamento: '🚗 Estacionamento', lideranca: '🧭 Liderança', admin: '⛪ Administração' };
+  async function telaCentral() {
+    const box = $('centralAdm');
+    box.innerHTML = `<div class="central-topo"><div><h1 style="margin:0">📺 Central ao vivo</h1><p class="mut" style="margin:2px 0 0">Avisos do Kids, do estacionamento e da liderança chegam aqui na hora. Deixe esta tela aberta durante o culto.</p></div>
+      <div class="central-rel" id="ctRel"></div></div>
+      <div class="linha-acoes" style="margin:10px 0"><button class="btn" id="ctSom">${centralSom ? '🔔 Som ligado' : '🔕 Som desligado'}</button><button class="btn" id="ctTela">⛶ Tela cheia</button>
+        <form id="ctPlaca" class="linha-acoes" style="margin:0"><input id="ctPl" placeholder="Buscar placa (ABC1D23)" maxlength="8" style="width:13em;text-transform:uppercase"><button class="btn">🔎 Buscar</button></form></div>
+      <div id="ctPlRes"></div><div id="ctLista"><p class="mut">Carregando…</p></div>`;
+    const rel = () => { const e = $('ctRel'); if (e) e.textContent = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); }; rel(); clearInterval(centralRelogio); centralRelogio = setInterval(rel, 15000);
+    $('ctSom').onclick = () => { centralSom = !centralSom; $('ctSom').textContent = centralSom ? '🔔 Som ligado' : '🔕 Som desligado'; if (centralSom) bip(); };
+    $('ctTela').onclick = () => { const el = document.documentElement; document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen && el.requestFullscreen().catch(() => {}); };
+    $('ctPlaca').onsubmit = e => { e.preventDefault(); mostrarPlaca($('ctPl').value, $('ctPlRes'), true); };
+    const carregar = async () => {
+      const { data, error } = await sb.from('central_avisos').select('*').gte('criado_em', new Date(Date.now() - 864e5).toISOString()).order('criado_em', { ascending: false }).limit(80);
+      const l = $('ctLista'); if (!l) return pararCentral();
+      if (error) { l.innerHTML = `<p class="erro">${/central_avisos/.test(error.message) ? 'Rode o 29_central.sql.' : esc(error.message)}</p>`; return; }
+      const novos = (data || []).filter(x => x.status === 'novo' && !centralVistos.has(x.id));
+      if (centralVistos.size && novos.length) bip(); (data || []).forEach(x => centralVistos.add(x.id));
+      l.innerHTML = (data || []).map(x => `<article class="ct-aviso st-${x.status}"><div class="ct-cab"><span class="ct-org">${ORIG_CT[x.origem] || x.origem}</span><b>${esc(x.autor_rotulo)}</b> enviou · ${new Date(x.criado_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</div>
+        <p class="ct-txt">${esc(x.texto)}</p>${x.placa ? `<p class="mut" style="margin:0">🚗 Placa <b>${esc(x.placa)}</b>${x.dono_avisado ? ' · dono avisado no app ✓' : ''} <a href="#" data-ctpl="${esc(x.placa)}">quem é?</a></p>` : ''}
+        <div class="linha-acoes" style="margin-top:8px">${x.status === 'novo' ? `<button class="btn pri" data-cts="${x.id}" data-v="recebido">✓ Recebido</button>` : ''}${x.status !== 'resolvido' ? `<button class="btn" data-cts="${x.id}" data-v="resolvido">Resolvido</button>` : `<span class="mut">✓ Resolvido${x.status_por ? ' por ' + esc(x.status_por) : ''}</span>`}${x.status === 'recebido' ? `<span class="mut">Recebido${x.status_por ? ' por ' + esc(x.status_por) : ''}</span>` : ''}</div></article>`).join('') || '<p class="mut">Nenhum aviso nas últimas 24 horas.</p>';
+      l.querySelectorAll('[data-cts]').forEach(b => b.onclick = async () => { const { error: er } = await sb.rpc('central_status', { p_id: b.dataset.cts, p_status: b.dataset.v }); if (er) return alert(er.message); carregar(); });
+      l.querySelectorAll('[data-ctpl]').forEach(a => a.onclick = ev => { ev.preventDefault(); $('ctPl').value = a.dataset.ctpl; mostrarPlaca(a.dataset.ctpl, $('ctPlRes'), true); window.scrollTo(0, 0); });
+    };
+    await carregar();
+    pararCentral(); clearInterval(centralRelogio); centralRelogio = setInterval(rel, 15000);
+    try { centralCanal = sb.channel('central-' + eu.igreja_id).on('postgres_changes', { event: '*', schema: 'public', table: 'central_avisos', filter: 'igreja_id=eq.' + eu.igreja_id }, () => carregar()).subscribe(); } catch (e) {}
+    centralPoll = setInterval(carregar, 20000); // reserva, se o tempo real cair
+  }
+  async function mostrarPlaca(placa, alvo, podeAvisar) {
+    alvo.innerHTML = '<p class="mut">Buscando…</p>';
+    const { data, error } = await sb.rpc('buscar_placa', { p_placa: placa });
+    if (error) { alvo.innerHTML = `<p class="erro">${esc(error.message)}</p>`; return; }
+    alvo.innerHTML = (data || []).length ? (data || []).map(p => `<div class="card" style="margin:6px 0"><b>${esc(p.nome)}</b>${(p.cargos || []).map(c => ` <span class="tag cargo">👔 ${esc(c)}</span>`).join('')}
+      <div class="mut">${p.celula ? '🏠 ' + esc(p.celula) + ' · ' : ''}${p.unidade ? esc(p.unidade) + ' · ' : ''}${p.descricao ? '🚗 ' + esc(p.descricao) : ''}${p.tem_app ? '' : ' · não usa o app'}</div></div>`).join('')
+      : '<p class="mut">Nenhum irmão cadastrou esta placa.</p>';
+  }
+
+  // ---------- 🚨 Avisar a mídia (Kids, estacionamento, liderança) ----------
+  async function telaAvisar() {
+    const box = $('avisarAdm');
+    const [o, a] = await Promise.all([sb.rpc('minhas_origens_central'), sb.rpc('minhas_assinaturas')]);
+    if (o.error) { box.innerHTML = `<p class="erro">${/minhas_origens/.test(o.error.message) ? 'Rode o 29_central.sql.' : esc(o.error.message)}</p>`; return; }
+    const origens = o.data || [], ass = (a.data || []).map(x => x.rotulo);
+    if (!origens.length) { box.innerHTML = '<h1>🚨 Avisar a mídia</h1><p class="mut">Você ainda não tem uma função que manda avisos (Kids, Estacionamento ou liderança). Peça ao administrador.</p>'; return; }
+    const RAP = { kids: ['Chamar o responsável de ', 'Precisamos de mais um ajudante na sala', 'Criança chorando, chamar os pais de '], estacionamento: ['Farol aceso no carro placa ', 'Carro bloqueando a saída, placa ', 'Porta ou vidro aberto no carro placa '], lideranca: ['Chamar o pastor à frente', 'Precisamos de obreiros na entrada'], admin: ['Atenção: ', 'Projetar o aviso: '] };
+    box.innerHTML = `<h1>🚨 Avisar a mídia</h1><p class="mut">O aviso aparece na hora na tela da mídia, com o seu nome e função.</p>
+      <form class="card" id="fAv"><div class="grade"><div><label for="avO">De onde</label><select id="avO">${origens.map(x => `<option value="${x.origem}">${esc(x.rotulo)}</option>`).join('')}</select></div>
+        <div><label for="avA">Assinar como</label><select id="avA"><option value="">Nome do lugar + ${esc(eu.nome.split(' ')[0])}</option>${ass.map(r => `<option>${esc(r)}</option>`).join('')}<option data-k="1">Tia</option><option data-k="1">Tio</option></select></div></div>
+        <div class="linha-acoes" id="avRap" style="margin:8px 0"></div>
+        <label for="avT">Aviso</label><textarea id="avT" maxlength="300" required style="min-height:80px"></textarea>
+        <div id="avPlBox"><label for="avP">Placa do carro <span class="mut">(se for de carro)</span></label><div class="linha-acoes"><input id="avP" maxlength="8" placeholder="ABC1D23" style="width:10em;text-transform:uppercase"><button type="button" class="btn" id="avPB">🔎 Quem é?</button></div>
+          <div id="avPRes"></div><label class="perm"><input type="checkbox" id="avDono" checked><span>Avisar também o dono do carro no app</span></label></div>
+        <p class="erro" id="avErro"></p><button class="btn pri" style="width:100%">🚨 Enviar para a mídia</button></form>
+      <h2>Meus avisos de hoje</h2><div id="avMeus"><p class="mut">Carregando…</p></div>`;
+    const ajusta = () => { const v = $('avO').value;
+      $('avRap').innerHTML = (RAP[v] || []).map(t => `<button type="button" class="btn peq" data-rap="${esc(t)}">${esc(t.trim())}${/ $/.test(t) ? '…' : ''}</button>`).join('');
+      $('avRap').querySelectorAll('[data-rap]').forEach(b => b.onclick = () => { $('avT').value = b.dataset.rap; $('avT').focus(); });
+      $('avPlBox').classList.toggle('oculto', !['estacionamento', 'admin', 'lideranca'].includes(v));
+      [...$('avA').options].forEach(op => { if (op.dataset.k) op.hidden = v !== 'kids'; }); if ($('avA').selectedOptions[0] && $('avA').selectedOptions[0].hidden) $('avA').value = ''; };
+    $('avO').onchange = ajusta; ajusta();
+    $('avPB').onclick = () => { if (funcoes.has('estacionamento') || funcoes.has('midia') || souAdmin) mostrarPlaca($('avP').value, $('avPRes')); else $('avPRes').innerHTML = '<p class="mut">Só o estacionamento e a mídia consultam placas. O aviso vai mesmo assim.</p>'; };
+    const meus = async () => { const { data } = await sb.from('central_avisos').select('*').eq('autor_id', eu.id).gte('criado_em', new Date(Date.now() - 864e5).toISOString()).order('criado_em', { ascending: false });
+      const el = $('avMeus'); if (!el) return; el.innerHTML = (data || []).map(x => `<div class="item" style="cursor:default"><span style="flex:1">${esc(x.texto)}${x.placa ? ' · 🚗 ' + esc(x.placa) : ''}</span><span class="pill">${x.status === 'novo' ? '⏳ enviado' : x.status === 'recebido' ? '👀 recebido' + (x.status_por ? ' por ' + esc(x.status_por) : '') : '✓ resolvido'}</span></div>`).join('') || '<p class="mut">Nenhum ainda.</p>'; };
+    meus();
+    $('fAv').onsubmit = async e => {
+      e.preventDefault(); $('avErro').textContent = ''; const bt = e.target.querySelector('button.pri'); bt.disabled = true;
+      const pl = $('avPlBox').classList.contains('oculto') ? null : $('avP').value.trim() || null;
+      const { error } = await sb.rpc('enviar_central', { p_origem: $('avO').value, p_texto: $('avT').value, p_assinatura: $('avA').value || null, p_placa: pl, p_avisar_dono: !!pl && $('avDono').checked });
+      bt.disabled = false; if (error) return ($('avErro').textContent = error.message);
+      $('avT').value = ''; $('avP').value = ''; $('avPRes').innerHTML = ''; alertaRapido('Aviso enviado para a mídia ✓'); meus();
+    };
+  }
+
   // WhatsApp para um grupo, uma conversa por vez (sem API paga não existe envio em massa)
   function zapUmAUm(grupo, pessoas) {
     const ps = pessoas.filter(p => p.telefone);
@@ -1179,12 +1262,18 @@
     if (eM) ({ data: m } = await sb.from('membros').select('id,igreja_id,nome,papel').eq('user_id', session.user.id).maybeSingle());
     if (m) { contarAlertasP(); setInterval(contarAlertasP, 60000); }
     souAdmin = !!m && m.papel === 'admin'; perms = new Set(m && m.papel === 'lider' ? m.permissoes || [] : []);
+    funcoes = new Set((m && m.permissoes || []).filter(k => FUNCOES.some(f => f[0] === k)));
     if (m) { const { data: ig } = await sb.from('igrejas').select('*').eq('id', m.igreja_id).maybeSingle(); if (ig) { nomeIgreja = ig.nome; BS.marcaIgreja(ig.nome); if (ig.cor) BS.aplicarCorIgreja(ig.cor); if (ig.vinculo_modo) igrejaModo = ig.vinculo_modo; igCfg = ig; recursosOff = ig.recursos_off || []; }
     if (m && m.papel !== 'admin') { document.title = 'Área do líder · Gideão'; const sub = document.querySelector('.marca-sub'); if (sub) sub.textContent = 'Área do líder'; } }
     if (m && m.papel === 'lider') {
       eu = m;
       try { C = await carregarConteudo(); } catch (e) { C = { paginas: {}, plano: { semanas: [] } }; }
       await Promise.all([carregarMembros(), carregarModelos(), carregarUnidades(), carregarCargos()]); render(); return;
+    }
+    if (m && m.papel === 'membro' && funcoes.size) {
+      eu = m; document.title = 'Culto · Gideão'; const sub = document.querySelector('.marca-sub'); if (sub) sub.textContent = 'Culto';
+      if (!['central', 'avisar'].includes(aba)) aba = funcoes.has('midia') ? 'central' : 'avisar';
+      await carregarUnidades().catch(() => {}); render(); return;
     }
     if (!m || m.papel !== 'admin') { app.innerHTML = '<div class="card"><h2>Acesso restrito</h2><p>Esta área é para administradores e líderes.</p><p><a href="index.html">Voltar ao estudo</a></p></div>'; return; }
     eu = m;
@@ -1225,8 +1314,10 @@
   const pode = k => !recursosOff.includes(k) && (souAdmin || perms.has(k));
   function abas() {
     const bt = (k, t) => `<button class="btn ${aba === k ? 'pri' : ''}" data-aba="${k}">${t}</button>`;
+    const btC = (podeCentral() ? bt('central', '📺 Central') : '') + (podeAvisar() ? bt('avisar', '🚨 Avisar a mídia') : '');
+    if (eu && eu.papel === 'membro') return `<div class="linha-acoes" style="margin-bottom:8px">${btC}</div>`;
     return `${aba !== 'inicio' ? '<div class="pg-voltar"><button class="btn" data-voltar type="button">← Voltar</button></div>' : ''}<div class="linha-acoes" style="margin-bottom:8px">
-      ${bt('inicio', '🏠 Início')}${bt('membros', souAdmin || perms.has('membros') ? '👥 Membros' : '👥 Meus liderados')}${bt('recados', '📣 Recados')}${souAdmin || pode('avisos') || pode('membros') ? bt('cargos', '👔 Cargos') : ''}${recursosOff.includes('celulas') ? '' : bt('celulas', '🏠 Células')}${recursosOff.includes('discipulado') ? '' : bt('discipulado', '🤝 Discipulado')}${recursosOff.includes('integracao') ? '' : bt('integracao', '🌱 Integração')}
+      ${bt('inicio', '🏠 Início')}${btC}${bt('membros', souAdmin || perms.has('membros') ? '👥 Membros' : '👥 Meus liderados')}${bt('recados', '📣 Recados')}${souAdmin || pode('avisos') || pode('membros') ? bt('cargos', '👔 Cargos') : ''}${recursosOff.includes('celulas') ? '' : bt('celulas', '🏠 Células')}${recursosOff.includes('discipulado') ? '' : bt('discipulado', '🤝 Discipulado')}${recursosOff.includes('integracao') ? '' : bt('integracao', '🌱 Integração')}
       ${pode('eventos') || pode('membros') ? bt('inscricoes', '📝 Inscrições') : ''}${pode('infantil') ? bt('infantil', '🧸 Infantil') : ''}${pode('biblioteca') ? bt('biblioteca', '📚 Biblioteca') : ''}${pode('agenda') ? bt('agenda', '📅 Agenda') : ''}${pode('oracao') ? bt('oracao', '🙏 Oração') : ''}${pode('testemunhos') ? bt('testemunhos', '✨ Testemunhos') : ''}
       ${souAdmin ? bt('igreja', '⛪ Igreja') + bt('planos', '📖 Planos') : ''}
       ${souAdmin ? bt('saude', '🩺 Saúde') : ''}${souSuper ? bt('erros', '🚨 Erros') + bt('igrejas', '🏢 Igrejas') + bt('planosApp', '📱 Planos do app') + bt('conteudo', '📚 Conteúdo') : ''}</div>`;
@@ -1244,8 +1335,14 @@
     app.querySelectorAll('[data-voltar]').forEach(b => b.onclick = () => { if (history.state && history.state.gAba) history.back(); else irAba('inicio', true); });
   }
 
+  const podeCentral = () => souAdmin || funcoes.has('midia');
+  const podeAvisar = () => souAdmin || (eu && eu.papel === 'lider') || funcoes.has('kids') || funcoes.has('estacionamento') || funcoes.has('midia') || perms.has('infantil');
   function render() {
     const tela = (id, fn) => { app.innerHTML = abas() + `<div id="${id}"></div>`; ligarAbas(); fn(); };
+    if (centralCanal && aba !== 'central') pararCentral();
+    if (aba === 'central' && podeCentral()) return tela('centralAdm', telaCentral);
+    if (aba === 'avisar' && podeAvisar()) return tela('avisarAdm', telaAvisar);
+    if (eu && eu.papel === 'membro') { aba = podeCentral() ? 'central' : 'avisar'; return render(); }
     if (aba === 'inicio') return tela('inicioAdm', telaInicio);
     if (aba === 'cargos' && (souAdmin || pode('avisos') || pode('membros'))) return tela('cargosAdm', telaCargos);
     if (!souAdmin && !['membros', 'recados', 'celulas', 'discipulado', 'integracao', 'agenda', 'oracao', 'testemunhos'].includes(aba)) aba = 'membros';
@@ -1448,6 +1545,7 @@
           ${multiUnid() ? `<label for="eGest" style="margin-top:8px">Onde ele pode usar essas permissões</label><select id="eGest"><option value="">Na igreja toda</option>${unidades.map(u => `<option value="${u.id}" ${r.gestor_unidade === u.id ? 'selected' : ''}>Só na ${esc(u.nome)} (admin da unidade)</option>`).join('')}</select>` : ''}
           <div class="perms">${MODULOS.map(([k, t, d, pronto]) => `<label class="perm"><input type="checkbox" value="${k}" ${(r.permissoes || []).includes(k) ? 'checked' : ''}><span><b>${esc(t)}</b>${pronto ? '' : ' <span class="pill pend">em breve</span>'}<small>${esc(d)}</small></span></label>`).join('')}</div>
           <p class="mut" style="font-size:13px">Mudar perfil, senha ou remover pessoas continua só com o administrador. Áreas "em breve" já ficam liberadas e aparecem para o líder quando ficarem prontas.</p></div>
+        <label style="margin-top:12px">Funções no culto</label><div class="perms" id="eFunc">${FUNCOES.map(([k, t, d]) => `<label class="perm"><input type="checkbox" value="${k}" ${(r.permissoes || []).includes(k) ? 'checked' : ''}><span><b>${t}</b><small>${esc(d)}</small></span></label>`).join('')}</div>
         ${cargos.some(c => c.ativo) ? `<label style="margin-top:12px">Cargo na igreja</label><div class="perms" id="eCargos">${cargos.filter(c => c.ativo || cargosDe(r.membro_id).includes(c)).map(c => `<label class="perm"><input type="checkbox" value="${c.id}" ${cargosDe(r.membro_id).includes(c) ? 'checked' : ''}><span><b>${esc(c.nome)}</b></span></label>`).join('')}</div><p class="mut" style="font-size:13px;margin:2px 0 0">O cargo é o título na igreja. O que a pessoa pode fazer no sistema continua sendo o Perfil acima.</p>` : ''}
         <p class="erro" id="eErro"></p>
         <div class="linha-acoes"><button class="btn pri" id="eSalvar">Salvar</button><button class="btn" data-fechar>Cancelar</button></div>
@@ -1461,7 +1559,9 @@
         const novaCel = $('eCel').value || null, mudouCel = novaCel !== (r.celula_id || null);
         if (mudouCel) upd.celula_id = novaCel;
         if (r.membro_id !== eu.id) upd.papel = $('ePapel').value;
-        if (upd.papel === 'lider') { upd.permissoes = [...document.querySelectorAll('#ePerms input[type=checkbox]:checked')].map(x => x.value); if ($('eGest')) upd.gestor_unidade = $('eGest').value || null; }
+        const fn = [...document.querySelectorAll('#eFunc input:checked')].map(x => x.value);
+        if (upd.papel === 'lider') { upd.permissoes = [...new Set([...[...document.querySelectorAll('#ePerms input[type=checkbox]:checked')].map(x => x.value), ...fn])]; if ($('eGest')) upd.gestor_unidade = $('eGest').value || null; }
+        else upd.permissoes = fn;
         if ($('eUni') && !novaCel && $('eUni').value !== r.unidade_id) upd.unidade_id = $('eUni').value;
         if (!r.ativado) { const t = telefoneLimpo($('eTel').value); if (!t) return ($('eErro').textContent = 'Telefone inválido.'); upd.telefone = t; }
         if (mudouCel && r.celula_id && novaCel && !confirm(`${r.nome.split(' ')[0]} está na ${r.celula_nome || 'outra célula'}. Mover para a nova célula?`)) return;

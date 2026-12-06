@@ -156,6 +156,7 @@
     marcaIgreja();
     carregarIgrejaVida();
     if (m.papel === 'admin' || m.papel === 'lider') { const ba = $('btAdmin'); ba.classList.remove('oculto'); if (m.papel === 'lider') { ba.textContent = 'Área do líder'; ba.title = 'Área do líder'; } }
+    else if ((m.permissoes || []).some(k => ['midia', 'estacionamento', 'kids'].includes(k))) { const ba = $('btAdmin'); ba.classList.remove('oculto'); ba.textContent = (m.permissoes || []).includes('midia') ? '📺 Central' : '🚨 Avisar mídia'; ba.title = 'Culto'; }
     if (m.papel === 'lider' && !LS.get('bs-tut-lider', 0)) setTimeout(tutorialLider, 1200);
     $('btSino').classList.remove('oculto'); contarAlertas(); setInterval(() => { if (document.visibilityState === 'visible') contarAlertas(); }, 60000);
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') contarAlertas(); });
@@ -1782,6 +1783,7 @@
         <p style="margin:14px 0 4px"><b>Tamanho da letra</b></p><div class="linha-acoes"><button class="btn" id="cfMenos">A− Diminuir</button><button class="btn" id="cfMais">A+ Aumentar</button></div>
         <p style="margin:14px 0 4px"><b>Aparência</b></p><div class="linha-acoes" id="cfTema">${[['claro', '☀️ Claro'], ['creme', '📜 Creme'], ['escuro', '🌙 Escuro']].map(([k, t]) => `<button class="btn${(document.documentElement.dataset.tema || 'claro') === k ? ' pri' : ''}" data-tema="${k}">${t}</button>`).join('')}</div></div>
       <div class="card" id="cDados" style="margin-top:14px"><h2 style="margin-top:0">Meus dados</h2><div id="cDadosC"><p class="mut">Carregando…</p></div></div>
+      <div class="card oculto" id="cCarros" style="margin-top:14px"><h2 style="margin-top:0">🚗 Meus carros</h2><p class="mut" style="font-size:13px">Se o seu carro estiver com farol aceso ou bloqueando a saída durante o culto, a equipe do estacionamento consegue te avisar aqui no app. Só o estacionamento e a mídia consultam, e toda consulta fica registrada.</p><div id="cCarrosC"></div></div>
       <div class="card" id="cNotif" style="margin-top:14px"></div>
       <div class="card" style="margin-top:14px"><h2 style="margin-top:0">🛟 Relatar um problema</h2><p class="mut" style="margin-top:0">Algo não funcionou? Conte o que aconteceu. Vai para a equipe da sua igreja e para o suporte do app.</p>
         <textarea id="rpTxt" maxlength="480" style="min-height:70px" placeholder="Ex.: Ao registrar a presença da célula, o botão não salva."></textarea><p class="erro" id="rpErro"></p><button class="btn" id="rpEnviar">Enviar</button> <span class="okmsg" id="rpOk"></span></div>
@@ -1790,7 +1792,7 @@
         <form id="fSenha"><label for="s1">Nova senha (mínimo 6 caracteres)</label><input id="s1" type="password" minlength="6" autocomplete="new-password" required>
         <label for="s2">Repita a nova senha</label><input id="s2" type="password" minlength="6" autocomplete="new-password" required>
         <p class="erro" id="sErro"></p><p class="okmsg" id="sOk"></p><button class="btn pri">Salvar nova senha</button></form></div>`;
-    ligarFoto(); cartaoNotificacoes(); meusDados();
+    ligarFoto(); cartaoNotificacoes(); meusDados(); meusCarros();
     $('rpEnviar').onclick = async () => { const t = $('rpTxt').value.trim(); $('rpErro').textContent = ''; if (t.length < 5) return ($('rpErro').textContent = 'Descreva o problema em poucas palavras.');
       $('rpEnviar').disabled = true; const r = await BS.registrarErro('relato', t, ''); $('rpEnviar').disabled = false;
       if (r && r.error) return ($('rpErro').textContent = 'Não foi possível enviar agora.'); $('rpTxt').value = ''; $('rpOk').textContent = 'Recebido, obrigado! 🙏'; };
@@ -1811,6 +1813,19 @@
     };
   }
 
+  async function meusCarros() {
+    const box = $('cCarrosC'); if (!box) return;
+    const { data, error } = await sb.from('membro_placas').select('id,placa,descricao').order('criado_em'); if (error || !box.isConnected) return;
+    $('cCarros').classList.remove('oculto');
+    box.innerHTML = `${(data || []).map(c => `<div class="item" style="cursor:default"><b style="flex:1;white-space:nowrap">${esc(c.placa.slice(0, 3) + '-' + c.placa.slice(3))}</b><span class="mut" style="flex:2">${esc(c.descricao || '')}</span><button class="btn peq" data-delcar="${c.id}">Remover</button></div>`).join('')}
+      <form id="fCar" class="grade" style="align-items:end;margin-top:8px"><div><label for="carP">Placa</label><input id="carP" maxlength="8" placeholder="ABC1D23" style="text-transform:uppercase" required></div>
+      <div><label for="carD">Carro <span class="mut">(opcional)</span></label><input id="carD" maxlength="40" placeholder="Ex.: Gol prata"></div><div><button class="btn pri" style="width:100%">Adicionar</button></div></form><p class="erro" id="carErro"></p>`;
+    box.querySelectorAll('[data-delcar]').forEach(b => b.onclick = async () => { await sb.from('membro_placas').delete().eq('id', b.dataset.delcar); meusCarros(); });
+    $('fCar').onsubmit = async e => { e.preventDefault(); const pl = $('carP').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (!/^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/.test(pl)) return ($('carErro').textContent = 'Placa inválida. Ex.: ABC1D23 ou ABC1234.');
+      const { error: er } = await sb.from('membro_placas').insert({ placa: pl, descricao: $('carD').value.trim() || null });
+      if (er) return ($('carErro').textContent = /duplicate|unique/i.test(er.message) ? 'Esta placa já está cadastrada.' : er.message); meusCarros(); };
+  }
   async function meusDados() {
     const box = $('cDadosC'); if (!box) return;
     const [{ data, error }, er] = await Promise.all([sb.rpc('meu_perfil'), sb.from('recuperacao_email').select('email').maybeSingle()]); if (!box.isConnected) return;

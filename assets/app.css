@@ -714,3 +714,15 @@ html[data-tema="escuro"] .alerta-cri{background:#3A1614;color:#FFD9D5}
 .av-erro .av-acoes{display:flex;gap:8px;flex-wrap:wrap}
 .av-erro textarea{width:100%;min-height:60px}
 .alerta-ok{border:2px solid #2E7D4F}
+/* 2C: Central ao vivo */
+.central-topo{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.central-rel{font-family:Fraunces,Georgia,serif;font-size:40px;font-weight:800;line-height:1}
+.ct-aviso{background:#fff;border:1px solid var(--borda,#E4DCCB);border-left:8px solid #8E9BB5;border-radius:14px;padding:14px 16px;margin:0 0 12px}
+.ct-aviso.st-novo{border-left-color:#B5562B;background:#FFF6EE;animation:ctPisca 1.2s ease-in-out 3}
+.ct-aviso.st-recebido{border-left-color:#E3A72F}
+.ct-aviso.st-resolvido{opacity:.6}
+.ct-cab{font-size:14px;color:#3A4A66;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ct-org{font-weight:700;background:#14213D;color:#fff;border-radius:8px;padding:2px 8px;font-size:13px}
+.ct-txt{font-size:22px;line-height:1.3;margin:8px 0;font-weight:600;color:#14213D}
+@keyframes ctPisca{50%{box-shadow:0 0 0 6px rgba(181,86,43,.25)}}
+:fullscreen #centralAdm{padding:24px}
