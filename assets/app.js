@@ -122,7 +122,8 @@
 
   // ---------------- início ----------------
   async function init() {
-    const convite = new URLSearchParams(location.search).get('convite');
+    const convite = new URLSearchParams(location.search).get('convite'), rec = new URLSearchParams(location.search).get('rec');
+    if (rec) return telaNovaSenha(rec);
     const { data: { session } } = await sb.auth.getSession();
     if (convite) return telaConvite(convite, session);
     if (!session) {
@@ -220,8 +221,10 @@
         <p class="erro" id="lErro">${esc(msg || '')}</p>
         <button class="btn pri" style="width:100%">Entrar</button>
       </form>
-      <p class="mut">Primeiro acesso? Use o link que você recebeu pelo WhatsApp.<br>Esqueceu a senha? Fale com o responsável pelo estudo.</p>
+      <p style="text-align:center;margin:10px 0 0"><a href="#" id="lEsqueci">Esqueci minha senha</a></p>
+      <p class="mut">Primeiro acesso? Use o link que você recebeu pelo WhatsApp.</p>
     </div></div>`;
+    $('lEsqueci').onclick = e => { e.preventDefault(); telaEsqueci($('lTel').value); };
     $('fLogin').onsubmit = async e => {
       e.preventDefault();
       const tel = telefoneLimpo($('lTel').value);
@@ -232,6 +235,42 @@
       bt.disabled = false;
       if (error) { $('lErro').textContent = 'Telefone ou senha incorretos.'; return; }
       entrar(data.user);
+    };
+  }
+
+  // ---------------- recuperar senha por e-mail ----------------
+  // Nunca diz se o número existe: a resposta é sempre a mesma.
+  function telaEsqueci(telIni) {
+    app.innerHTML = `<div class="auth">${BS.heroGideao()}<div class="card">
+      <h1>Recuperar senha</h1><p class="mut">Digite seu WhatsApp. Se houver um e-mail de recuperação cadastrado, enviamos um link para criar uma senha nova.</p>
+      <form id="fEsq"><label for="eTel">WhatsApp com DDD</label><input id="eTel" inputmode="tel" placeholder="(21) 99999-9999" value="${esc(telIni || '')}" required>
+        <p class="erro" id="eErro"></p><button class="btn pri" style="width:100%">Enviar link</button></form>
+      <p class="mut" style="margin-top:12px">Não cadastrou e-mail? Peça ao administrador da igreja para redefinir sua senha.</p>
+      <p style="text-align:center"><a href="#" id="eVoltar">← Voltar para entrar</a></p></div></div>`;
+    $('eVoltar').onclick = e => { e.preventDefault(); telaLogin(); };
+    $('fEsq').onsubmit = async e => {
+      e.preventDefault(); const tel = telefoneLimpo($('eTel').value);
+      if (!tel) { $('eErro').textContent = 'Telefone inválido. Use DDD + número.'; return; }
+      const bt = e.target.querySelector('button'); bt.disabled = true; bt.textContent = 'Enviando…';
+      try { await sb.functions.invoke('recuperar-senha', { body: { telefone: tel } }); } catch (er) {}
+      e.target.outerHTML = `<div class="card alerta-ok"><b>Pronto!</b><p>Se este WhatsApp tiver e-mail de recuperação, o link chega em alguns minutos. Ele vale por 1 hora e só pode ser usado uma vez.</p><p class="mut"><b>Não chegou?</b> Veja a pasta <b>Spam</b> ou <b>Promoções</b>.</p></div>`;
+    };
+  }
+  async function telaNovaSenha(token) {
+    history.replaceState(null, '', location.pathname);
+    app.innerHTML = `<div class="auth">${BS.heroGideao()}<div class="card"><h1>Criar nova senha</h1><p class="mut" id="nsMsg">Conferindo o link…</p></div></div>`;
+    await sb.auth.signOut().catch(() => {});
+    const { data, error } = await sb.auth.verifyOtp({ token_hash: token, type: 'recovery' });
+    if (error || !data.session) { $('nsMsg').innerHTML = 'Este link venceu ou já foi usado. <a href="#" id="nsDeNovo">Pedir outro link</a>'; $('nsDeNovo').onclick = ev => { ev.preventDefault(); telaEsqueci(''); }; return; }
+    $('nsMsg').outerHTML = `<form id="fNs"><label for="ns1">Nova senha</label><input id="ns1" type="password" autocomplete="new-password" minlength="6" required>
+      <label for="ns2">Repita a nova senha</label><input id="ns2" type="password" autocomplete="new-password" minlength="6" required>
+      <p class="erro" id="nsErro"></p><button class="btn pri" style="width:100%">Salvar e entrar</button></form>`;
+    $('fNs').onsubmit = async e => {
+      e.preventDefault(); const a = $('ns1').value, b = $('ns2').value;
+      if (a.length < 6) return ($('nsErro').textContent = 'Use pelo menos 6 caracteres.'); if (a !== b) return ($('nsErro').textContent = 'As senhas não são iguais.');
+      const { error: er } = await sb.auth.updateUser({ password: a });
+      if (er) return ($('nsErro').textContent = /same|different/i.test(er.message) ? 'Escolha uma senha diferente da anterior.' : er.message);
+      entrar(data.session.user);
     };
   }
 
@@ -278,6 +317,7 @@
         <label>Telefone</label><input value="${esc(telefoneFormatado(info.telefone))}" disabled>
         <label for="cSenha">Crie uma senha (mínimo 6 caracteres)</label><input id="cSenha" type="password" autocomplete="new-password" minlength="6" required>
         <label for="cSenha2">Repita a senha</label><input id="cSenha2" type="password" autocomplete="new-password" minlength="6" required>
+        <label for="cEmail">E-mail para recuperar a senha <span class="mut">(opcional)</span></label><input id="cEmail" type="email" autocomplete="email" maxlength="120" placeholder="voce@exemplo.com">
         <details class="conv-mais"><summary>Foto e aniversário (opcional)</summary>
           <label>Foto de perfil</label><div class="foto-linha"><div class="avatar grande" id="cvFoto">${esc(primeiro.charAt(0) || '?')}</div><label class="btn peq" style="cursor:pointer">📷 Escolher foto<input type="file" id="cvFotoArq" accept="image/*" hidden></label></div>
           ${camposAniv()}</details>
@@ -299,6 +339,8 @@
       const senha = $('cSenha').value, an = lerAniv();
       if (senha.length < 6) return erro('A senha precisa ter pelo menos 6 caracteres.');
       if (senha !== $('cSenha2').value) return erro('As senhas não são iguais.');
+      const emailRec = ($('cEmail') ? $('cEmail').value : '').trim().toLowerCase();
+      if (emailRec && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(emailRec)) return erro('E-mail inválido (ou deixe em branco).');
       const ea = validaAniv(an); if (ea) return erro(ea);
       if (!$('cLgpd').checked) return erro('Para continuar, aceite os termos de uso e a política de privacidade.');
       bt.disabled = true;
@@ -313,6 +355,7 @@
       let { error: e2 } = await sb.rpc('aceitar_convite2', { p_token: token, p_nome: $('cNome').value, ...an, p_lgpd: true, p_whatsapp: $('cZap').checked });
       if (e2 && /aceitar_convite2|function/i.test(e2.message)) ({ error: e2 } = await sb.rpc('aceitar_convite', { p_token: token, p_nome: $('cNome').value }));
       if (e2) return erro('Não foi possível ativar o convite: ' + e2.message);
+      if (emailRec) await sb.from('recuperacao_email').upsert({ user_id: su.user.id, email: emailRec }).then(() => {}, () => {});
       const { data: me } = await sb.from('membros').select('igreja_id').eq('user_id', su.user.id).maybeSingle();
       if (fotoBlob && me) { try { const cam = `${me.igreja_id}/fotos/${su.user.id}.jpg`; await BS.enviarImagem(cam, fotoBlob, 'image/jpeg'); await sb.rpc('salvar_minha_foto', { p_foto: cam }); } catch (err) {} }
       limparUrl();
@@ -437,6 +480,18 @@
     document.querySelectorAll('#navBaixo [data-r],#menuTopo [data-r]').forEach(a => a.classList.toggle('ativo', a.dataset.r === r));
     app.dataset.tela = h.startsWith('t-') ? 'trilha' : h.startsWith('p-') ? 'pagina' : ['plano', 'biblia', 'explorar', 'conta', 'favoritos'].includes(h) ? h : 'inicio';
     window.scrollTo(0, 0);
+    garantirVoltar(h);
+  }
+  // toda tela que não é do menu principal ganha "voltar", mesmo as que não desenham o próprio
+  const RAIZ = ['inicio', 'biblia', 'plano', 'explorar', 'conta', 'favoritos'];
+  let obsVoltar = null;
+  function garantirVoltar(h) {
+    if (obsVoltar) { obsVoltar.disconnect(); obsVoltar = null; }
+    if (RAIZ.includes(h) || h.startsWith('t-') || h.startsWith('p-')) return;
+    const porVoltar = () => { if (!app.firstElementChild || app.querySelector('.pg-topo, .voltar')) return;
+      app.insertAdjacentHTML('afterbegin', `<div class="pg-topo auto"><button type="button" class="voltar" aria-label="Voltar">${IC.volta}</button><span class="onde"></span><span style="width:44px"></span></div>`);
+      app.querySelector('.pg-topo.auto .voltar').onclick = () => history.length > 1 ? history.back() : (location.hash = '#inicio'); };
+    porVoltar(); obsVoltar = new MutationObserver(porVoltar); obsVoltar.observe(app, { childList: true });
   }
 
   const pct = (a, b) => b ? Math.round(a * 100 / b) : 0;
@@ -1758,10 +1813,11 @@
 
   async function meusDados() {
     const box = $('cDadosC'); if (!box) return;
-    const { data, error } = await sb.rpc('meu_perfil'); if (!box.isConnected) return;
+    const [{ data, error }, er] = await Promise.all([sb.rpc('meu_perfil'), sb.from('recuperacao_email').select('email').maybeSingle()]); if (!box.isConnected) return;
+    const emailRec = er.error ? null : (er.data || {}).email || '';
     if (error) { box.innerHTML = '<p class="mut">Disponível em breve.</p>'; return; }
     const p = (data || [])[0] || {};
-    box.innerHTML = `${camposAniv(p)}
+    box.innerHTML = `${emailRec === null ? '' : `<label for="dEmail">E-mail para recuperar a senha <span class="mut">(opcional)</span></label><input id="dEmail" type="email" autocomplete="email" maxlength="120" placeholder="voce@exemplo.com" value="${esc(emailRec)}"><p class="mut" style="font-size:13px;margin:4px 0 10px">Só serve para mandar o link de "Esqueci minha senha". A igreja não usa esse e-mail.</p>`}${camposAniv(p)}
       <label class="perm" style="margin-top:12px"><input type="checkbox" id="dOculto" ${p.aniv_oculto ? 'checked' : ''}><span>Não mostrar meu aniversário para os líderes</span></label>
       <label class="perm"><input type="checkbox" id="dZap" ${p.aceita_whatsapp ? 'checked' : ''}><span>Aceito receber mensagens da igreja pelo WhatsApp</span></label>
       <p class="mut" style="font-size:13px">${p.lgpd_aceite_em ? 'Termos aceitos em ' + new Date(p.lgpd_aceite_em).toLocaleDateString('pt-BR') + ' · ' : ''}<a href="termos.html" target="_blank" rel="noopener">Termos e privacidade</a></p>
@@ -1769,7 +1825,12 @@
     $('dSalvar').onclick = async () => {
       $('dErro').textContent = ''; $('dOk').textContent = ''; const an = lerAniv(), ea = validaAniv(an); if (ea) return ($('dErro').textContent = ea);
       const { error: e2 } = await sb.rpc('salvar_meu_perfil', { ...an, p_oculto: $('dOculto').checked, p_whatsapp: $('dZap').checked });
-      if (e2) return ($('dErro').textContent = e2.message); $('dOk').textContent = 'Salvo ✓';
+      if (e2) return ($('dErro').textContent = e2.message);
+      if ($('dEmail')) { const em = $('dEmail').value.trim().toLowerCase();
+        if (em && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)) return ($('dErro').textContent = 'E-mail inválido.');
+        const r3 = em ? await sb.from('recuperacao_email').upsert({ user_id: uid, email: em }) : await sb.from('recuperacao_email').delete().eq('user_id', uid);
+        if (r3.error) return ($('dErro').textContent = r3.error.message); }
+      $('dOk').textContent = 'Salvo ✓';
     };
   }
 

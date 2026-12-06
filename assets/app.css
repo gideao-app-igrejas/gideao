@@ -708,3 +708,9 @@ html[data-tema="escuro"] .alerta-cri{background:#3A1614;color:#FFD9D5}
 .tag.cargo{background:#F6EEDB;color:#8E3F1C}
 .alerta-ini{display:block;margin:0 0 12px;text-decoration:none;color:inherit;border:2px solid var(--ouro);font-weight:600}
 .rc-alvo{display:inline-block;font:600 12px Inter,system-ui,sans-serif;border-radius:8px;padding:2px 8px;background:#F6EEDB;color:#8E3F1C;margin-left:6px}
+/* 2B */
+.pg-voltar{margin:0 0 8px}
+.av-erro{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);z-index:9999;width:min(92vw,420px);background:#fff;border:2px solid #B5562B;border-radius:14px;padding:12px 14px;box-shadow:0 8px 28px rgba(0,0,0,.18);display:flex;flex-direction:column;gap:6px;font-size:14px;color:#14213D}
+.av-erro .av-acoes{display:flex;gap:8px;flex-wrap:wrap}
+.av-erro textarea{width:100%;min-height:60px}
+.alerta-ok{border:2px solid #2E7D4F}

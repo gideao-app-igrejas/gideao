@@ -10,7 +10,7 @@
     removeItem: k => { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch (e) {} }
   };
   // ---------- log de erros: vai para a igreja da pessoa e para a plataforma ----------
-  const VERSAO = '1.23';
+  const VERSAO = '1.24';
   const origemErro = () => /admin\.html/.test(location.pathname) ? 'painel' : 'app';
   const errosEnviados = new Map(); let errosSessao = 0;
   function registrarErro(origem, mensagem, detalhe) {
@@ -32,15 +32,32 @@
       if (r.status >= 400 && r.status !== 401 && /\/rest\/v1\//.test(url) && !/registrar_erro/.test(url)) {
         r.clone().json().then(j => { if (!j || IGNORAR.includes(j.code)) return;
           const alvo = url.replace(/^.*\/rest\/v1\//, '').split('?')[0];
-          registrarErro(origemErro(), (j.message || 'Erro ' + r.status) + ' · ' + alvo, [j.code, j.details, j.hint].filter(Boolean).join(' · ')); }).catch(() => {});
+          registrarErro(origemErro(), (j.message || 'Erro ' + r.status) + ' · ' + alvo, [j.code, j.details, j.hint].filter(Boolean).join(' · ')); avisoErro(j.message || alvo); }).catch(() => {});
       }
     } catch (e) {}
     return r;
   }
+  // aviso na tela quando der erro, com botão para mandar ao administrador (o erro já fica registrado)
+  let ultimoAviso = 0;
+  function avisoErro(msg) {
+    try {
+      if (Date.now() - ultimoAviso < 30000 || document.getElementById('avErro') || !document.body) return; ultimoAviso = Date.now();
+      const d = document.createElement('div'); d.id = 'avErro'; d.className = 'av-erro'; d.setAttribute('role', 'alert');
+      d.innerHTML = '<b>⚠️ Algo não saiu como esperado.</b><span>O erro já foi registrado. Quer avisar o administrador?</span><div class="av-acoes"><button type="button" class="btn pri peq" data-av="env">Enviar ao administrador</button><button type="button" class="btn peq" data-av="x" aria-label="Fechar">Fechar</button></div>';
+      document.body.appendChild(d);
+      d.querySelector('[data-av="x"]').onclick = () => d.remove();
+      d.querySelector('[data-av="env"]').onclick = () => {
+        d.querySelector('.av-acoes').innerHTML = '<textarea id="avNota" maxlength="500" placeholder="O que você estava fazendo? (opcional)"></textarea><button type="button" class="btn pri peq" id="avOk">Enviar</button>';
+        document.getElementById('avOk').onclick = () => { registrarErro('relato', 'Relato após erro: ' + String(msg).slice(0, 300), document.getElementById('avNota').value);
+          d.innerHTML = '<b>✓ Enviado.</b><span>O administrador vai ver em Erros. Obrigado!</span>'; setTimeout(() => d.remove(), 4000); };
+      };
+      setTimeout(() => { if (d.isConnected && !d.querySelector('#avNota')) d.remove(); }, 15000);
+    } catch (e) {}
+  }
   window.addEventListener('error', e => { const m = e.message || ''; if (!m || /^Script error|ResizeObserver/i.test(m)) return;
-    registrarErro(origemErro(), m, (e.error && e.error.stack) || `${e.filename || ''}:${e.lineno || ''}`); });
+    registrarErro(origemErro(), m, (e.error && e.error.stack) || `${e.filename || ''}:${e.lineno || ''}`); avisoErro(m); });
   window.addEventListener('unhandledrejection', e => { const r = e.reason || {}; const m = r.message || String(r); if (!m || /Failed to fetch|NetworkError|Load failed|AbortError/i.test(m)) return;
-    registrarErro(origemErro(), m, r.stack || ''); });
+    registrarErro(origemErro(), m, r.stack || ''); avisoErro(m); });
 
   const sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_KEY, {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storage: armazenamento },
