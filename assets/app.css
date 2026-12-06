@@ -728,3 +728,6 @@ html[data-tema="escuro"] .alerta-cri{background:#3A1614;color:#FFD9D5}
 :fullscreen #centralAdm{padding:24px}
 .btn.perigo{color:#B3261E;border-color:#F1C7C3}
 .btn.perigo:hover{background:#FDECEA}
+.tabela-rol{overflow-x:auto}
+table.tab{width:100%;border-collapse:collapse;font-size:14px}
+table.tab th,table.tab td{padding:6px 8px;border-bottom:1px solid var(--borda,#E4DCCB);text-align:left;vertical-align:top}

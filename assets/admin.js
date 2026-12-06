@@ -634,6 +634,14 @@
   // ---------- 🚨 Erros (plataforma: todas as igrejas) · 🩺 Saúde (admin: só a igreja dele) ----------
   let errFiltro = { ig: '', st: 'abertos', or: '' };
   const ORIG = { app: '📱 app', painel: '🖥️ painel', servidor: '⚙️ servidor', relato: '🛟 relato' };
+  // 📨 registro de envios: mostra cada recado/alerta processado e o que aconteceu
+  async function painelEnvios(alvo) {
+    const { data, error } = await sb.from('envios_log').select('*').order('criado_em', { ascending: false }).limit(40);
+    if (error) { alvo.innerHTML = '<p class="mut">Rode o 31_envios_log.sql para ver o registro de envios.</p>'; return; }
+    alvo.innerHTML = `<h2>📨 Envios recentes</h2><p class="mut" style="font-size:13px">Cada recado e aviso que o sistema mandou. "Sem celular" = a pessoa não ativou as notificações no aparelho (ela ainda vê no 🔔).</p>
+      ${(data || []).length ? `<div class="tabela-rol"><table class="tab"><thead><tr><th>Quando</th><th>Tipo</th><th>Título</th><th>Pessoas</th><th>🔔 Alertas</th><th>📱 Desceu</th><th>Sem celular</th><th>Falhas</th><th>Detalhe</th></tr></thead><tbody>
+      ${data.map(x => `<tr${x.push_falha || x.tipo === 'falha' ? ' style="background:#FDECEA"' : ''}><td>${new Date(x.criado_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</td><td>${esc(x.tipo)}</td><td>${esc(x.titulo || '')}</td><td>${x.alvos}</td><td>${x.alertas}</td><td>${x.push_ok}</td><td>${x.sem_celular}</td><td>${x.push_falha}</td><td style="font-size:12px">${esc(x.detalhe || '')}</td></tr>`).join('')}</tbody></table></div>` : '<p class="mut">Nada enviado ainda. Mande um recado e espere 1 minuto.</p>'}`;
+  }
   async function telaErros(todas) {
     const box = $('errosAdm');
     const [eR, iR] = await Promise.all([sb.from('erros_log').select('*').order('ultimo_em', { ascending: false }).limit(400), todas ? sb.rpc('super_painel') : Promise.resolve({ data: [] })]);
@@ -1372,8 +1380,8 @@
     if (aba === 'inscricoes' && (pode('eventos') || pode('membros'))) { app.innerHTML = abas() + '<div id="inscAdm"></div>'; ligarAbas(); telaInscricoes(); return; }
     if (aba === 'biblioteca' && pode('biblioteca')) { app.innerHTML = abas() + '<div id="bibAdm"></div>'; ligarAbas(); telaBiblioteca(); return; }
     if (aba === 'infantil' && pode('infantil')) { app.innerHTML = abas() + '<div id="infAdm"></div>'; ligarAbas(); telaInfantil(); return; }
-    if (aba === 'saude' && souAdmin) { app.innerHTML = abas() + '<div id="errosAdm"></div>'; ligarAbas(); telaErros(false); return; }
-    if (aba === 'erros' && souSuper) { app.innerHTML = abas() + '<div id="errosAdm"></div>'; ligarAbas(); telaErros(true); return; }
+    if (aba === 'saude' && souAdmin) { app.innerHTML = abas() + '<div id="errosAdm"></div><section class="card" id="envAdm" style="margin-top:16px"></section>'; ligarAbas(); telaErros(false); painelEnvios($('envAdm')); return; }
+    if (aba === 'erros' && souSuper) { app.innerHTML = abas() + '<div id="errosAdm"></div><section class="card" id="envAdm" style="margin-top:16px"></section>'; ligarAbas(); telaErros(true); painelEnvios($('envAdm')); return; }
     if (aba === 'igrejas' && souSuper) { app.innerHTML = abas() + '<div id="igrejasAdm"></div>'; ligarAbas(); telaIgrejas(); return; }
     if (aba === 'planosApp' && souSuper) { app.innerHTML = abas() + '<div id="planosApp"></div>'; ligarAbas(); telaPlanosApp(); return; }
     if (aba === 'conteudo' && souSuper) {
