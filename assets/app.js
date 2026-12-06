@@ -156,7 +156,8 @@
     marcaIgreja();
     carregarIgrejaVida();
     if (m.papel === 'admin' || m.papel === 'lider') { const ba = $('btAdmin'); ba.classList.remove('oculto'); if (m.papel === 'lider') { ba.textContent = 'Área do líder'; ba.title = 'Área do líder'; } }
-    else if ((m.permissoes || []).some(k => ['midia', 'estacionamento', 'kids'].includes(k))) { const ba = $('btAdmin'); ba.classList.remove('oculto'); ba.textContent = (m.permissoes || []).includes('midia') ? '📺 Central' : '🚨 Avisar mídia'; ba.title = 'Culto'; }
+    else sb.rpc('minhas_funcoes').then(({ data: fs, error: ef }) => { fs = ef ? (m.permissoes || []) : fs || [];
+      if (!fs.some(k => ['midia', 'estacionamento', 'kids'].includes(k))) return; const ba = $('btAdmin'); ba.classList.remove('oculto'); ba.textContent = fs.includes('midia') ? '📺 Central' : '🚨 Avisar mídia'; ba.title = 'Culto'; });
     if (m.papel === 'lider' && !LS.get('bs-tut-lider', 0)) setTimeout(tutorialLider, 1200);
     $('btSino').classList.remove('oculto'); contarAlertas(); setInterval(() => { if (document.visibilityState === 'visible') contarAlertas(); }, 60000);
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') contarAlertas(); });
@@ -1373,16 +1374,20 @@
         <label for="ffT">💛 Precisa de atenção especial?</label><textarea id="ffT" maxlength="800" style="min-height:60px" placeholder="Ex.: autismo, TDAH, medo de barulho alto… o que ajuda a equipe a cuidar bem">${esc(p.atencao || '')}</textarea>
         <label>Quem mais pode buscar (além de vocês)</label>${aut.map((a, i) => `<div class="grade" data-aut><input placeholder="Nome" maxlength="80" value="${esc(a.nome || '')}"><input placeholder="Parentesco" maxlength="40" value="${esc(a.parentesco || '')}"><input placeholder="WhatsApp" inputmode="tel" value="${esc(a.telefone || '')}"></div>`).join('')}
         ${f ? '' : '<label class="perm" style="margin-top:10px"><input type="checkbox" id="ffC"><span>Autorizo a igreja a guardar estes dados para cuidar do meu filho(a) no Ministério Infantil.<small>Só a equipe do Infantil e os responsáveis veem.</small></span></label>'}
-        <p class="erro" id="ffErro"></p><button class="btn pri" style="width:100%">Salvar</button></form>
+        <p class="erro" id="ffErro"></p><button class="btn pri" style="width:100%">Salvar</button>${f ? '<button type="button" class="btn perigo" id="ffDel" style="width:100%;margin-top:8px">🗑 Excluir cadastro</button>' : ''}</form>
       ${f ? `<div class="card" style="margin-top:12px"><b>Adicionar outro responsável</b><p class="mut" style="margin:4px 0">Pai ou mãe que também é membro e usa o app.</p><div class="grade"><input id="ffRT" inputmode="tel" placeholder="WhatsApp"><input id="ffRP" placeholder="Parentesco (ex.: Pai)" maxlength="40"></div><button class="btn peq" id="ffRAdd" style="margin-top:6px">Adicionar</button> <span class="okmsg" id="ffROk"></span></div>` : ''}`;
     const foto = BS.ligarCampoFoto('ffFoto', 480);
     if (p.foto) BS.urlDe('infantil', p.foto).then(u => { const pv = document.querySelector('#ffFoto .cf-prev'); if (u && pv) { pv.style.backgroundImage = `url("${u}")`; pv.textContent = ''; } });
+    if ($('ffDel')) $('ffDel').onclick = async () => { if (!confirm('Excluir o cadastro de ' + f.nome + '? Se já tiver presenças no Kids, a ficha é arquivada para manter o histórico.')) return;
+      const { data: r, error: er } = await sb.rpc('excluir_crianca', { p_id: f.id }); if (er) { $('ffErro').textContent = er.message; return; }
+      if (String(r || '').startsWith('apagada:')) await sb.storage.from('infantil').remove([String(r).slice(8)]).catch(() => {});
+      location.hash = '#filhos'; filhosTela(); };
     $('fFilho').onsubmit = async e => {
       e.preventDefault(); const bt = e.target.querySelector('button.pri'), err = t => { $('ffErro').textContent = t; bt.disabled = false; };
       if (!f && !$('ffC').checked) return err('Para cadastrar, marque a autorização de uso dos dados.');
       bt.disabled = true;
       const dados = { nome: $('ffN').value.trim(), nascimento: $('ffD').value, sexo: $('ffS').value, alergias: $('ffA').value.trim(), restricoes: $('ffR').value.trim(), medicamentos: $('ffM').value.trim(),
-        atencao: $('ffT').value.trim(), obs: p.obs || '', consentimento: f ? true : $('ffC').checked, parentesco: $('ffP') ? $('ffP').value : '',
+        atencao: $('ffT').value.trim(), obs: p.obs || '', consentimento: f ? true : $('ffC').checked, parentesco: $('ffP') ? $('ffP').value : '', sou_responsavel: true,
         autorizados: [...document.querySelectorAll('[data-aut]')].map(l => { const [n, pa, t] = l.querySelectorAll('input'); return { nome: n.value.trim(), parentesco: pa.value.trim(), telefone: t.value }; }).filter(a => a.nome.length >= 2) };
       const { data: id, error } = await sb.rpc('salvar_crianca', { p_id: f ? f.id : null, p: dados });
       if (error) return err(error.message);

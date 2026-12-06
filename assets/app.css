@@ -726,3 +726,5 @@ html[data-tema="escuro"] .alerta-cri{background:#3A1614;color:#FFD9D5}
 .ct-txt{font-size:22px;line-height:1.3;margin:8px 0;font-weight:600;color:#14213D}
 @keyframes ctPisca{50%{box-shadow:0 0 0 6px rgba(181,86,43,.25)}}
 :fullscreen #centralAdm{padding:24px}
+.btn.perigo{color:#B3261E;border-color:#F1C7C3}
+.btn.perigo:hover{background:#FDECEA}
