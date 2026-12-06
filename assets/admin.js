@@ -20,7 +20,10 @@
     cargos = c.error ? [] : c.data || []; mcargos = mc.error ? [] : mc.data || [];
   }
 
-  $('btSair').onclick = async () => { await sb.auth.signOut(); location.href = 'index.html'; };
+  $('btSair').onclick = async () => {
+    try { const reg = 'serviceWorker' in navigator && await navigator.serviceWorker.getRegistration(); const sub = reg && reg.pushManager && await reg.pushManager.getSubscription();
+      if (sub) await sb.from('push_inscricoes').delete().eq('endpoint', sub.endpoint); } catch (e) {}
+    await sb.auth.signOut(); location.href = 'index.html'; };
 
   // Módulos que o admin pode liberar para cada líder (mesma lista do banco: 12_igreja.sql)
   const MODULOS = [

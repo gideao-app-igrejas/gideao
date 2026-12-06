@@ -91,6 +91,8 @@
   $('fMais').onclick = () => mudarFonte(1);
   $('btSair').onclick = async () => {
     if (!confirm('Deseja sair? Para entrar de novo será preciso digitar telefone e senha.')) return;
+    // as notificações deste aparelho deixam de ir para esta conta
+    try { const sub = await inscricaoAtual(); if (sub) await sb.from('push_inscricoes').delete().eq('endpoint', sub.endpoint); } catch (e) {}
     await sb.auth.signOut(); location.href = location.pathname;
   };
   const caixaLembrar = () => `<label style="display:flex;gap:10px;align-items:center;font-weight:400;margin:14px 0 4px"><input type="checkbox" id="lembrar" ${lembrar() ? 'checked' : ''} style="width:22px;height:22px;accent-color:var(--az)"> Manter-me conectado neste aparelho</label>`;
@@ -147,6 +149,9 @@
       return;
     }
     membro = m;
+    // o aparelho (se já tem notificação ativada) passa a avisar quem acabou de entrar
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') inscricaoAtual().then(sub => { if (!sub) return; const j = sub.toJSON();
+      sb.rpc('assumir_aparelho', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth }).then(() => {}, () => {}); }).catch(() => {});
     const rIg = await sb.from('igrejas').select('*').eq('id', m.igreja_id).maybeSingle();
     if (rIg.error) igreja = LS.get('bs-igreja', null); else { igreja = rIg.data || null; LS.set('bs-igreja', igreja); }
     if (igreja && igreja.ativo === false) {
@@ -1682,7 +1687,8 @@
     const reg = await navigator.serviceWorker.ready;
     const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: chaveApp(BS_CONFIG.VAPID_PUBLIC) });
     const j = sub.toJSON();
-    const { error } = await sb.from('push_inscricoes').upsert({ endpoint: j.endpoint, user_id: uid, igreja_id: membro.igreja_id, p256dh: j.keys.p256dh, auth: j.keys.auth });
+    let { error } = await sb.rpc('assumir_aparelho', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
+    if (error && /assumir_aparelho|function/i.test(error.message)) ({ error } = await sb.from('push_inscricoes').upsert({ endpoint: j.endpoint, user_id: uid, igreja_id: membro.igreja_id, p256dh: j.keys.p256dh, auth: j.keys.auth }));
     if (error) throw new Error('Não foi possível salvar: ' + error.message);
     await sb.from('notif_prefs').upsert({ user_id: uid, igreja_id: membro.igreja_id }, { onConflict: 'user_id', ignoreDuplicates: true });
     LS.set('bs-push', 1);
