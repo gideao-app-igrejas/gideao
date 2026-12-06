@@ -156,7 +156,8 @@
     marcaIgreja();
     carregarIgrejaVida();
     if (m.papel === 'admin' || m.papel === 'lider') { const ba = $('btAdmin'); ba.classList.remove('oculto'); if (m.papel === 'lider') { ba.textContent = 'Área do líder'; ba.title = 'Área do líder'; } }
-    else sb.rpc('minhas_funcoes').then(({ data: fs, error: ef }) => { fs = ef ? (m.permissoes || []) : fs || [];
+    if (m.papel !== 'admin') sb.rpc('minhas_funcoes').then(({ data: fs, error: ef }) => { fs = ef ? (m.permissoes || []) : fs || []; membro.funcoes = fs; if (location.hash === '#igreja') rota();
+      if (m.papel === 'lider') return;
       if (!fs.some(k => ['midia', 'estacionamento', 'kids'].includes(k))) return; const ba = $('btAdmin'); ba.classList.remove('oculto'); ba.textContent = fs.includes('midia') ? '📺 Central' : '🚨 Avisar mídia'; ba.title = 'Culto'; });
     if (m.papel === 'lider' && !LS.get('bs-tut-lider', 0)) setTimeout(tutorialLider, 1200);
     $('btSino').classList.remove('oculto'); contarAlertas(); setInterval(() => { if (document.visibilityState === 'visible') contarAlertas(); }, 60000);
@@ -1334,7 +1335,7 @@
 
   // ---------------- 🧸 Ministério Infantil: pais ----------------
   const idadeDe = n => { const d = new Date(n + 'T12:00'), h = new Date(); let a = h.getFullYear() - d.getFullYear(); if (h < new Date(h.getFullYear(), d.getMonth(), d.getDate())) a--; return a; };
-  const soEquipeInfantil = () => membro && (membro.papel === 'admin' || (membro.papel === 'lider' && (membro.permissoes || []).includes('infantil')));
+  const soEquipeInfantil = () => membro && (membro.papel === 'admin' || (membro.papel === 'lider' && (membro.permissoes || []).includes('infantil')) || (membro.funcoes || []).includes('kids'));
   async function filhosTela() {
     app.innerHTML = topoIg('Meus filhos') + '<p class="mut">Carregando…</p>';
     const hj = new Date(); const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
