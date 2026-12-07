@@ -733,10 +733,9 @@ table.tab{width:100%;border-collapse:collapse;font-size:14px}
 table.tab th,table.tab td{padding:6px 8px;border-bottom:1px solid var(--borda,#E4DCCB);text-align:left;vertical-align:top}
 
 /* 2D · Cuidado pastoral */
-.btn-ajuda{display:flex;align-items:center;gap:12px;margin:0 0 12px;padding:14px 16px;border-radius:14px;background:#fff1ec;border:2px solid #e2725b;color:#7a2614;text-decoration:none}
-.btn-ajuda>span:first-child{font-size:26px}.btn-ajuda b{display:block;font-size:17px}.btn-ajuda small{display:block;color:#8f4a3b}
-.btn-ajuda:hover{background:#ffe4da}
-[data-tema="escuro"] .btn-ajuda,.escuro .btn-ajuda{background:#3a1d16;border-color:#e2725b;color:#ffd9cf}[data-tema="escuro"] .btn-ajuda small,.escuro .btn-ajuda small{color:#f0b3a5}
 .acolhe{border-left:4px solid #e2725b}
 .cod-recup{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:20px;letter-spacing:2px;word-spacing:6px;background:var(--azc);padding:12px;border-radius:10px;text-align:center;user-select:all}
 .cuid-item{display:block;text-decoration:none;color:inherit}.cuid-item b{display:block;margin-top:4px}.cuid-item.novo{border-left:4px solid var(--ouro)}
+.atalho.ajuda{border:2px solid #e2725b;background:#fff1ec}.atalho.ajuda .ico{background:#ffe0d6}.atalho.ajuda b{color:#7a2614}
+html[data-tema="escuro"] .atalho.ajuda{background:#3a1d16}html[data-tema="escuro"] .atalho.ajuda .ico{background:#4a2219}html[data-tema="escuro"] .atalho.ajuda b{color:#ffd9cf}
+.cuid-resp{border-left:3px solid var(--az);padding:4px 0 4px 10px;margin:8px 0}
