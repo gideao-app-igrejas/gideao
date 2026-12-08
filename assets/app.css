@@ -739,3 +739,54 @@ table.tab th,table.tab td{padding:6px 8px;border-bottom:1px solid var(--borda,#E
 .atalho.ajuda{border:2px solid #e2725b;background:#fff1ec}.atalho.ajuda .ico{background:#ffe0d6}.atalho.ajuda b{color:#7a2614}
 html[data-tema="escuro"] .atalho.ajuda{background:#3a1d16}html[data-tema="escuro"] .atalho.ajuda .ico{background:#4a2219}html[data-tema="escuro"] .atalho.ajuda b{color:#ffd9cf}
 .cuid-resp{border-left:3px solid var(--az);padding:4px 0 4px 10px;margin:8px 0}
+
+/* ===================== 1.31 · tema moderno (só pele) ===================== */
+/* A cor da igreja (#corIgreja) vem depois deste arquivo e continua mandando em --az/--az2/--azc. */
+:root{--az:#1E5BA8;--az2:#174A8B;--azc:#EEF4FB;--ouro:#E0A526;--ink:#0F1B2D;--mut:#5A6B80;--lin:#E3EAF3;--bg:#F6F9FC;--card:#fff;
+  --sh:0 6px 24px rgba(15,27,45,.06);--sh2:0 10px 30px rgba(15,27,45,.10)}
+html[data-tema="escuro"]{--sh:0 8px 26px rgba(0,0,0,.28);--sh2:0 12px 32px rgba(0,0,0,.35)}
+html[data-tema="creme"]{--sh:0 6px 22px rgba(60,45,20,.07)}
+body{font-family:Inter,system-ui,sans-serif}
+/* topo, navbaixo e barra de ação: vidro fosco */
+.topo{background:color-mix(in srgb,var(--bg) 80%,transparent);-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4)}
+.navbaixo{background:color-mix(in srgb,var(--card) 82%,transparent);-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4)}
+.navbaixo .ativo{color:var(--az)}
+.barra-acao{background:color-mix(in srgb,var(--card) 86%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:var(--sh2)}
+/* cards, botões, chips */
+.card{border-radius:18px;border-color:var(--lin);box-shadow:var(--sh)}
+.item{border-radius:14px}
+.btn{border-radius:12px;transition:background .15s,transform .12s,box-shadow .15s}
+.btn:active{transform:scale(.97)}
+.btn.pri{background:linear-gradient(135deg,var(--az),var(--az2));border-color:var(--az2);box-shadow:0 4px 12px color-mix(in srgb,var(--az) 28%,transparent)}
+.btn.pri:hover{background:linear-gradient(135deg,var(--az2),var(--az2))}
+.btn.ok{background:linear-gradient(135deg,#ECB842,var(--ouro));border-color:var(--ouro)}
+.tag,.pill{border-radius:999px}
+.pill{padding:3px 10px;font-size:11.5px}
+.barra i{background:linear-gradient(90deg,var(--az),var(--ouro))}
+.resumo b{font-family:"Plus Jakarta Sans",Inter,sans-serif;font-weight:800;letter-spacing:-.5px}
+/* estudo */
+.conteudo p,.conteudo li{font-family:Merriweather,Georgia,serif;font-size:calc(var(--fs) - 1px);line-height:1.8}
+.conteudo h3{padding-left:11px;border-left:3px solid var(--ouro)}
+.conteudo strong,.conteudo b{background:linear-gradient(transparent 60%,rgba(224,165,38,.30) 60%);padding:0 1px}
+.conteudo table{border-collapse:separate;border-spacing:0;border:1px solid var(--lin);border-radius:12px;overflow:hidden}
+.conteudo th{background:var(--az);color:#fff;font-family:Inter,system-ui,sans-serif;font-weight:600;border-bottom:0}
+.conteudo td{font-family:Inter,system-ui,sans-serif}
+.conteudo tr:nth-child(even) td{background:color-mix(in srgb,var(--azc) 55%,var(--card))}
+html[data-tema="escuro"] .conteudo th{color:#0F141B}
+.pag-ind a.on{background:rgba(224,165,38,.12);color:var(--ink);box-shadow:inset 3px 0 0 var(--ouro)}
+.pag-ind a.on i{color:var(--ouro)}
+.nota{border-radius:18px}
+/* painel: grupos do menu (só aparecem no computador) */
+.abas-adm .grp-t{display:none}
+@media(min-width:1000px){
+  main#app.largo:has(> .abas-adm){max-width:1480px;display:grid;grid-template-columns:240px minmax(0,1fr);column-gap:28px;align-items:start}
+  #app:has(> .abas-adm) > *{grid-column:2}
+  #app > .abas-adm{grid-column:1;grid-row:1 / span 60;position:sticky;top:84px;display:flex;flex-direction:column;flex-wrap:nowrap;gap:2px;margin:0!important;
+    background:var(--card);border:1px solid var(--lin);border-radius:18px;padding:10px 10px 14px;box-shadow:var(--sh);max-height:calc(100vh - 104px);overflow:auto}
+  .abas-adm .grp-t{display:block;font:700 10.5px Inter,system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--mut);opacity:.8;padding:12px 12px 6px}
+  .abas-adm .grp-t:first-child{padding-top:4px}
+  .abas-adm .btn{justify-content:flex-start;width:100%;min-height:40px;padding:8px 12px;border:0;border-radius:10px;background:transparent;color:var(--mut);font-size:14px;box-shadow:none;text-align:left}
+  .abas-adm .btn:hover{background:var(--azc);color:var(--ink)}
+  .abas-adm .btn:active{transform:none}
+  .abas-adm .btn.pri{background:linear-gradient(100deg,var(--az2),var(--az));color:#fff;box-shadow:inset 3px 0 0 var(--ouro),0 6px 14px color-mix(in srgb,var(--az) 25%,transparent)}
+}
