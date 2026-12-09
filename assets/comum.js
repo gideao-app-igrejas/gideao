@@ -10,7 +10,7 @@
     removeItem: k => { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch (e) {} }
   };
   // ---------- log de erros: vai para a igreja da pessoa e para a plataforma ----------
-  const VERSAO = '1.38';
+  const VERSAO = '1.39';
   const origemErro = () => /admin\.html/.test(location.pathname) ? 'painel' : 'app';
   const errosEnviados = new Map(); let errosSessao = 0;
   function registrarErro(origem, mensagem, detalhe) {
@@ -420,4 +420,35 @@
     });
   })();
   window.BS = { sb, VERSAO, ESCUDO, marcaIgreja, heroGideao, registrarErro, TIPOS_LINK, ytId, dominio, urlOk, tipoSugerido, camposLinks, ligarLinks, lerLinks, cartaoLink, ligarYouTube, salvarLinks, urlDe, carregarScript, qrSvg, lerQR, buscarCep, campoFoto, ligarCampoFoto, esc, norm, telefoneLimpo, emailInterno, telefoneFormatado, markdown, diasDesde, quando, mudarFonte, mudarTema, CORES_IGREJA, aplicarCorIgreja, redimensionar, urlArquivo, esquecerUrl, enviarImagem, carregarConteudo, carregarArquivo, montarAlias, lembrar, setLembrar };
+})();
+
+// 1.39 · títulos das telas (h1–h3): o emoji do começo vira ícone SVG azul. O desenho fica no app.css (.tt-ic[data-i]).
+// Só troca o que está no mapa; o resto fica como está. Não mexe em lógica nem em textos de botões.
+(function () {
+  const M = { '✏': 'pencil', '🔔': 'bell', '🧸': 'baby', '📚': 'library', '💬': 'msg', '🆘': 'lifebuoy', '🛟': 'lifebuoy', '🔗': 'link', '🔑': 'key', '📝': 'clipboard', '📋': 'clipboard',
+    '💛': 'heart', '🙏': 'heart', '🏠': 'home', '➕': 'plus', '✓': 'check', '✔': 'check', '✅': 'checkc', '🩺': 'pulse', '🧭': 'compass', '🤝': 'disc', '🚨': 'siren', '🔒': 'lock', '📺': 'tv',
+    '📅': 'cal', '🗓': 'calcheck', '👥': 'users', '👔': 'badge', '🌱': 'sprout', '❓': 'help', '⛪': 'church', '🧠': 'rotate', '🚗': 'car', '🙋': 'hand', '🕊': 'feather', '📲': 'phone', '📱': 'phone',
+    '📩': 'mail', '📨': 'mail', '📣': 'megaphone', '📖': 'book', '📊': 'chart', '📄': 'file', '👁': 'eye', '👀': 'eye', '🏢': 'building', '🎂': 'cake', '✨': 'sparkles', '⚡': 'zap', '⭐': 'star', '📓': 'notebook', '🌳': 'tree' };
+  function tratar(h) {
+    if (h.isContentEditable || h.closest('[contenteditable]')) return;
+    const w = document.createTreeWalker(h, NodeFilter.SHOW_TEXT); let t;
+    while ((t = w.nextNode()) && !t.nodeValue.trim());
+    if (!t) return;
+    const s = t.nodeValue, i0 = s.length - s.trimStart().length, cp = String.fromCodePoint(s.codePointAt(i0)), nome = M[cp];
+    if (!nome) return;
+    let fim = i0 + cp.length; if (s[fim] === '️') fim++;
+    t.nodeValue = s.slice(0, i0) + s.slice(fim).replace(/^\s+/, '');
+    const ic = document.createElement('i'); ic.className = 'tt-ic'; ic.dataset.i = nome; ic.setAttribute('aria-hidden', 'true');
+    t.parentNode.insertBefore(ic, t);
+  }
+  function varrer(n) {
+    if (n.nodeType === 3) { const h = n.parentElement && n.parentElement.closest('h1,h2,h3'); if (h) tratar(h); return; }
+    if (n.nodeType !== 1) return;
+    if (/^H[1-3]$/.test(n.tagName)) tratar(n);
+    if (n.firstElementChild) n.querySelectorAll('h1,h2,h3').forEach(tratar);
+  }
+  function ini() {
+    try { varrer(document.body); new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(varrer))).observe(document.body, { childList: true, subtree: true }); } catch (e) {}
+  }
+  document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', ini) : ini();
 })();

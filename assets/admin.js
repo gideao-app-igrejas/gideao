@@ -1338,15 +1338,15 @@
   const pode = k => !recursosOff.includes(k) && (souAdmin || perms.has(k));
   function abas() {
     const bt = (k, t) => `<button class="btn ${aba === k ? 'pri' : ''}" data-aba="${k}">${t}</button>`;
-    const btC = (podeCentral() ? bt('central', '📺 Central') : '') + (podeAvisar() ? bt('avisar', '🚨 Avisar a mídia') : '');
-    if (eu && eu.papel === 'membro') return `<div class="linha-acoes abas-adm" style="margin-bottom:8px">${bt('inicio', '📊 Início')}${btC}<a class="btn" href="index.html">📖 Estudo e Bíblia</a></div>`;
+    const btC = (podeCentral() ? bt('central', 'Central') : '') + (podeAvisar() ? bt('avisar', 'Avisar a mídia') : '');
+    if (eu && eu.papel === 'membro') return `<div class="linha-acoes abas-adm" style="margin-bottom:8px">${bt('inicio', 'Início')}${btC}<a class="btn" href="index.html" data-ic="biblia">Estudo e Bíblia</a></div>`;
     const g = (t, h) => h.trim() ? `<span class="grp-t">${t}</span>${h}` : '';
     return `${aba !== 'inicio' ? '<div class="pg-voltar"><button class="btn" data-voltar type="button">← Voltar</button></div>' : ''}<div class="linha-acoes abas-adm" style="margin-bottom:8px">
-      ${g('Principal', `${bt('inicio', '📊 Início')}<a class="btn" href="index.html">📖 Estudo e Bíblia</a>${btC}<a class="btn" href="index.html#cuidado">🔒 Pedidos protegidos</a>${bt('membros', souAdmin || perms.has('membros') ? '👥 Membros' : '👥 Meus liderados')}${bt('recados', '📣 Recados')}${souAdmin || pode('avisos') || pode('membros') ? bt('cargos', '👔 Cargos') : ''}`)}
-      ${g('Pastoreio', `${recursosOff.includes('celulas') ? '' : bt('celulas', '🏠 Células')}${recursosOff.includes('discipulado') ? '' : bt('discipulado', '🤝 Discipulado')}${recursosOff.includes('integracao') ? '' : bt('integracao', '🌱 Integração')}${pode('oracao') ? bt('oracao', '🙏 Oração') : ''}${pode('testemunhos') ? bt('testemunhos', '✨ Testemunhos') : ''}`)}
-      ${g('Operação', `${pode('eventos') || pode('membros') ? bt('inscricoes', '📝 Inscrições') : ''}${pode('infantil') ? bt('infantil', '🧸 Infantil') : ''}${pode('biblioteca') ? bt('biblioteca', '📚 Biblioteca') : ''}${pode('agenda') ? bt('agenda', '📅 Agenda') : ''}`)}
-      ${g('Administração', souAdmin ? bt('igreja', '⛪ Igreja') + bt('planos', '📖 Planos') + bt('saude', '🩺 Saúde') : '')}
-      ${g('Plataforma', souSuper ? bt('erros', '🚨 Erros') + bt('igrejas', '🏢 Igrejas') + bt('planosApp', '📱 Planos do app') + bt('conteudo', '📚 Conteúdo') : '')}</div>`;
+      ${g('Principal', `${bt('inicio', 'Início')}<a class="btn" href="index.html" data-ic="biblia">Estudo e Bíblia</a>${btC}<a class="btn" href="index.html#cuidado" data-ic="cuidado">Pedidos protegidos</a>${bt('membros', souAdmin || perms.has('membros') ? 'Membros' : 'Meus liderados')}${bt('recados', 'Recados')}${souAdmin || pode('avisos') || pode('membros') ? bt('cargos', 'Cargos') : ''}`)}
+      ${g('Pastoreio', `${recursosOff.includes('celulas') ? '' : bt('celulas', 'Células')}${recursosOff.includes('discipulado') ? '' : bt('discipulado', 'Discipulado')}${recursosOff.includes('integracao') ? '' : bt('integracao', 'Integração')}${pode('oracao') ? bt('oracao', 'Oração') : ''}${pode('testemunhos') ? bt('testemunhos', 'Testemunhos') : ''}`)}
+      ${g('Operação', `${pode('eventos') || pode('membros') ? bt('inscricoes', 'Inscrições') : ''}${pode('infantil') ? bt('infantil', 'Infantil') : ''}${pode('biblioteca') ? bt('biblioteca', 'Biblioteca') : ''}${pode('agenda') ? bt('agenda', 'Agenda') : ''}`)}
+      ${g('Administração', souAdmin ? bt('igreja', 'Igreja') + bt('planos', 'Planos') + bt('saude', 'Saúde') : '')}
+      ${g('Plataforma', souSuper ? bt('erros', 'Erros') + bt('igrejas', 'Igrejas') + bt('planosApp', 'Planos do app') + bt('conteudo', 'Conteúdo') : '')}</div>`;
   }
   // abas com histórico: o botão voltar (da tela e do celular) volta para a aba anterior
   function irAba(a, trocar) {
