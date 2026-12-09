@@ -643,7 +643,7 @@
     if (error) { alvo.innerHTML = '<p class="mut">Rode o 31_envios_log.sql para ver o registro de envios.</p>'; return; }
     alvo.innerHTML = `<h2>📨 Envios recentes</h2><p class="mut" style="font-size:13px">Cada recado e aviso que o sistema mandou. "Sem celular" = a pessoa não ativou as notificações no aparelho (ela ainda vê no 🔔).</p>
       ${(data || []).length ? `<div class="tabela-rol"><table class="tab"><thead><tr><th>Quando</th><th>Tipo</th><th>Título</th><th>Pessoas</th><th>🔔 Alertas</th><th>📱 Desceu</th><th>Sem celular</th><th>Falhas</th><th>Detalhe</th></tr></thead><tbody>
-      ${data.map(x => `<tr${x.push_falha || x.tipo === 'falha' ? ' style="background:#FDECEA"' : ''}><td>${new Date(x.criado_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</td><td>${esc(x.tipo)}</td><td>${esc(x.titulo || '')}</td><td>${x.alvos}</td><td>${x.alertas}</td><td>${x.push_ok}</td><td>${x.sem_celular}</td><td>${x.push_falha}</td><td style="font-size:12px">${esc(x.detalhe || '')}</td></tr>`).join('')}</tbody></table></div>` : '<p class="mut">Nada enviado ainda. Mande um recado e espere 1 minuto.</p>'}`;
+      ${data.map(x => `<tr${x.push_falha || x.tipo === 'falha' ? ' class="ln-falha"' : ''}><td>${new Date(x.criado_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</td><td>${esc(x.tipo)}</td><td>${esc(x.titulo || '')}</td><td>${x.alvos}</td><td>${x.alertas}</td><td>${x.push_ok}</td><td>${x.sem_celular}</td><td>${x.push_falha}</td><td style="font-size:12px">${esc(x.detalhe || '')}</td></tr>`).join('')}</tbody></table></div>` : '<p class="mut">Nada enviado ainda. Mande um recado e espere 1 minuto.</p>'}`;
   }
   async function telaErros(todas) {
     const box = $('errosAdm');
@@ -1294,8 +1294,8 @@
       try { C = await carregarConteudo(); } catch (e) { C = { paginas: {}, plano: { semanas: [] } }; }
       await Promise.all([carregarMembros(), carregarModelos(), carregarUnidades(), carregarCargos()]); render(); return;
     }
-    if (m && m.papel === 'membro' && funcoes.size) {
-      eu = m; document.title = 'Culto · Gideão'; const sub = document.querySelector('.marca-sub'); if (sub) sub.textContent = 'Culto';
+    if (m && m.papel === 'membro') {
+      eu = m; document.title = (funcoes.size ? 'Culto' : 'Início') + ' · Gideão'; const sub = document.querySelector('.marca-sub'); if (sub) sub.textContent = funcoes.size ? 'Culto' : 'Início';
       if (!['central', 'avisar', 'inicio'].includes(aba)) aba = 'inicio';
       await carregarUnidades().catch(() => {}); render(); return;
     }
@@ -1369,7 +1369,7 @@
     if (aba === 'central' && podeCentral()) return tela('centralAdm', telaCentral);
     if (aba === 'avisar' && podeAvisar()) return tela('avisarAdm', telaAvisar);
     if (eu && eu.papel === 'membro' && aba === 'inicio') return tela('inicioAdm', telaInicioKids);
-    if (eu && eu.papel === 'membro') { aba = podeCentral() ? 'central' : 'avisar'; return render(); }
+    if (eu && eu.papel === 'membro') { aba = 'inicio'; return render(); }
     if (aba === 'inicio') return tela('inicioAdm', telaInicio);
     if (aba === 'cargos' && (souAdmin || pode('avisos') || pode('membros'))) return tela('cargosAdm', telaCargos);
     if (!souAdmin && !['membros', 'recados', 'celulas', 'discipulado', 'integracao', 'agenda', 'oracao', 'testemunhos'].includes(aba)) aba = 'membros';
@@ -1893,15 +1893,17 @@
       vInf && pastoral ? ac('📷 Modo sala', 'data-href="index.html#sala"') : '', podeAvisar() ? ac(funcoes.has('kids') && !pastoral ? '🚨 Chamar responsável' : '🚨 Avisar a mídia', 'data-aba="avisar"') : '',
       vMid && pastoral ? ac('📺 Central', 'data-aba="central"') : '', ac('📖 Estudo e Bíblia', 'data-href="index.html"')].filter(Boolean).join('');
     const acHtml = `<section class="card dsh-c"><h3>⚡ Ações rápidas</h3><div class="dsh-qa">${acoes}</div></section>`;
+    const souMembro = !pastoral && !vInf && !vMid; // membro sem função: atalhos do app
+    const mbHtml = souMembro ? `<section class="card dsh-c"><h3>🙋 Para você</h3><div class="dsh-qa">${ac('📖 Continuar o estudo', 'data-href="index.html"', 1)}${ac('🔔 Meus alertas', 'data-href="index.html#alertas"')}${!recursosOff.includes('cuidado') ? ac('🔒 Falar com o pastor', 'data-href="index.html#cuidado"') : ''}${ac('🆘 Preciso de ajuda', 'data-href="index.html#ajuda"')}</div></section>` : '';
     const saude = souAdmin ? `<section class="card dsh-c"><h3>🩺 Saúde do sistema <a href="#" data-aba="saude">Abrir</a></h3><div class="dsh-ls">
       <div class="dsh-li"><span class="dsh-dot ${falhas ? 'er' : 'ok'}"></span><span class="t"><b>Envios (24h)</b><small>${(env || []).length} envio(s)${falhas ? ' · ' + falhas + ' com falha' : ' · sem falhas'}</small></span></div>
       <div class="dsh-li"><span class="dsh-dot ${(errs || []).length ? 'av' : 'ok'}"></span><span class="t"><b>Erros do app</b><small>${(errs || []).length ? (errs || []).length + ' em aberto' : 'Nenhum em aberto'}</small></span></div></div></section>` : '';
 
     // ---- montagem: os cartões entram em pares, na ordem de importância
-    const cards = [semHtml, intHtml, celHtml && lider ? atenHtml : celHtml, lider ? celHtml : atenHtml, infHtml, ctHtml, agHtml, acHtml, saude].filter(Boolean);
+    const cards = [mbHtml, semHtml, intHtml, celHtml && lider ? atenHtml : celHtml, lider ? celHtml : atenHtml, infHtml, ctHtml, agHtml, souMembro ? "" : acHtml, saude].filter(Boolean);
     const pares = []; for (let i = 0; i < cards.length; i += 2) pares.push(`<div class="dsh-g2">${cards[i]}${cards[i + 1] || ''}</div>`);
     const hoje = agoraD.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
-    const papelTxt = souAdmin ? 'Administrador' : lider ? (minhas.length ? 'Líder · ' + minhas.map(c => c.nome).join(', ') : 'Área do líder') : vInf ? 'Ministério Infantil' : vMid ? 'Mídia' : '';
+    const papelTxt = souAdmin ? 'Administrador' : lider ? (minhas.length ? 'Líder · ' + minhas.map(c => c.nome).join(', ') : 'Área do líder') : vInf ? 'Ministério Infantil' : vMid ? 'Mídia' : 'Membro';
     box.innerHTML = `<p class="mut dsh-data">${esc(hoje.charAt(0).toUpperCase() + hoje.slice(1))} · ${esc(papelTxt)}${nomeIgreja ? ' · ' + esc(nomeIgreja) : ''}</p>
       ${agoraHtml}${pilHtml}${vazio}${kpis ? `<div class="dsh-kpis">${kpis}</div>` : ''}${pares.join('')}`;
     box.querySelectorAll('[data-aba]').forEach(b => b.onclick = ev => { ev.preventDefault(); irAba(b.dataset.aba); });
@@ -1914,7 +1916,7 @@
   // equipe do Kids e mídia (membro com função): Início próprio
   async function telaInicioKids() {
     const box = $('inicioAdm');
-    box.innerHTML = `<h1>Olá, ${esc(eu.nome.split(' ')[0])} 👋</h1><div id="dashIni"><p class="mut">Carregando…</p></div>`;
+    box.innerHTML = `<h1>Olá, ${esc(eu.nome.split(' ')[0])} 👋</h1><a href="index.html#alertas" id="alertaIni" class="card alerta-ini ${alertasP ? '' : 'oculto'}">🔔 Você tem <b>${alertasP}</b> alerta(s) novo(s). Toque para ver →</a><div id="dashIni"><p class="mut">Carregando…</p></div>`;
     montarDash($('dashIni'));
   }
   const diasAte = (d, m) => { const h = new Date(); h.setHours(0, 0, 0, 0); const bis = y => y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0);

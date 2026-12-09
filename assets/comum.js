@@ -10,7 +10,7 @@
     removeItem: k => { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch (e) {} }
   };
   // ---------- log de erros: vai para a igreja da pessoa e para a plataforma ----------
-  const VERSAO = '1.35';
+  const VERSAO = '1.36';
   const origemErro = () => /admin\.html/.test(location.pathname) ? 'painel' : 'app';
   const errosEnviados = new Map(); let errosSessao = 0;
   function registrarErro(origem, mensagem, detalhe) {
@@ -399,5 +399,25 @@
     window.addEventListener('resize', () => { if (comp()) fechar(); });
   })();
 
+  // 1.36 · ao entrar, todos (admin, líder, equipes e membros) caem no Início do painel; "Estudo e Bíblia" continua no menu
+  (function inicioNoPainel() {
+    const pg = location.pathname.split('/').pop() || 'index.html', ehAdm = pg === 'admin.html', ehApp = pg === 'index.html';
+    const ss = (k, v) => { try { if (v === undefined) return sessionStorage.getItem(k); if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) { return null; } };
+    if (ehAdm) { ss('bs-ini', '1'); return; }
+    if (!ehApp) return;
+    const limpa = !location.search && !location.hash; // convite, recuperação de senha e links internos (#sala, #cuidado…) não desviam
+    const ir = () => { ss('bs-ini', '1'); location.replace('admin.html'); };
+    const temToken = (() => { try { return Object.keys(localStorage).concat(Object.keys(sessionStorage)).some(k => /^sb-.*-auth-token$/.test(k)); } catch (e) { return false; } })();
+    if (limpa && !ss('bs-ini') && temToken) {
+      document.documentElement.style.visibility = 'hidden';
+      const mostrar = () => { document.documentElement.style.visibility = ''; };
+      setTimeout(mostrar, 2500);
+      sb.auth.getSession().then(({ data }) => { if (data && data.session) ir(); else mostrar(); }, mostrar);
+    }
+    sb.auth.onAuthStateChange(ev => {
+      if (ev === 'SIGNED_OUT') ss('bs-ini', null);
+      else if (ev === 'SIGNED_IN' && limpa && !ss('bs-ini')) setTimeout(() => { if (!ss('bs-ini')) ir(); }, 300);
+    });
+  })();
   window.BS = { sb, VERSAO, ESCUDO, marcaIgreja, heroGideao, registrarErro, TIPOS_LINK, ytId, dominio, urlOk, tipoSugerido, camposLinks, ligarLinks, lerLinks, cartaoLink, ligarYouTube, salvarLinks, urlDe, carregarScript, qrSvg, lerQR, buscarCep, campoFoto, ligarCampoFoto, esc, norm, telefoneLimpo, emailInterno, telefoneFormatado, markdown, diasDesde, quando, mudarFonte, mudarTema, CORES_IGREJA, aplicarCorIgreja, redimensionar, urlArquivo, esquecerUrl, enviarImagem, carregarConteudo, carregarArquivo, montarAlias, lembrar, setLembrar };
 })();
