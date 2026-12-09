@@ -161,7 +161,7 @@
     marcaIgreja();
     carregarIgrejaVida();
     if (m.papel === 'admin' || m.papel === 'lider') { const ba = $('btAdmin'); ba.classList.remove('oculto'); if (m.papel === 'lider') { ba.textContent = 'Área do líder'; ba.title = 'Área do líder'; } }
-    if (m.papel !== 'admin') sb.rpc('minhas_funcoes').then(({ data: fs, error: ef }) => { fs = ef ? (m.permissoes || []) : fs || []; membro.funcoes = fs; if (location.hash === '#igreja') rota();
+    if (m.papel !== 'admin') sb.rpc('minhas_funcoes').then(({ data: fs, error: ef }) => { fs = ef ? (m.permissoes || []) : fs || []; membro.funcoes = fs; pintarMenuIg();
       if (m.papel === 'lider') return;
       if (!fs.some(k => ['midia', 'estacionamento', 'kids'].includes(k))) return; const ba = $('btAdmin'); ba.classList.remove('oculto'); ba.textContent = fs.includes('midia') ? '📺 Central' : '🚨 Avisar mídia'; ba.title = 'Culto'; });
     if (m.papel === 'lider' && !LS.get('bs-tut-lider', 0)) setTimeout(tutorialLider, 1200);
@@ -215,7 +215,7 @@
     try { (JSON.parse(localStorage.getItem('bs-dias') || '[]')).forEach(d => diasLeitura.add(d)); } catch (e) {}
     $('navBaixo').classList.remove('oculto'); $('menuTopo').classList.remove('oculto');
     // 1.37: o antigo bloco "Mais" do Início agora vive no menu lateral; o grupo da igreja só aparece com igreja
-    const temIg = !!(igreja && igreja.nome); $('mtIgreja').classList.toggle('oculto', !temIg); if (temIg) $('mtIgNome').textContent = igreja.nome;
+    const temIg = !!(igreja && igreja.nome); $('mtIgreja').classList.toggle('oculto', !temIg); pintarMenuIg();
     window.addEventListener('hashchange', rota);
     rota();
     if (temIg && !$('avatarIni')) pintarCuidado(); // fora do Início (que já pinta)
@@ -1247,7 +1247,16 @@
   const quandoEv = d => { const h = new Date(); h.setHours(0, 0, 0, 0); const k = Math.round((new Date(d).setHours(0, 0, 0, 0) - h) / 864e5);
     const hr = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
     return (k === 0 ? 'Hoje' : k === 1 ? 'Amanhã' : d.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'short' })) + ' às ' + hr; };
+  // 1.38: itens da igreja que dependem do membro aparecem no menu lateral
+  function pintarMenuIg() {
+    const v = (id, ok) => { const el = $(id); if (el) el.classList.toggle('oculto', !ok); };
+    v('mtCel', !!minhaCel); if (minhaCel && $('mtCelN')) $('mtCelN').textContent = minhaCel.sou_lider ? 'Minha célula (líder)' : 'Minha célula';
+    v('mtDisc', !!meuDisc);
+    v('mtPassos', !!(meusPassos && meusPassos.length && meusPassos.some(x => !x.feito)));
+    v('mtSala', !!soEquipeInfantil());
+  }
   function pintarIgrejaVida() {
+    pintarMenuIg();
     const n = naoLidos().length, bd = $('bdIgreja');
     if (bd) { bd.textContent = n; bd.classList.toggle('oculto', !n); }
     document.title = (n ? `(${n}) ` : '') + 'Gideão';
@@ -1260,7 +1269,7 @@
           ${sem.slice(1, 3).map(x => `<small class="ev-prox">• ${esc(quandoEv(x.d))} · ${esc(x.a.titulo)}</small>`).join('')}${sem.length > 3 ? `<small class="ev-prox">e mais ${sem.length - 3}…</small>` : ''}</span>${IC.seta}</a>` : '');
     ligarPedidos(box); ligarTermos();
   }
-  const topoIg = (tit, volta = '#igreja') => `<div class="pg-topo"><a class="voltar" href="${volta}" aria-label="Voltar">${IC.volta}</a><span class="onde">${esc(tit)}</span><span style="width:44px"></span></div>`;
+  const topoIg = (tit, volta = '#inicio') => `<div class="pg-topo"><a class="voltar" href="${volta}" aria-label="Voltar">${IC.volta}</a><span class="onde">${esc(tit)}</span><span style="width:44px"></span></div>`;
   let cargosCache = null;
   async function recadosTela() {
     if (recados === null) await carregarIgrejaVida();
@@ -2029,23 +2038,10 @@
   async function igrejaTela() {
     if (!igreja) { location.hash = '#inicio'; return; }
     if (recados === null) carregarIgrejaVida().then(() => { if (location.hash === '#igreja') igrejaTela(); });
-    const paras = String(igreja.historia || '').split(/\n{2,}|\n/).map(t => t.trim()).filter(Boolean), n = naoLidos().length, ev = proximos(8)[0];
-    app.innerHTML = `<div class="pg-topo"><a class="voltar" href="#inicio" aria-label="Voltar">${IC.volta}</a><span class="onde">Nossa igreja</span><span style="width:44px"></span></div>
+    const paras = String(igreja.historia || '').split(/\n{2,}|\n/).map(t => t.trim()).filter(Boolean);
+    app.innerHTML = `<div class="pg-topo"><a class="voltar" href="#inicio" aria-label="Voltar">${IC.volta}</a><span class="onde">Sobre a igreja</span><span style="width:44px"></span></div>
       ${cartaoPedidos()}<section class="igreja-capa"><div class="igreja-logo" id="igLogo">⛪</div><h1>${esc(igreja.nome)}</h1>${igreja.cidade ? `<p class="mut">${esc(igreja.cidade)}</p>` : ''}</section>
-      <div class="ig-grade">
-        <a class="ig-bt" href="#recados"><span>📣</span><b>Recados</b>${n ? `<i class="badge">${n}</i>` : ''}</a>
-        <a class="ig-bt" href="#alertas"><span>🔔</span><b>Alertas</b>${alertasNovos ? `<i class="badge">${alertasNovos}</i>` : ''}</a>
-        <a class="ig-bt" href="#biblioteca"><span>📚</span><b>Biblioteca</b><small>Pregações e livros</small></a>
-        <a class="ig-bt" href="#filhos"><span>🧸</span><b>Meus filhos</b><small>Ministério Infantil</small></a>
-        ${soEquipeInfantil() ? '<a class="ig-bt" href="#sala"><span>📷</span><b>Modo sala</b><small>Check-in do Infantil</small></a>' : ''}
-        ${meusPassos && meusPassos.length && meusPassos.some(x => !x.feito) ? `<a class="ig-bt" href="#passos"><span>🌱</span><b>Primeiros passos</b><small>${meusPassos.filter(x => x.feito).length} de ${meusPassos.length} concluídos</small></a>` : ''}
-        ${meuDisc ? `<a class="ig-bt" href="#discipulado"><span>🤝</span><b>Meu discipulado</b><small>com ${esc(meuDisc.discipulador)}</small></a>` : ''}
-        ${minhaCel ? `<a class="ig-bt" href="#celula"><span>🏠</span><b>${minhaCel.sou_lider ? 'Minha célula (líder)' : 'Minha célula'}</b><small>${esc(minhaCel.nome)}</small></a>` : ''}
-        <a class="ig-bt" href="#agenda"><span>📅</span><b>Agenda</b>${ev ? `<small>${esc(ev.a.titulo)} · ${esc(quandoEv(ev.d))}</small>` : ''}</a>
-        <a class="ig-bt" href="#oracao"><span>🙏</span><b>Oração</b><small>Pedir e orar uns pelos outros</small></a>
-        <a class="ig-bt" href="#cuidado"><span>🔒</span><b>Pedidos protegidos</b><small>Oração e ajuda em sigilo</small></a>
-        <a class="ig-bt" href="#testemunhos"><span>✨</span><b>Testemunhos</b><small>O que Deus tem feito</small></a></div>
-      ${paras.length ? `<div class="card igreja-hist"><h2 style="margin-top:0">Nossa história</h2>${paras.map(t => `<p>${esc(t)}</p>`).join('')}</div>` : ''}`;
+      <div class="card igreja-hist"><h2 style="margin-top:0">Nossa história</h2>${paras.length ? paras.map(t => `<p>${esc(t)}</p>`).join('') : `<p class="mut">A história da igreja ainda não foi cadastrada.${membro && membro.papel === 'admin' ? ' Cadastre no Painel → Minha igreja → Nossa história.' : ''}</p>`}</div>`;
     ligarPedidos(app);
     if (igreja.logo) { const u = await BS.urlArquivo(igreja.logo); const el = $('igLogo'); if (u && el) el.innerHTML = `<img src="${esc(u)}" alt="Logo da ${esc(igreja.nome)}">`; }
   }

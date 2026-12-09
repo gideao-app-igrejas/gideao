@@ -1085,3 +1085,5 @@ body .menutopo::before,body.menu-aberto .menutopo::before{content:none!important
 /* menu comprido: a marca não pode ser espremida (o menu rola junto com a barra) */
 @media(min-width:1000px){body:not(.pg-adm) .topo:has(.menutopo:not(.oculto)){grid-template-rows:max-content 1fr}}
 @media(max-width:999px){body.menu-aberto:not(.pg-adm) .topo:has(.menutopo:not(.oculto)){grid-template-rows:max-content 1fr}}
+/* 1.38: itens da igreja no menu lateral */
+.menutopo a[data-r=recados]::before{content:'📣'}.menutopo a[data-r=agenda]::before{content:'📅'}.menutopo a[data-r=celula]::before{content:'🏠'}.menutopo a[data-r=discipulado]::before{content:'🤝'}.menutopo a[data-r=passos]::before{content:'🌱'}.menutopo a[data-r=oracao]::before{content:'🙏'}.menutopo a[data-r=testemunhos]::before{content:'✨'}.menutopo a[data-r=filhos]::before{content:'🧸'}.menutopo a[data-r=sala]::before{content:'📷'}.menutopo a[data-r=igreja]::before{content:'⛪'}
