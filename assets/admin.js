@@ -1296,7 +1296,7 @@
     }
     if (m && m.papel === 'membro' && funcoes.size) {
       eu = m; document.title = 'Culto · Gideão'; const sub = document.querySelector('.marca-sub'); if (sub) sub.textContent = 'Culto';
-      if (!['central', 'avisar'].includes(aba)) aba = funcoes.has('midia') ? 'central' : 'avisar';
+      if (!['central', 'avisar', 'inicio'].includes(aba) || (aba === 'inicio' && !funcoes.has('kids'))) aba = funcoes.has('kids') ? 'inicio' : funcoes.has('midia') ? 'central' : 'avisar';
       await carregarUnidades().catch(() => {}); render(); return;
     }
     if (!m || m.papel !== 'admin') { app.innerHTML = '<div class="card"><h2>Acesso restrito</h2><p>Esta área é para administradores e líderes.</p><p><a href="index.html">Voltar ao estudo</a></p></div>'; return; }
@@ -1339,7 +1339,7 @@
   function abas() {
     const bt = (k, t) => `<button class="btn ${aba === k ? 'pri' : ''}" data-aba="${k}">${t}</button>`;
     const btC = (podeCentral() ? bt('central', '📺 Central') : '') + (podeAvisar() ? bt('avisar', '🚨 Avisar a mídia') : '');
-    if (eu && eu.papel === 'membro') return `<div class="linha-acoes" style="margin-bottom:8px">${btC}</div>`;
+    if (eu && eu.papel === 'membro') return `<div class="linha-acoes abas-adm" style="margin-bottom:8px">${funcoes.has('kids') ? bt('inicio', '🏠 Início') : ''}${btC}</div>`;
     const g = (t, h) => h.trim() ? `<span class="grp-t">${t}</span>${h}` : '';
     return `${aba !== 'inicio' ? '<div class="pg-voltar"><button class="btn" data-voltar type="button">← Voltar</button></div>' : ''}<div class="linha-acoes abas-adm" style="margin-bottom:8px">
       ${g('Principal', `${bt('inicio', '🏠 Início')}${btC}<a class="btn" href="index.html#cuidado">🔒 Pedidos protegidos</a>${bt('membros', souAdmin || perms.has('membros') ? '👥 Membros' : '👥 Meus liderados')}${bt('recados', '📣 Recados')}${souAdmin || pode('avisos') || pode('membros') ? bt('cargos', '👔 Cargos') : ''}`)}
@@ -1368,6 +1368,7 @@
     if (centralCanal && aba !== 'central') pararCentral();
     if (aba === 'central' && podeCentral()) return tela('centralAdm', telaCentral);
     if (aba === 'avisar' && podeAvisar()) return tela('avisarAdm', telaAvisar);
+    if (eu && eu.papel === 'membro' && aba === 'inicio' && funcoes.has('kids')) return tela('inicioAdm', telaInicioKids);
     if (eu && eu.papel === 'membro') { aba = podeCentral() ? 'central' : 'avisar'; return render(); }
     if (aba === 'inicio') return tela('inicioAdm', telaInicio);
     if (aba === 'cargos' && (souAdmin || pode('avisos') || pode('membros'))) return tela('cargosAdm', telaCargos);
@@ -1699,6 +1700,174 @@
   const textoAniv = (a, i) => { const ms = modelosAniv(), m = ms[((i % ms.length) + ms.length) % ms.length], irm = a.sexo === 'M' ? 'irmão' : a.sexo === 'F' ? 'irmã' : '';
     return m.texto.replaceAll('{irmao} ', irm ? irm + ' ' : '').replaceAll('{irmao}', irm).replaceAll('{nome}', a.nome.split(' ')[0]).replaceAll('{igreja}', nomeIgreja || 'nossa igreja').replaceAll('{lider}', eu.nome.split(' ')[0]); };
   const idxAniv = a => aniMsgIdx[a.membro_id] ?? ([...a.membro_id].reduce((t, ch) => t + ch.charCodeAt(0), 0) + new Date().getFullYear());
+  // ===== 1.34 · Dashboard do Início (admin, líder e equipe do Kids) =====
+  // Só leitura. Cada consulta passa pelas regras do banco: o líder só vê a área dele. Se faltar permissão, o bloco some.
+  const dIni = n => String(n || '?').trim().split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0]).join('').toUpperCase();
+  const dISO = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const dMenos = n => dISO(new Date(Date.now() - n * 864e5));
+  const dSeg = p => Promise.resolve(p).then(r => (r && !r.error ? r.data : null), () => null);
+  const DSEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+  function dProximos(ag) {
+    const hoje = new Date(); hoje.setHours(0, 0, 0, 0); const hj = dISO(hoje), lim = dISO(new Date(hoje.getTime() + 7 * 864e5)), out = [];
+    (ag || []).forEach(a => {
+      if (a.data) { if (a.data >= hj && a.data <= lim) out.push({ a, d: a.data, h: String(a.hora || '').slice(0, 5) }); return; }
+      agHorarios(a).forEach(x => { for (let i = 0; i <= 7; i++) { const dt = new Date(hoje.getTime() + i * 864e5), s = dISO(dt);
+        if (dt.getDay() === +x.d && (!a.inicio || a.inicio <= s) && (!a.fim || a.fim >= s)) out.push({ a, d: s, h: x.h }); } });
+    });
+    return out.sort((x, y) => (x.d + x.h).localeCompare(y.d + y.h));
+  }
+  async function montarDash(box) {
+    if (!box) return;
+    const pastoral = eu.papel !== 'membro';
+    const vInf = !recursosOff.includes('infantil') && (souAdmin || perms.has('infantil') || funcoes.has('kids'));
+    const hj = hojeISO(), ontem = new Date(Date.now() - 864e5).toISOString();
+    const [cels, pes, encs, integ, ora, peds, disc, ag, env, errs, cuid, sU, sP, cav] = await Promise.all([
+      pastoral && !recursosOff.includes('celulas') ? dSeg(sb.from('celulas').select('id,nome,lider_id').eq('ativo', true)) : null,
+      pastoral ? dSeg(sb.rpc('membros_para_celula')) : null,
+      pastoral && !recursosOff.includes('celulas') ? dSeg(sb.from('celula_encontros').select('celula_id,data,presentes').gte('data', dMenos(70)).order('data', { ascending: false })) : null,
+      pastoral && !recursosOff.includes('integracao') ? dSeg(sb.rpc('integracao_situacao')) : null,
+      pode('oracao') ? dSeg(sb.from('pedidos_oracao').select('id').eq('status', 'pendente')) : null,
+      pastoral ? dSeg(sb.rpc('vinculo_pedidos_lista')) : null,
+      pastoral && !recursosOff.includes('discipulado') ? dSeg(sb.rpc('painel_discipulados')) : null,
+      dSeg(sb.from('agenda').select('*').eq('ativo', true)),
+      souAdmin ? dSeg(sb.from('envios_log').select('tipo,push_falha').gte('criado_em', ontem)) : null,
+      souAdmin ? dSeg(sb.from('erros_log').select('id,status,igreja_id').eq('igreja_id', eu.igreja_id).neq('status', 'resolvido')) : null,
+      pastoral ? dSeg(sb.rpc('cuidado_lista')) : null,
+      vInf ? dSeg(sb.from('infantil_sessoes').select('*').lte('data', hj).order('data', { ascending: false }).order('hora', { ascending: false }).limit(1)) : null,
+      vInf ? dSeg(sb.from('infantil_sessoes').select('*').gt('data', hj).order('data').order('hora').limit(1)) : null,
+      vInf || souAdmin || funcoes.has('midia') ? dSeg(sb.from('central_avisos').select('id,origem,status,criado_em').gte('criado_em', ontem)) : null]);
+    const infL = sU && sU[0] ? await dSeg(sb.rpc('infantil_lista', { p_sessao: sU[0].id })) : null;
+    if (!$(box.id)) return; // saiu da tela enquanto carregava
+
+    // ---- números das células
+    const P = pes || [], E = encs || [], CL = (cels || []).filter(c => souAdmin || pode('celulas') || c.lider_id === eu.id || P.some(p => p.celula_id === c.id));
+    const encDe = id => E.filter(e => e.celula_id === id);
+    const memDe = id => P.filter(p => p.celula_id === id);
+    const semRel = CL.filter(c => { const u = encDe(c.id)[0]; return !u || u.data < dMenos(8); });
+    const ausentes = []; CL.forEach(c => { const u3 = encDe(c.id).slice(0, 3); if (u3.length < 3) return;
+      memDe(c.id).forEach(p => { if (p.id !== eu.id && u3.every(e => !(e.presentes || []).includes(p.id))) ausentes.push({ ...p, cel: c.nome }); }); });
+    const pres = CL.map(c => { const u = encDe(c.id)[0], m = memDe(c.id).length; return u && m && u.data >= dMenos(14) ? [(u.presentes || []).length, m] : null; }).filter(Boolean);
+    const presMed = pres.length ? Math.round(pres.reduce((s, x) => s + x[0], 0) * 100 / pres.reduce((s, x) => s + x[1], 0)) : null;
+    const semana = (de, ate) => E.filter(e => e.data > dMenos(ate) && e.data <= dMenos(de));
+    const s0 = semana(0, 7), s1 = semana(7, 14);
+    // ---- integração: em que etapa cada pessoa parou
+    const pess = new Map(); (integ || []).forEach(l => { let p = pess.get(l.membro_id); if (!p) pess.set(l.membro_id, p = { id: l.membro_id, nome: l.nome, criado: l.criado_em, et: [] }); p.et.push(l); });
+    const parouEm = new Map(); let integParados = 0;
+    pess.forEach(p => { const f = p.et.find(e => !e.feito); if (!f) return; const k = f.titulo; parouEm.set(k, [...(parouEm.get(k) || []), p]); if ((diasDesde(p.criado) ?? 0) >= 2) integParados++; });
+    // ---- membros (painel_admin já respeita a área)
+    const M = pastoral ? membros : [], ativ = M.filter(r => r.ativado), d = r => diasDesde(r.ultima_atividade || r.ultimo_acesso) ?? 999;
+    const novos30 = M.filter(r => (diasDesde(r.criado_em) ?? 999) <= 30).length;
+    const estudaram = ativ.filter(r => d(r) < 7).length;
+    const convites = M.filter(r => !r.ativado && r.membro_id !== eu.id && (diasDesde(r.criado_em) ?? 0) >= 2).length;
+    const discPar = (disc || []).filter(x => x.status === 'ativo' && (souAdmin || x.discipulador_id === eu.id) && (diasDesde((x.ultimo || x.inicio) + 'T12:00') ?? 0) >= 15);
+    const pedCel = (peds || []).filter(p => p.status === 'pendente' && p.posso_responder).length;
+    const cuidAb = (cuid || []).filter(x => !/conclu|encerr|fech|arquiv|resolv/i.test(String(x.status || ''))).length;
+    const falhas = (env || []).filter(x => x.push_falha > 0 || x.tipo === 'falha').length;
+    const kidsAb = (cav || []).filter(x => x.origem === 'kids' && x.status !== 'resolvido').length;
+    const L = infL || [], naSala = L.filter(x => x.status === 'presente'), comAlerta = L.filter(x => x.status !== 'reservado' && x.tem_alerta);
+    const ultHoje = sU && sU[0] && sU[0].data === hj;
+
+    // ---- alertas (só o que pede ação)
+    const al = [];
+    const A = (cls, ic, n, t, s, alvo) => { if (n) al.push(`<button type="button" class="dsh-al ${cls}" ${alvo}><span class="ic">${ic}</span><span><b>${n}</b> ${t}<small>${s}</small></span></button>`); };
+    if (pastoral) {
+      A('er', '🌱', integParados, 'na integração', 'Chegaram há 2+ dias e ainda têm etapas abertas', 'data-aba="integracao"');
+      A('rx', '🔒', cuidAb, 'pedidos de cuidado', 'Aguardando você (conteúdo protegido)', 'data-href="index.html#cuidado"');
+      A('av', '🏠', semRel.length, 'células sem encontro', 'Nenhum encontro lançado nos últimos 8 dias', 'data-aba="celulas"');
+      A('av', '📉', ausentes.length, 'pessoas ausentes', 'Faltaram nos 3 últimos encontros da célula', 'data-ir="dshAus"');
+      A('in', '📩', pedCel, 'pedidos de célula', 'Aguardando sua aprovação', 'data-ir="dshPed"');
+      A('in', '🙏', (ora || []).length, 'pedidos de oração novos', 'Ainda não tratados', 'data-aba="oracao"');
+      A('av', '🤝', discPar.length, 'discipulados parados', 'Sem encontro há 15 dias ou mais', 'data-aba="discipulado"');
+      A('in', '🕊️', convites, 'convites não aceitos', 'Cadastrados há 2+ dias sem primeiro acesso', 'data-aba="membros"');
+    }
+    if (vInf) {
+      A('er', '🧒', ultHoje ? naSala.length : 0, 'crianças ainda na sala', 'Culto de hoje sem check-out', 'data-href="index.html#sala"');
+      A('av', '⚠️', ultHoje ? comAlerta.length : 0, 'crianças com cuidado especial', 'Presentes no culto de hoje', 'data-href="index.html#sala"');
+      A('er', '📣', kidsAb, 'chamados do Kids em aberto', 'Nas últimas 24h', podeCentral() ? 'data-aba="central"' : 'data-aba="avisar"');
+    }
+    if (souAdmin) {
+      A('er', '📨', falhas, 'envios com falha', 'Push ou e-mail nas últimas 24h', 'data-aba="saude"');
+      A('er', '🩺', (errs || []).length, 'erros em aberto', 'No app da sua igreja', 'data-aba="saude"');
+    }
+
+    // ---- indicadores
+    const kpi = (r, v, s, tag) => `<div class="card dsh-kpi"><span class="r">${r}</span><b>${v}</b>${tag || ''}<small>${s}</small></div>`;
+    const var1 = (a, b) => b ? (a > b ? `<span class="dsh-t up">▲ ${a - b}</span>` : a < b ? `<span class="dsh-t dn">▼ ${b - a}</span>` : '<span class="dsh-t nt">= igual</span>') : '';
+    const kpis = pastoral ? [
+      kpi(souAdmin || pode('membros') ? 'Membros ativos' : 'Liderados ativos', ativ.length, `de ${M.length} cadastrados`),
+      CL.length ? kpi('Presença nas células', presMed == null ? '—' : presMed + '%', `${CL.length} célula(s) · último encontro de cada`) : '',
+      kpi('Chegaram em 30 dias', novos30, 'novos cadastros'),
+      kpi('Estudaram nesta semana', ativ.length ? Math.round(estudaram * 100 / ativ.length) + '%' : '—', `${estudaram} de ${ativ.length} usaram o app em 7 dias`)].join('') : '';
+
+    // ---- comparativo semanal (no lugar do gráfico)
+    const pS = s => s.reduce((t, e) => t + (e.presentes || []).length, 0), cS = s => new Set(s.map(e => e.celula_id)).size;
+    const nS = (de, ate) => M.filter(r => { const x = diasDesde(r.criado_em) ?? 999; return x >= de && x < ate; }).length;
+    const linhasC = [['🏠 Células que se reuniram', cS(s1), cS(s0)], ['🙋 Presenças nas células', pS(s1), pS(s0)], ['🆕 Novos cadastros', nS(7, 14), nS(0, 7)]]
+      .filter((x, i) => i === 2 || CL.length);
+    const comp = pastoral ? `<section class="card dsh-c"><h3>📊 Esta semana × semana passada</h3><div class="dsh-cmp">${linhasC.map(([t, a, b]) => `<div class="dsh-cl"><span>${t}</span><span class="mut">${a}</span><b>${b}</b>${var1(b, a) || '<span class="dsh-t nt">—</span>'}</div>`).join('')}</div>
+      <p class="mut dsh-nota">Coluna cinza: semana passada · número em destaque: últimos 7 dias.</p></section>` : '';
+
+    // ---- integração por etapa (no lugar do funil)
+    const etapasHtml = [...parouEm.entries()].map(([t, ps]) => `<div class="dsh-et"><div class="dsh-et-t"><b>${esc(t)}</b><span class="dsh-n">${ps.length}</span></div><div class="dsh-avs">${ps.slice(0, 8).map(p => `<span class="dsh-av" title="${esc(p.nome)}">${esc(dIni(p.nome))}</span>`).join('')}${ps.length > 8 ? `<span class="dsh-av mais">+${ps.length - 8}</span>` : ''}</div></div>`).join('');
+    const integ1 = pastoral && integ ? `<section class="card dsh-c"><h3>🌱 Integração: onde cada pessoa está <a href="#" data-aba="integracao">Abrir</a></h3>${etapasHtml || '<p class="mut">Todos completaram a integração. 🙌</p>'}</section>` : '';
+
+    // ---- saúde das células
+    const st = c => { const es = encDe(c.id), u = es[0], m = memDe(c.id).length;
+      if (!u || u.data < dMenos(14)) return ['er', u ? `Sem encontro desde ${dataBR(u.data)}` : 'Nenhum encontro lançado'];
+      if (u.data < dMenos(8)) return ['av', 'Encontro desta semana não lançado'];
+      if (es[1] && (u.presentes || []).length < (es[1].presentes || []).length * 0.7) return ['av', `Presença caiu de ${(es[1].presentes || []).length} para ${(u.presentes || []).length}`];
+      return ['ok', `${(u.presentes || []).length} de ${m} no último encontro${m >= 16 ? ' · pronta para multiplicar 🌱' : ''}`]; };
+    const ordem = { er: 0, av: 1, ok: 2 }, celsSt = CL.map(c => [c, ...st(c)]).sort((a, b) => ordem[a[1]] - ordem[b[1]]);
+    const celHtml = CL.length ? `<section class="card dsh-c"><h3>🏠 Saúde das células <a href="#" data-aba="celulas">Ver todas (${CL.length})</a></h3><div class="dsh-ls">${celsSt.slice(0, 6).map(([c, s, t]) => `<div class="dsh-li"><span class="dsh-dot ${s}"></span><span class="t"><b>${esc(c.nome)}</b><small>${esc(t)}</small></span></div>`).join('')}</div></section>` : '';
+
+    // ---- precisam de atenção
+    const aten = [...ausentes.map(p => ({ n: p.nome, s: `Faltou nos 3 últimos encontros · ${p.cel}`, tel: p.telefone, msg: `Oi, ${p.nome.split(' ')[0]}! Sentimos sua falta na ${p.cel}. Está tudo bem? Estamos orando por você. 🙏 ${eu.nome.split(' ')[0]}` })),
+      ...discPar.map(x => ({ n: x.discipulo, s: 'Discipulado sem encontro há 15+ dias', tel: x.discipulo_tel, msg: `Oi, ${String(x.discipulo).split(' ')[0]}! Vamos marcar nosso próximo encontro? 🙏 ${eu.nome.split(' ')[0]}` })),
+      ...ativ.filter(r => r.membro_id !== eu.id && d(r) >= 14 && d(r) < 999).slice(0, 6).map(r => ({ n: r.nome, s: `Sem abrir o app há ${d(r)} dias`, tel: r.telefone, msg: `Oi, ${r.nome.split(' ')[0]}! Sentimos sua falta por aqui. Posso orar por você? 🙏 ${eu.nome.split(' ')[0]}` }))];
+    const atenHtml = pastoral ? `<section class="card dsh-c" id="dshAus"><h3>👀 Precisam de atenção${aten.length ? ` <span class="dsh-n">${aten.length}</span>` : ''}</h3>${aten.length ? `<div class="dsh-ls">${aten.slice(0, 7).map(p => `<div class="dsh-li"><span class="dsh-av">${esc(dIni(p.n))}</span><span class="t"><b>${esc(p.n)}</b><small>${esc(p.s)}</small></span>${p.tel ? `<a class="btn zap peq" target="_blank" rel="noopener" href="${esc(zap(p.tel, p.msg))}">WhatsApp</a>` : ''}</div>`).join('')}</div>` : '<p class="mut">Ninguém precisando de atenção agora. 🙌</p>'}</section>` : '';
+
+    // ---- agenda 7 dias
+    const prox = dProximos(ag);
+    const agHtml = `<section class="card dsh-c"><h3>📅 Próximos 7 dias ${pode('agenda') ? '<a href="#" data-aba="agenda">Agenda</a>' : ''}</h3>${prox.length ? `<div class="dsh-ls">${prox.slice(0, 5).map(x => { const dt = new Date(x.d + 'T12:00');
+      return `<div class="dsh-li"><span class="dsh-dia"><b>${dt.getDate()}</b><small>${x.d === hj ? 'hoje' : DSEM[dt.getDay()]}</small></span><span class="t"><b>${esc(x.a.titulo)}</b><small>${esc(x.h)}${x.a.local ? ' · ' + esc(x.a.local) : ''}</small></span></div>`; }).join('')}</div>` : '<p class="mut">Nada na agenda nos próximos 7 dias.</p>'}</section>`;
+
+    // ---- infantil
+    const infHtml = vInf ? `<section class="card dsh-c"><h3>🧸 Infantil ${pode('infantil') ? '<a href="#" data-aba="infantil">Detalhes</a>' : ''}</h3>
+      ${sU && sU[0] ? `<p class="mut dsh-sub">Último culto: ${dataBR(sU[0].data)} · ${String(sU[0].hora || '').slice(0, 5)} · ${esc(sU[0].titulo)}</p>
+      <div class="dsh-nums"><div><b>${L.filter(x => x.status !== 'reservado').length}</b><small>presentes</small></div><div><b>${L.filter(x => x.status === 'reservado').length}</b><small>geraram QR e não vieram</small></div><div><b class="${naSala.length ? 'er' : 'ok'}">${naSala.length}</b><small>ainda na sala</small></div></div>` : '<p class="mut">Nenhum culto do Infantil registrado ainda.</p>'}
+      ${sP && sP[0] ? `<p class="dsh-prox">➡️ Próximo: <b>${dataBR(sP[0].data)} · ${String(sP[0].hora || '').slice(0, 5)}</b> · ${esc(sP[0].titulo)}</p>` : ''}</section>` : '';
+
+    // ---- ações rápidas
+    const ac = (t, attr) => `<button type="button" class="btn" ${attr}>${t}</button>`;
+    const acoes = [pastoral ? ac('📣 Novo recado', 'data-aba="recados"') : '', pastoral ? ac('👤 Adicionar pessoa', 'data-dadd') : '',
+      pode('agenda') ? ac('📅 Agenda', 'data-aba="agenda"') : '', pode('eventos') || pode('membros') ? ac('📝 Inscrições', 'data-aba="inscricoes"') : '',
+      vInf ? ac('📷 Modo sala', 'data-href="index.html#sala"') : '', podeAvisar() ? ac('🚨 Avisar a mídia', 'data-aba="avisar"') : '',
+      podeCentral() ? ac('📺 Central', 'data-aba="central"') : '', pastoral && !recursosOff.includes('celulas') ? ac('🏠 Células', 'data-aba="celulas"') : ''].filter(Boolean).join('');
+
+    const saude = souAdmin ? `<section class="card dsh-c"><h3>🩺 Saúde do sistema <a href="#" data-aba="saude">Abrir</a></h3><div class="dsh-ls">
+      <div class="dsh-li"><span class="dsh-dot ${falhas ? 'er' : 'ok'}"></span><span class="t"><b>Envios (24h)</b><small>${(env || []).length} envio(s)${falhas ? ' · ' + falhas + ' com falha' : ' · sem falhas'}</small></span></div>
+      <div class="dsh-li"><span class="dsh-dot ${(errs || []).length ? 'av' : 'ok'}"></span><span class="t"><b>Erros do app</b><small>${(errs || []).length ? (errs || []).length + ' em aberto' : 'Nenhum em aberto'}</small></span></div></div></section>` : '';
+
+    const hoje = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+    box.innerHTML = `<p class="mut dsh-data">${esc(hoje.charAt(0).toUpperCase() + hoje.slice(1))}${nomeIgreja ? ' · ' + esc(nomeIgreja) : ''}</p>
+      <div class="dsh-als">${al.join('') || '<div class="card dsh-ok">✅ Tudo em dia. Nenhum alerta agora.</div>'}</div>
+      ${kpis ? `<div class="dsh-kpis">${kpis}</div>` : ''}
+      <div class="dsh-g2">${comp}${integ1}</div>
+      <div class="dsh-g2">${celHtml}${atenHtml}</div>
+      <div class="dsh-g2">${agHtml}${infHtml || saude}</div>
+      ${infHtml && saude ? `<div class="dsh-g2">${saude}<div></div></div>` : ''}
+      ${acoes ? `<section class="card dsh-c"><h3>⚡ Ações rápidas</h3><div class="dsh-qa">${acoes}</div></section>` : ''}`;
+    box.querySelectorAll('[data-aba]').forEach(b => b.onclick = ev => { ev.preventDefault(); irAba(b.dataset.aba); });
+    box.querySelectorAll('[data-href]').forEach(b => b.onclick = () => { location.href = b.dataset.href; });
+    box.querySelectorAll('[data-ir]').forEach(b => b.onclick = () => { const el = document.getElementById(b.dataset.ir) || document.querySelector('[data-resp]'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+    box.querySelectorAll('[data-dadd]').forEach(b => b.onclick = () => adicionarMembro({ depois: async () => { await carregarMembros(); render(); } }));
+  }
+  // equipe do Kids (membro com a função kids): Início próprio
+  async function telaInicioKids() {
+    const box = $('inicioAdm');
+    box.innerHTML = `<h1>Olá, ${esc(eu.nome.split(' ')[0])} 👋</h1><div id="dashIni"><p class="mut">Carregando…</p></div>`;
+    montarDash($('dashIni'));
+  }
   const diasAte = (d, m) => { const h = new Date(); h.setHours(0, 0, 0, 0); const bis = y => y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0);
     const em = y => new Date(y, m - 1, m === 2 && d === 29 && !bis(y) ? 28 : d); let a = em(h.getFullYear()); if (a < h) a = em(h.getFullYear() + 1); return Math.round((a - h) / 864e5); };
 
@@ -1721,7 +1890,7 @@
     const semCel = souAdmin ? membros.filter(r => r.papel === 'lider' && !(r.permissoes || []).length && !mantidos.includes(r.membro_id)
       && !(cR.data || []).some(c => c.lider_id === r.membro_id) && !membros.some(x => x.lider_id === r.membro_id)) : [];
     const ST = { pendente: '<span class="pill pend">aguardando</span>', aceito: '<span class="pill ok">aceito</span>', recusado: '<span class="pill parado">recusado</span>', cancelado: '<span class="pill">cancelado</span>' };
-    box.innerHTML = `<h1>Olá, ${esc(eu.nome.split(' ')[0])} 👋</h1><a href="index.html#alertas" id="alertaIni" class="card alerta-ini ${alertasP ? '' : 'oculto'}">🔔 Você tem <b>${alertasP}</b> alerta(s) novo(s). Toque para ver →</a>
+    box.innerHTML = `<h1>Olá, ${esc(eu.nome.split(' ')[0])} 👋</h1><a href="index.html#alertas" id="alertaIni" class="card alerta-ini ${alertasP ? '' : 'oculto'}">🔔 Você tem <b>${alertasP}</b> alerta(s) novo(s). Toque para ver →</a><div id="dashIni"><p class="mut">Carregando o painel…</p></div>
       <section class="card"><div class="linha-acoes" style="justify-content:space-between"><h2 style="margin:0">🎂 Aniversariantes</h2>
         <div class="linha-acoes">${[['hoje', 'Hoje'], ['semana', 'Esta semana'], ['mes', 'Este mês']].map(([k, t]) => `<button class="btn peq ${aniPer === k ? 'pri' : ''}" data-per="${k}">${t}</button>`).join('')}</div></div>
         ${lista.length ? `<div class="lista" style="margin-top:10px">${lista.map(a => `<div class="item" style="cursor:default"><span class="mini-foto" ${a.foto ? `data-foto="${esc(a.foto)}"` : ''}></span><span style="flex:1"><b>${esc(a.nome)}</b>${a.parabenizado ? ' <span class="pill ok">✔ parabenizado</span>' : ''}<br><span class="mut">${quandoAniv(a)}${a.idade ? ' · faz ' + a.idade + ' anos' : ''}${a.celula ? ' · ' + esc(a.celula) : ''}</span></span>
@@ -1741,7 +1910,7 @@
       ${souAdmin && multiUnid() ? `<section class="card" style="margin-top:12px"><h2 style="margin-top:0">⛪ Por unidade</h2><div class="resumo">${unidades.filter(u => u.ativo).map(u => { const ms = membros.filter(m => m.unidade_id === u.id);
         return `<div class="card"><b>${ms.length}</b>${esc(u.nome)}<br><span class="mut" style="font-size:12px">${ms.filter(m => m.ativado).length} ativos · ${(cR.data || []).filter(c => c.unidade_id === u.id).length} células</span></div>`; }).join('')}</div></section>` : ''}
       <section class="card" style="margin-top:12px"><div class="linha-acoes" style="justify-content:space-between"><h2 style="margin:0">➕ Adicionar pessoa</h2><button class="btn pri" id="inAdd">+ Adicionar membro</button></div></section>`;
-    ligarAbas();
+    ligarAbas(); montarDash($('dashIni'));
     box.querySelectorAll('[data-per]').forEach(b => b.onclick = () => { aniPer = b.dataset.per; telaInicio(); });
     box.querySelectorAll('[data-foto]').forEach(el => BS.urlArquivo(el.dataset.foto).then(u => { if (u) el.style.backgroundImage = `url("${u}")`; }));
     box.querySelectorAll('[data-outra]').forEach(b => b.onclick = () => { const a = anis.find(x => x.membro_id === b.dataset.outra); aniMsgIdx[a.membro_id] = idxAniv(a) + 1;
