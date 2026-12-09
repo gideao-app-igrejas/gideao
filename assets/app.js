@@ -214,8 +214,11 @@
     }
     try { (JSON.parse(localStorage.getItem('bs-dias') || '[]')).forEach(d => diasLeitura.add(d)); } catch (e) {}
     $('navBaixo').classList.remove('oculto'); $('menuTopo').classList.remove('oculto');
+    // 1.37: o antigo bloco "Mais" do Início agora vive no menu lateral; o grupo da igreja só aparece com igreja
+    const temIg = !!(igreja && igreja.nome); $('mtIgreja').classList.toggle('oculto', !temIg); if (temIg) $('mtIgNome').textContent = igreja.nome;
     window.addEventListener('hashchange', rota);
     rota();
+    if (temIg && !$('avatarIni')) pintarCuidado(); // fora do Início (que já pinta)
   }
 
   // ---------------- login ----------------
@@ -595,19 +598,7 @@
       ${versoDoDia()}
       ${perguntaDoDia()}
       ${comoEstou()}
-      <div class="b-mais"><div class="secao-t"><h2>Mais</h2></div>
-      <div class="atalhos">
-        <a class="atalho" href="#biblia"><span class="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h6a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h6z"/></svg></span><span><b>Bíblia</b><small>Os 66 livros: leia e conheça cada um</small></span></a>
-        <a class="atalho" href="#favoritos"><span class="ico">⭐</span><span><b>Meus favoritos</b><small>${[...marcas.values()].filter(m => m.favorito).length} favoritos · ${notasV.size} notas</small></span></a>
-        ${igreja && igreja.nome ? `<a class="atalho" href="#igreja"><span class="ico">⛪<i class="badge oculto" id="bdIgreja"></i></span><span><b>${esc(igreja.nome)}</b><small>Recados, agenda, oração e testemunhos</small></span></a>
-        <a class="atalho ajuda" href="#ajuda"><span class="ico">🆘</span><span><b>Preciso de ajuda</b><small>Você não está sozinho. Fale com quem cuida de você, em sigilo.</small></span></a>
-        <a class="atalho" href="#cuidado"><span class="ico">🔒<i class="badge oculto" id="bdCuid"></i></span><span><b>Pedidos protegidos</b><small id="cuidSub">Oração e ajuda em sigilo</small></span></a>` : ''}
-        <a class="atalho" href="#diario"><span class="ico">📓</span><span><b>Meu diário</b><small>Anotações do culto e pedidos de oração</small></span></a>
-        <a class="atalho" href="#biblioteca"><span class="ico">📚</span><span><b>Biblioteca</b><small>Pregações, livros e estudos indicados pela igreja</small></span></a>
-        <a class="atalho" href="#arvore"><span class="ico">🌳</span><span><b>Árvore de personagens</b><small>De Adão a Jesus: quem é filho de quem</small></span></a>
-        <a class="atalho" href="#revisar"><span class="ico">🧠</span><span><b>Revisar</b><small>Quiz e cartões: onde a Bíblia diz isto?</small></span></a>
-        <a class="atalho" href="#explorar"><span class="ico">${IC.lupa}</span><span><b>Explorar</b><small>Pessoas, temas e lugares ligados entre si</small></span></a>
-      </div></div></div>
+      </div>
       <div class="b-tempo"><div class="secao-t"><h2>Linha do tempo da Bíblia</h2></div>
       <div class="tempo">${(() => { let i = -1; return ERAS.map(([era, its]) => `<div class="era"><p class="era-t">${esc(era)}</p><div class="era-i">${its.map(([t, alvo, prom]) => { i++; const s = slugDoTempo(alvo), pr = prom ? '<small class="prom">promessa</small>' : '';
         return s ? `<a href="#p-${s}" class="${i === tempoAtual ? 'atual' : ''}${prom ? ' promessa' : ''}"><em>${i + 1}</em>${esc(t)}${pr}</a>` : `<span><em>${i + 1}</em>${esc(t)}<small>em breve</small></span>`; }).join('')}</div></div>`).join(''); })()}</div></div>

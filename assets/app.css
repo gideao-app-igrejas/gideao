@@ -1062,21 +1062,26 @@ html[data-tema="escuro"] .dsh-t.dn,html[data-tema="escuro"] .dsh-nums b.er{color
 .atr{color:#D64545!important;font-weight:600}
 html[data-tema="escuro"] .atr{color:#F08A8A!important}
 .dsh-bar{height:8px;background:var(--lin);border-radius:9px;overflow:hidden;margin:10px 0 0}.dsh-bar i{display:block;height:100%;background:var(--grad)}
-/* ===== 1.36 · escuro: rede de segurança para fundos claros e textos escuros fixos (inclusive estilos inline do app) ===== */
+/* ===== 1.37 · revertido o bloco escuro da 1.36; fica só a cor da linha de falha em Envios (antes era estilo inline) ===== */
 .ln-falha{background:#FDECEA}
-html[data-tema="escuro"] .ln-falha{background:#3D1A1D;color:#F6C3C3}
-html[data-tema="escuro"] #avisoFila{background:#2A2414;border-color:#4A3F22;color:#F1DFB0}
-html[data-tema="escuro"] .c-amarelo,html[data-tema="escuro"] .c-verde{color:#17233E}
-html[data-tema="escuro"] [style*="background:#F" i],html[data-tema="escuro"] [style*="background: #F" i],
-html[data-tema="escuro"] [style*="background:#E" i],html[data-tema="escuro"] [style*="background: #E" i],
-html[data-tema="escuro"] [style*="background-color:#F" i],html[data-tema="escuro"] [style*="background-color:#E" i],
-html[data-tema="escuro"] [style*="background:white" i],html[data-tema="escuro"] [style*="gradient("][style*="#FF" i]{background:var(--sf2)!important;border-color:var(--lin)!important;color:var(--ink)!important}
-html[data-tema="escuro"] [style*="color:#0"],html[data-tema="escuro"] [style*="color:#1"],html[data-tema="escuro"] [style*="color:#2"],html[data-tema="escuro"] [style*="color:#3"],
-html[data-tema="escuro"] [style*="color: #0"],html[data-tema="escuro"] [style*="color: #1"],html[data-tema="escuro"] [style*="color: #2"],html[data-tema="escuro"] [style*="color: #3"]{color:var(--ink)!important}
-html[data-tema="escuro"] [style*="color:#5" i],html[data-tema="escuro"] [style*="color:#6" i],html[data-tema="escuro"] [style*="color:#7" i]{color:var(--mut)!important}
-html[data-tema="escuro"] .dsh-ag{background:var(--card);color:var(--ink)}
-html[data-tema="escuro"] .dsh-ag .t b{color:var(--ink)}
-html[data-tema="escuro"] .dsh-ag .btn:not(.pri):not(.zap){background:var(--sf2)!important;color:var(--ink)!important;border-color:var(--lin)!important}
-html[data-tema="escuro"] .dsh-ag.urg .ic,html[data-tema="escuro"] .dsh-ag.urg .nv{background:#3D1A1D}
-html[data-tema="escuro"] .dsh-ag.hoje .ic,html[data-tema="escuro"] .dsh-ag.hoje .nv{background:#2A2414}
-html[data-tema="escuro"] .dsh-ag .btn.zap{background:#173325}
+/* ===================== 1.37 · o bloco "Mais" do Início foi para o menu lateral, em grupos ===================== */
+body .menutopo::before,body.menu-aberto .menutopo::before{content:none!important;display:none!important}
+.menutopo .mt-t{display:block;font:700 10.5px "DM Sans",system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--mut);opacity:.8;padding:12px 12px 6px}
+.menutopo > .mt-t:first-child{padding-top:2px}
+.menutopo .mt-g{display:flex;flex-direction:column;gap:3px}
+.menutopo .mt-g.oculto{display:none!important}
+.menutopo a .mt-n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.menutopo a .badge{margin-left:auto;flex:none}
+.menutopo a[data-r=diario]::before{content:'📓'}.menutopo a[data-r=revisar]::before{content:'🧠'}
+.menutopo a[data-r=arvore]::before{content:'🌳'}.menutopo a[data-r=biblioteca]::before{content:'📚'}
+.menutopo a[data-r=igreja]::before{content:'⛪'}.menutopo a[data-r=cuidado]::before{content:'🔒'}.menutopo a[data-r=ajuda]::before{content:'🆘'}
+/* celular: ponto vermelho no ☰ quando há recado ou pedido novo no menu */
+@media(max-width:999px){
+  body:not(.menu-aberto):has(.menutopo .badge:not(.oculto)) #btMenu::after{content:'';position:absolute;top:6px;right:6px;width:9px;height:9px;border-radius:50%;background:#D93025;border:2px solid var(--card)}
+}
+@media(min-width:1000px){
+  body.menu-off:has(.menutopo .badge:not(.oculto)) #btMenu::after{content:'';position:absolute;top:6px;right:6px;width:9px;height:9px;border-radius:50%;background:#D93025;border:2px solid var(--card)}
+}
+/* menu comprido: a marca não pode ser espremida (o menu rola junto com a barra) */
+@media(min-width:1000px){body:not(.pg-adm) .topo:has(.menutopo:not(.oculto)){grid-template-rows:max-content 1fr}}
+@media(max-width:999px){body.menu-aberto:not(.pg-adm) .topo:has(.menutopo:not(.oculto)){grid-template-rows:max-content 1fr}}
