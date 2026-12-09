@@ -10,7 +10,7 @@
     removeItem: k => { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch (e) {} }
   };
   // ---------- log de erros: vai para a igreja da pessoa e para a plataforma ----------
-  const VERSAO = '1.32';
+  const VERSAO = '1.33';
   const origemErro = () => /admin\.html/.test(location.pathname) ? 'painel' : 'app';
   const errosEnviados = new Map(); let errosSessao = 0;
   function registrarErro(origem, mensagem, detalhe) {
@@ -378,6 +378,26 @@
     try { localStorage.setItem('bs-conteudo', JSON.stringify({ v: versao + '|4', c: conteudo })); } catch (e) {}
     return conteudo;
   }
+
+  // ---------- 1.33: menu lateral (recolher no computador, gaveta no celular) ----------
+  (function menuLateral() {
+    const topo = document.querySelector('.topo'); if (!topo || document.getElementById('btMenu')) return;
+    const b = document.createElement('button'); b.id = 'btMenu'; b.type = 'button'; b.title = 'Menu'; b.setAttribute('aria-label', 'Abrir ou recolher o menu');
+    b.innerHTML = '<span class="m-ab">☰</span><span class="m-fe">‹</span><span class="m-x">✕</span>';
+    document.body.appendChild(b);
+    const f = document.createElement('div'); f.id = 'menuFundo'; document.body.appendChild(f);
+    const comp = () => window.matchMedia('(min-width:1000px)').matches, B = document.body;
+    try { if (localStorage.getItem('bs-menu') === 'off') B.classList.add('menu-off'); } catch (e) {}
+    const fechar = () => B.classList.remove('menu-aberto');
+    b.onclick = () => {
+      if (comp()) { const off = B.classList.toggle('menu-off'); try { localStorage.setItem('bs-menu', off ? 'off' : 'on'); } catch (e) {} }
+      else B.classList.toggle('menu-aberto');
+    };
+    f.onclick = fechar;
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') fechar(); });
+    document.addEventListener('click', e => { if (B.classList.contains('menu-aberto') && e.target.closest('.menutopo a, .abas-adm [data-aba], .abas-adm a, .topo a.ic')) setTimeout(fechar, 0); });
+    window.addEventListener('resize', () => { if (comp()) fechar(); });
+  })();
 
   window.BS = { sb, VERSAO, ESCUDO, marcaIgreja, heroGideao, registrarErro, TIPOS_LINK, ytId, dominio, urlOk, tipoSugerido, camposLinks, ligarLinks, lerLinks, cartaoLink, ligarYouTube, salvarLinks, urlDe, carregarScript, qrSvg, lerQR, buscarCep, campoFoto, ligarCampoFoto, esc, norm, telefoneLimpo, emailInterno, telefoneFormatado, markdown, diasDesde, quando, mudarFonte, mudarTema, CORES_IGREJA, aplicarCorIgreja, redimensionar, urlArquivo, esquecerUrl, enviarImagem, carregarConteudo, carregarArquivo, montarAlias, lembrar, setLembrar };
 })();
