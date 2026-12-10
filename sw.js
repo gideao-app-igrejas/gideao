@@ -3,7 +3,7 @@
 // - livros da Bíblia: usa a cópia guardada; se não tiver, busca e guarda
 // - biblioteca do Supabase e fontes: cópia guardada, atualizada em segundo plano
 // Dados do Supabase (login, progresso, anotações) nunca passam por aqui.
-const APP = 'bs-app-v61', BIBLIA = 'bs-biblia-v1', EXTRA = 'bs-extra-v1';
+const APP = 'bs-app-v62', BIBLIA = 'bs-biblia-v1', EXTRA = 'bs-extra-v1';
 const BASICOS = ['./', 'index.html', 'assets/app.css', 'assets/config.js', 'assets/comum.js', 'assets/biblia.js', 'assets/livros.js', 'assets/glossario.js', 'assets/citacoes.js', 'assets/quiz.js', 'assets/planos.js', 'assets/app.js', 'manifest.webmanifest', 'assets/icone-192.png'];
 
 self.addEventListener('install', e => {
@@ -32,7 +32,7 @@ self.addEventListener('fetch', e => {
       const c = await caches.open(APP);
       try {
         const n = await fetch(req, { cache: 'no-cache' }); // sempre confere se há versão nova
-        if (n.ok && !u.search.includes('convite=')) c.put(req, n.clone());
+        if (n.ok && !u.search.includes('convite=') && !u.pathname.endsWith('presenca.html')) c.put(req, n.clone()); // 1.48: link do QR muda a cada 30 s, não guarda
         return n;
       } catch (err) {
         const r = await c.match(req, { ignoreSearch: req.mode === 'navigate' });

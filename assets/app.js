@@ -470,10 +470,12 @@
     const k = (m[1] + m[2]).toLowerCase(), nome = ABREV[k] || ABREV[semAcento(k)];
     return nome ? nome + ' ' + m[3].replace(/\s+/g, '') : q;
   }
-  let rotaAnterior = '', buscaPendente = null;
+  let rotaAnterior = '', buscaPendente = null, celQrParar = null, presParar = null;
   function rota() {
     const h = decodeURIComponent(location.hash.slice(1)) || 'inicio';
     if (h !== 'sala' && typeof salaParar === 'function') { salaParar(); salaParar = null; }
+    if (h !== 'celqr' && celQrParar) { celQrParar(); celQrParar = null; }
+    if (h !== 'presenca' && presParar) { presParar(); presParar = null; }
     if (h === 'biblia' && rotaAnterior !== 'biblia') { livroAberto = null; capAtual = null; buscaBib = buscaPendente || ''; resBusca = null; vezBusca++; }
     rotaAnterior = h;
     if (h.startsWith('t-')) trilha(h.slice(2));
@@ -494,6 +496,8 @@
     else if (h === 'ajuda') ajudaTela();
     else if (h === 'testemunhos') testemunhosTela();
     else if (h === 'celula') celulaTela();
+    else if (h === 'celqr') celQrTela();
+    else if (h === 'presenca') presencaQrTela();
     else if (h === 'passos') passosTela();
     else if (h === 'discipulado') discipuladoTela();
     else if (h === 'alertas') alertasTela();
@@ -1933,12 +1937,14 @@
     const tel = c.lider_telefone ? String(c.lider_telefone).replace(/\D/g, '') : '';
     app.innerHTML = topoIg('Minha célula') + `<section class="igreja-capa" style="margin-bottom:10px"><div class="igreja-logo" style="width:90px;height:90px;font-size:40px">🏠</div><h1>${esc(c.nome)}</h1>
         <p class="mut">${(c.horarios || []).length ? (() => { const por = {}; c.horarios.forEach(h => (por[h.d] ||= []).push(h.h)); return Object.keys(por).map(Number).sort((x, y) => x - y).map(d => DIAS_S[d] + ' às ' + por[d].sort().join(' e ')).join(' · '); })() : (c.dia_semana != null ? 'Toda ' + DIAS_S[c.dia_semana] : '') + (c.hora ? ' às ' + String(c.hora).slice(0, 5) : '')}</p></section>
+      ${!c.sou_lider ? (() => { const d = new Date().getDay(), hj = (c.horarios || []).some(h => h.d === d) || (!(c.horarios || []).length && c.dia_semana === d);
+        return `<div class="card mp-cta${hj ? ' hoje' : ''}"><div><b>${hj ? 'Hoje tem célula' : 'Presença na célula'}</b><small>Leia o QR que está na tela do líder.</small></div><a class="btn pri" href="#presenca">Marcar presença</a></div>`; })() : ''}
       <div class="card">${c.anfitriao ? `<p style="margin:0 0 6px"><b>Onde:</b> casa de ${esc(c.anfitriao)}</p>` : ''}${c.endereco ? `<p style="margin:0 0 6px">📍 <a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.endereco)}">${esc(c.endereco)}</a></p>` : ''}
         <p style="margin:0"><b>Líder:</b> ${esc(c.lider_nome || '—')}${tel && !c.sou_lider ? ` · <a target="_blank" rel="noopener" href="https://api.whatsapp.com/send?phone=${tel}">💬 falar no WhatsApp</a>` : ''}</p></div>
       <div class="card" style="margin-top:12px"><small class="mut">📖 ESTUDO DA SEMANA</small>${est ? `<h3 style="margin:4px 0">${esc(est.titulo)}</h3><a class="btn pri" href="#p-${esc(c.estudo_slug)}">Ler o estudo</a>` : '<p class="mut" style="margin:6px 0 0">O líder ainda não escolheu o estudo desta semana.</p>'}</div>
       <div id="celLk"></div>
       ${c.sou_lider ? `<div class="card" style="margin-top:12px"><b>🔗 Material da semana</b><p class="mut" style="margin:4px 0">Cole a pregação, o estudo ou um livro indicado. Só a sua célula vê.</p>${BS.camposLinks('celLkF', [], 3)}<button class="btn pri peq" id="celLkS" style="margin-top:8px">Publicar para a célula</button> <span class="okmsg" id="celLkOk"></span></div>` : ''}
-      ${c.sou_lider ? `<h2>Para o líder</h2><div class="ig-grade"><button type="button" class="ig-bt" id="celConduzir"><span>▶️</span><b>Modo condução</b><small>O roteiro do estudo, passo a passo</small></button><button type="button" class="ig-bt" id="celPres"><span>✅</span><b>Presença</b><small>Registrar em 1 minuto</small></button></div>
+      ${c.sou_lider ? `<h2>Para o líder</h2><div class="ig-grade"><button type="button" class="ig-bt" id="celConduzir"><span>▶️</span><b>Modo condução</b><small>O roteiro do estudo, passo a passo</small></button><a class="ig-bt" href="#celqr"><span>📱</span><b>QR de presença</b><small>Cada um marca com o celular</small></a><button type="button" class="ig-bt" id="celPres"><span>✅</span><b>Presença</b><small>Marcar ou corrigir à mão</small></button></div>
         <div class="card"><label for="celEst">Escolher o estudo da semana</label><select id="celEst"><option value="">— nenhum —</option>${(C.trilhas || []).map(t => `<optgroup label="${esc(t.titulo)}">${t.paginas.map(sl => `<option value="${esc(sl)}" ${c.estudo_slug === sl ? 'selected' : ''}>${esc(C.paginas[sl].titulo)}</option>`).join('')}</optgroup>`).join('')}</select><p class="mut" id="celEstOk" style="font-size:13px"></p></div>` : ''}`;
     if ($('celConduzir')) $('celConduzir').onclick = () => { celPasso = 0; conducao(c); };
     if ($('celPres')) $('celPres').onclick = () => presencaCelula(c);
@@ -1998,6 +2004,73 @@
         alert('Presença salva ✓ Deus abençoe a sua célula!'); location.hash = '#celula'; };
     };
     desenhar();
+  }
+
+  // ---------------- 1.48 · presença da célula por QR (o QR muda a cada 30 s) ----------------
+  const qrBase = () => location.origin + location.pathname.replace(/[^/]*$/, '');
+  async function qrTok(seg, jan) {
+    const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(seg + ':' + jan));
+    return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 12);
+  }
+  const hojeLongo = () => new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+  async function celQrTela() {
+    if (recados === null) await carregarIgrejaVida();
+    const c = minhaCel, topo = topoIg('QR de presença', '#celula');
+    if (!c || !c.sou_lider) { app.innerHTML = topo + '<p class="mut">Só o líder da célula abre o QR de presença.</p>'; return; }
+    if (!(window.crypto && crypto.subtle)) { app.innerHTML = topo + '<p class="erro">Este navegador não gera o QR. Atualize o navegador ou use a presença à mão.</p>'; return; }
+    app.innerHTML = topo + '<p class="mut">Abrindo o QR…</p>';
+    const [q, m] = await Promise.all([sb.rpc('celula_qr_abrir', { p_celula: c.id }), sb.rpc('membros_para_celula')]);
+    const r = q.data && q.data[0];
+    if (location.hash !== '#celqr') return;
+    if (q.error || !r) { app.innerHTML = topo + `<p class="erro">Não foi possível abrir o QR${q.error ? ': ' + esc(q.error.message) : ''}.</p>`; return; }
+    const off = Number(r.agora_ms) - Date.now(), mem = (m.data || []).filter(x => x.celula_id === c.id), nomeDe = id => (mem.find(x => x.id === id) || {}).nome || 'Membro';
+    app.innerHTML = topo + `<div class="cqr"><h1>${esc(c.nome)}</h1><p class="mut">${hojeLongo()}</p>
+      <div class="qr-box cqr-box" id="cqrQ"></div><div class="cqr-bar" title="O QR muda a cada 30 segundos"><i id="cqrT"></i></div>
+      <p class="mut cqr-dica">Membros: app Gideão → Minha célula → <b>Marcar presença</b>. Visitantes: câmera do próprio celular.</p>
+      <div class="card" style="text-align:left"><div class="linha-acoes" style="justify-content:space-between"><b id="cqrN">Presentes</b><button type="button" class="btn peq" id="cqrLista">Corrigir à mão</button></div><div class="cqr-nomes" id="cqrP"></div></div></div>`;
+    let jan = null, vivo = true, lock = null;
+    const travar = () => { if (navigator.wakeLock && document.visibilityState === 'visible') navigator.wakeLock.request('screen').then(l => { lock = l; }).catch(() => {}); };
+    const tique = async () => {
+      if (!vivo) return; const ms = Date.now() + off, j = Math.floor(ms / 30000), t = $('cqrT');
+      if (t) t.style.width = (100 - (ms % 30000) / 300) + '%';
+      if (j !== jan) { jan = j; const tok = await qrTok(r.segredo, j), svg = await BS.qrSvg(`${qrBase()}presenca.html?e=${r.encontro_id}&t=${tok}`, 300); const b = $('cqrQ'); if (b && vivo && jan === j) b.innerHTML = svg; }
+    };
+    const ver = async () => {
+      if (!vivo) return; const { data: e } = await sb.from('celula_encontros').select('presentes,visitantes').eq('id', r.encontro_id).maybeSingle();
+      if (!e || !vivo || !$('cqrP')) return; const p = e.presentes || [], v = e.visitantes || [];
+      $('cqrN').textContent = `Presentes: ${p.length} de ${mem.length}${v.length ? ' · ' + v.length + ' visitante(s)' : ''}`;
+      $('cqrP').innerHTML = p.map(id => `<span class="pill">${esc(nomeDe(id))}</span>`).join('') + v.map(x => `<span class="pill">${esc(x.nome)} · visitante</span>`).join('') || '<span class="mut">Ninguém marcou ainda.</span>';
+    };
+    travar(); tique(); ver();
+    const i1 = setInterval(tique, 1000), i2 = setInterval(ver, 5000);
+    document.addEventListener('visibilitychange', travar);
+    celQrParar = () => { vivo = false; clearInterval(i1); clearInterval(i2); document.removeEventListener('visibilitychange', travar); try { if (lock) lock.release(); } catch (e) {} };
+    $('cqrLista').onclick = () => { if (celQrParar) { celQrParar(); celQrParar = null; } presencaCelula(c); };
+  }
+  // liderado: lê o QR do líder pelo app
+  async function presencaQrTela() {
+    app.innerHTML = topoIg('Marcar presença', '#celula') + `<h1>Marcar presença</h1><p class="mut">Aponte a câmera para o QR que está na tela do líder.</p>
+      <div id="mpCam" class="mp-cam"></div><div id="mpMsg"></div><button type="button" class="btn pri" id="mpLer" style="width:100%;margin-top:12px">Abrir câmera</button>`;
+    const parar = () => { if (presParar) { presParar(); presParar = null; } const k = $('mpCam'); if (k) k.innerHTML = ''; };
+    let ocupado = false;
+    const ler = async cod => {
+      if (ocupado) return; let u = null; try { u = new URL(cod); } catch (e) {}
+      const e = u && u.searchParams.get('e'), t = u && u.searchParams.get('t');
+      if (!e || !t || !/presenca\.html$/.test(u.pathname)) { $('mpMsg').innerHTML = '<p class="erro">Esse não é o QR de presença da célula.</p>'; return; }
+      ocupado = true; parar(); $('mpMsg').innerHTML = '<p class="mut">Confirmando…</p>';
+      const { data, error } = await sb.rpc('celula_checkin', { p_encontro: e, p_token: t }), x = data && data[0];
+      ocupado = false; if (location.hash !== '#presenca') return;
+      if (error || !x || !x.ok) { $('mpMsg').innerHTML = `<p class="erro">${esc(x ? x.msg : 'Não foi possível marcar' + (error ? ': ' + error.message : '.'))}</p>`; $('mpLer').textContent = 'Ler de novo'; $('mpLer').onclick = abrir; return; }
+      if (navigator.vibrate) navigator.vibrate(80);
+      $('mpMsg').innerHTML = `<div class="card mp-ok"><b>Presença confirmada</b><small>${esc(x.celula || '')} · ${hojeLongo()}</small></div>`;
+      $('mpLer').textContent = 'Voltar para a célula'; $('mpLer').onclick = () => { location.hash = '#celula'; };
+    };
+    async function abrir() {
+      parar(); $('mpMsg').innerHTML = '';
+      try { presParar = await BS.lerQR($('mpCam'), ler); if (location.hash !== '#presenca') { parar(); return; } $('mpLer').textContent = 'Fechar câmera'; $('mpLer').onclick = () => { parar(); $('mpLer').textContent = 'Abrir câmera'; $('mpLer').onclick = abrir; }; }
+      catch (err) { $('mpMsg').innerHTML = `<p class="erro">${esc(err.message || 'Não foi possível abrir a câmera.')}</p>`; }
+    }
+    $('mpLer').onclick = abrir; abrir();
   }
 
   // ---------------- notificações no celular ----------------

@@ -1430,3 +1430,22 @@ html[data-tema="escuro"] .dsh-al.hoje .ic,html[data-tema="escuro"] .dsh-res .ch.
 .dsh-f{flex:none}
 .dsh-toast .x .tt-ic,.dsh-fx .tt-ic{--tt-c:var(--mut)}
 .dsh-alt,.dsh-fl,.dsh-desf{flex:none}
+
+/* 1.48 · presença da célula por QR */
+.mp-cta{display:flex;align-items:center;gap:12px;justify-content:space-between;margin:0 0 12px}
+.mp-cta b{display:block}.mp-cta small{color:var(--mut);font-size:13px}
+.mp-cta.hoje{border-color:var(--az);box-shadow:inset 4px 0 0 var(--az)}
+.mp-cta .btn{white-space:nowrap}
+.mp-cam{max-width:420px;margin:12px auto 0}
+.mp-ok{margin-top:12px;text-align:center;border-color:var(--ok)}.mp-ok b{display:block;color:var(--ok);font-size:18px}.mp-ok small{color:var(--mut)}
+.cqr{text-align:center}.cqr h1{margin-bottom:2px}
+.cqr-box{display:inline-block;background:#fff;padding:12px;border-radius:18px;margin:10px auto 8px;min-width:300px;min-height:300px}
+.cqr-box svg{display:block;width:min(300px,78vw);height:auto}
+.cqr-bar{height:6px;max-width:324px;margin:0 auto;border-radius:6px;background:var(--lin);overflow:hidden}
+.cqr-bar i{display:block;height:100%;width:100%;background:var(--az);transition:width 1s linear}
+.cqr-dica{font-size:13.5px;max-width:420px;margin:12px auto}
+.cqr-nomes{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.pq-topo{display:flex;align-items:center;gap:10px;margin-bottom:18px}.pq-topo .escudo{width:38px;height:38px;flex:none}
+.pq-topo b{display:block;font-size:16px}.pq-topo small{color:var(--mut);font-size:12.5px}
+.pq-ok,.pq-msg{text-align:center;padding:26px 18px}.pq-ok h1,.pq-msg h1{margin:8px 0 6px}
+.pq-ic{width:64px;height:64px;border-radius:50%;margin:0 auto;display:grid;place-items:center;background:#E8F7F1;color:var(--ok)}
