@@ -1323,3 +1323,19 @@ html[data-tema="escuro"] .tt-ic{background:var(--tt-c,#8FB0FF)!important}
 .aviso-acesso.on{transform:translate(-50%,0)}
 html[data-tema=escuro] .aviso-acesso{background:#E8EDF5;color:#17233E}
 html[data-tema=escuro] .tag.pm-x{background:#123b2f;color:#7fe0bd}html[data-tema=escuro] .tag.pm-a{background:#3d2f12;color:#f0c46c}
+/* 1.43 · Painel do Kids e escolha Voluntário / Líder do Kids */
+.abas-adm [data-aba=kids]{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 3v18h18'/%3E%3Cpath d='M7 16v-4M12 16V8M17 16v-7'/%3E%3C/svg%3E")}
+.kd-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.kd-kpis .card{padding:14px;color:var(--mut);font-size:13px}.kd-kpis b{display:block;font:800 26px Manrope,sans-serif;color:var(--ink)}
+.kd-kpis .kd-at b{color:#C0392B}
+@media(max-width:700px){.kd-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kd-graf{display:flex;align-items:flex-end;gap:8px;height:170px;padding:18px 2px 0;border-bottom:1px solid var(--lin)}
+.kd-bar{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;min-width:0;position:relative}
+.kd-bar i{display:block;width:100%;max-width:38px;min-height:3px;border-radius:7px 7px 0 0;background:var(--grad)}
+.kd-bar .kd-n{font-size:12px;font-weight:700;color:var(--ink);margin-bottom:3px}
+.kd-bar small{position:absolute;bottom:-20px;font-size:11px;color:var(--mut)}
+.kd-graf + .dsh-sub{margin-top:26px}
+.kids-n{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:8px 0 0;padding:10px 12px;border:1px dashed var(--az);border-radius:12px;background:var(--azc)}
+.kids-n label{display:flex;gap:6px;align-items:center;margin:0;cursor:pointer}.kids-n input{width:18px;height:18px;accent-color:var(--az)}
+.kids-n small{color:var(--mut);font-size:12px}
+html[data-tema=escuro] .kd-kpis .kd-at b{color:#ff8a7a}

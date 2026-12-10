@@ -939,6 +939,44 @@
     $('plF').onsubmit = e => { e.preventDefault(); mostrarPlaca($('plQ').value.replace(/[^a-z0-9]/gi, '').toUpperCase(), $('plRes')); };
     $('plQ').focus();
   }
+  // ---------- 🧸 Painel do Kids (Líder do Kids e admin): indicadores, presença por culto e cuidados ----------
+  async function telaKids(id) {
+    const box = $(id); if (!box) return;
+    box.innerHTML = '<h1>🧸 Ministério Infantil</h1><p class="mut">Carregando…</p>';
+    const hj = hojeISO();
+    const [cri, tur, ses] = await Promise.all([dSeg(sb.from('criancas').select('id,nome,nascimento,alergias,restricoes,medicamentos,atencao,ativo').eq('ativo', true)),
+      dSeg(sb.from('infantil_turmas').select('id,nome,ativo').eq('ativo', true)), dSeg(sb.from('infantil_sessoes').select('*').lte('data', hj).order('data', { ascending: false }).order('hora', { ascending: false }).limit(8))]);
+    const prox = await dSeg(sb.from('infantil_sessoes').select('*').gt('data', hj).order('data').order('hora').limit(3));
+    const S = ses || [], ids = S.map(x => x.id);
+    const chk = ids.length ? await dSeg(sb.from('infantil_checkins').select('sessao_id,status,turma_id,crianca_id').in('sessao_id', ids)) || [] : [];
+    if (!$(id)) return;
+    if (!cri) { box.innerHTML = '<h1>🧸 Ministério Infantil</h1><p class="erro">Não foi possível carregar o Infantil.</p>'; return; }
+    const T = tur || [], nomeT = t => (T.find(x => x.id === t) || {}).nome || 'Sem turma';
+    const veio = x => x.status === 'presente' || x.status === 'saiu';
+    const ult = S[0], noUlt = ult ? chk.filter(x => x.sessao_id === ult.id) : [], naSala = noUlt.filter(x => x.status === 'presente');
+    const porSes = S.map(s => ({ s, n: chk.filter(x => x.sessao_id === s.id && veio(x)).length })).reverse();
+    const media = porSes.length ? Math.round(porSes.reduce((a, x) => a + x.n, 0) / porSes.length) : 0, maxN = Math.max(1, ...porSes.map(x => x.n));
+    const esp = cri.filter(c => c.alergias || c.restricoes || c.medicamentos || c.atencao);
+    const mes = new Date().getMonth() + 1, anis = cri.filter(c => c.nascimento && +c.nascimento.slice(5, 7) === mes).sort((a, b) => a.nascimento.slice(8) - b.nascimento.slice(8));
+    const turUlt = {}; noUlt.filter(veio).forEach(x => { const k = nomeT(x.turma_id); (turUlt[k] ||= [0, 0]); turUlt[k][0]++; if (x.status === 'presente') turUlt[k][1]++; });
+    const ac = (t, attr, pri) => `<button type="button" class="btn ${pri ? 'pri' : ''}" ${attr}>${t}</button>`;
+    box.innerHTML = `<h1 style="margin-bottom:2px">🧸 Ministério Infantil</h1><p class="mut" style="margin-top:0">${souAdmin ? 'Visão do administrador' : 'Líder do Kids'}${nomeIgreja ? ' · ' + esc(nomeIgreja) : ''}</p>
+      <div class="dsh-qa" style="margin:10px 0 14px">${ac('📷 Leitor de QR', 'data-aba="sala"', 1)}${ac('🧒 Crianças, turmas e cronograma', 'data-aba="infantil"')}${podeAvisar() ? ac('🚨 Chamar responsável', 'data-aba="avisar"') : ''}</div>
+      <div class="kd-kpis">
+        <div class="card"><b>${cri.length}</b>crianças cadastradas</div>
+        <div class="card"><b>${ult ? noUlt.filter(veio).length : '—'}</b>${ult && ult.data === hj ? 'presentes hoje' : 'no último culto'}</div>
+        <div class="card"><b>${media}</b>média por culto</div>
+        <div class="card ${esp.length ? 'kd-at' : ''}"><b>${esp.length}</b>com cuidado especial</div></div>
+      <div class="dsh-g2">
+        <section class="card dsh-c"><h3>📊 Presença por culto</h3>${porSes.length ? `<div class="kd-graf">${porSes.map(x => `<div class="kd-bar" title="${esc(x.s.titulo)}"><span class="kd-n">${x.n}</span><i style="height:${Math.round(x.n / maxN * 100)}%"></i><small>${dataBR(x.s.data).slice(0, 5)}</small></div>`).join('')}</div><p class="mut dsh-sub">Últimos ${porSes.length} cultos do Infantil (entrada confirmada).</p>` : '<p class="mut">Nenhum culto registrado ainda.</p>'}</section>
+        <section class="card dsh-c"><h3>🏫 ${ult ? (ult.data === hj ? 'Hoje' : 'Último culto') + ' por turma' : 'Turmas'}</h3>${ult ? `<p class="mut dsh-sub">${dataBR(ult.data)} · ${String(ult.hora || '').slice(0, 5)} · ${esc(ult.titulo)}${naSala.length ? ` · <b class="atr">${naSala.length} ainda na sala</b>` : ''}</p>` : ''}
+          ${Object.keys(turUlt).length ? `<div class="dsh-ls">${Object.entries(turUlt).map(([t, [n, sl]]) => `<div class="dsh-li"><span class="t"><b>${esc(t)}</b><small>${n} criança(s)${sl ? ` · <b class="atr">${sl} na sala</b>` : ''}</small></span></div>`).join('')}</div>` : `<p class="mut">${T.length ? T.length + ' turma(s) ativa(s). Nenhum check-in nesse culto.' : 'Nenhuma turma cadastrada.'}</p>`}
+          ${(prox || []).length ? `<p class="dsh-prox">➡️ Próximos: ${prox.map(x => `<b>${dataBR(x.data).slice(0, 5)} ${String(x.hora || '').slice(0, 5)}</b> ${esc(x.titulo)}`).join(' · ')}</p>` : ''}</section></div>
+      <div class="dsh-g2">
+        <section class="card dsh-c"><h3>⚠️ Cuidado especial (${esp.length})</h3>${esp.length ? `<div class="dsh-ls">${esp.slice(0, 12).map(c => `<div class="dsh-li"><span class="t"><b>${esc(c.nome)}</b><small>${esc([c.alergias && 'Alergia: ' + c.alergias, c.restricoes && 'Restrição: ' + c.restricoes, c.medicamentos && 'Medicamento: ' + c.medicamentos, c.atencao && 'Atenção: ' + c.atencao].filter(Boolean).join(' · ').slice(0, 140))}</small></span></div>`).join('')}</div>${esp.length > 12 ? `<p class="mut">e mais ${esp.length - 12}…</p>` : ''}` : '<p class="mut">Nenhuma criança com alergia ou cuidado especial cadastrado.</p>'}</section>
+        <section class="card dsh-c"><h3>🎂 Aniversariantes do mês (${anis.length})</h3>${anis.length ? `<div class="dsh-ls">${anis.map(c => `<div class="dsh-li"><span class="dsh-dia"><b>${+c.nascimento.slice(8)}</b><small>${esc(['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'][mes - 1])}</small></span><span class="t"><b>${esc(c.nome)}</b><small>faz ${new Date().getFullYear() - +c.nascimento.slice(0, 4)} anos</small></span></div>`).join('')}</div>` : '<p class="mut">Ninguém faz aniversário este mês.</p>'}</section></div>`;
+    box.querySelectorAll('[data-aba]').forEach(b => b.onclick = ev => { ev.preventDefault(); irAba(b.dataset.aba); });
+  }
   // ---------- 📷 Sala do Kids dentro do painel (mesmas regras do Modo sala do app) ----------
   let salaSessao = null, salaParar = null;
   async function telaSala() {
@@ -1437,17 +1475,18 @@
     if (souAdmin) return `${voltar}<div class="linha-acoes abas-adm" style="margin-bottom:8px">
       ${g('Principal', `${bt('inicio', 'Início')}${lk('index.html', 'Estudo e Bíblia', 'biblia')}${podeCentral() ? bt('central', 'Central') : ''}${bt('avisar', 'Avisar a mídia')}${cuidLk}${bt('membros', 'Membros')}${bt('recados', 'Recados')}${bt('cargos', 'Cargos')}`)}
       ${g('Pastoreio', `${off('celulas') ? '' : bt('celulas', 'Células')}${off('discipulado') ? '' : bt('discipulado', 'Discipulado')}${off('integracao') ? '' : bt('integracao', 'Integração')}${bt('oracao', 'Oração')}${bt('testemunhos', 'Testemunhos')}`)}
-      ${g('Operação', `${bt('inscricoes', 'Inscrições')}${off('infantil') ? '' : bt('infantil', 'Infantil') + bt('sala', 'Leitor de QR')}${bt('biblioteca', 'Biblioteca')}${bt('agenda', 'Agenda')}${bt('placa', 'Buscar placa')}`)}
+      ${g('Operação', `${bt('inscricoes', 'Inscrições')}${off('infantil') ? '' : bt('kids', 'Painel do Kids') + bt('infantil', 'Infantil') + bt('sala', 'Leitor de QR')}${bt('biblioteca', 'Biblioteca')}${bt('agenda', 'Agenda')}${bt('placa', 'Buscar placa')}`)}
       ${g('Administração', bt('igreja', 'Igreja') + bt('planos', 'Planos') + bt('saude', 'Saúde'))}
       ${g('Plataforma', souSuper ? bt('erros', 'Erros') + bt('igrejas', 'Igrejas') + bt('planosApp', 'Planos do app') + bt('conteudo', 'Conteúdo') : '')}</div>`;
     const pri = `${bt('inicio', 'Início')}${lk('index.html', 'Estudo e Bíblia', 'biblia')}${podeAvisar() && !vKids ? bt('avisar', 'Avisar a mídia') : ''}${pastor ? '' : cuidLk}${eu.restrito ? '' : bt('recados', 'Recados')}`;
     const lid = PF.has('lider') ? `${off('celulas') ? '' : bt('celulas', 'Minha célula')}${bt('membros', pode('membros') ? 'Membros' : 'Meus liderados')}${off('discipulado') ? '' : bt('discipulado', 'Discipulado')}${off('integracao') ? '' : bt('integracao', 'Integração')}` : '';
     const pas = pastor ? `${bt('membros', 'Membros da unidade')}${cuidLk}${off('celulas') ? '' : bt('celulas', 'Células da unidade')}${off('discipulado') ? '' : bt('discipulado', 'Discipulado')}${off('integracao') ? '' : bt('integracao', 'Integração')}` : '';
-    const kid = vKids ? `${bt('sala', 'Leitor de QR')}${podeAvisar() ? bt('avisar', 'Chamar responsável') : ''}${pode('infantil') ? bt('infantil', 'Gestão do Infantil') : ''}` : '';
+    const kLid = vKids && pode('infantil'); // Líder do Kids = perfil Kids + Gestão do Infantil
+    const kid = vKids ? `${kLid && !eu.restrito ? bt('kids', 'Painel do Kids') : ''}${bt('sala', 'Leitor de QR')}${podeAvisar() ? bt('avisar', 'Chamar responsável') : ''}${kLid ? bt('infantil', 'Crianças, turmas e cronograma') : ''}` : '';
     const mid = vMid ? `${bt('central', 'Central ao vivo')}${bt('placa', 'Buscar placa')}` : vEst ? `${bt('placa', 'Buscar placa')}${bt('avisar', 'Avisar a mídia')}` : '';
     const op = `${!eu.restrito && pode('membros') ? bt('membros', 'Membros') : ''}${!eu.restrito && pode('celulas') ? bt('celulas', 'Todas as células') : ''}${!eu.restrito && pode('discipulado') ? bt('discipulado', 'Discipulado') + bt('integracao', 'Integração') : ''}${!eu.restrito && (pode('avisos') || pode('membros')) ? bt('cargos', 'Cargos') : ''}
       ${pode('eventos') || pode('checkin') || (!eu.restrito && pode('membros')) ? bt('inscricoes', 'Inscrições') : ''}${pode('infantil') ? bt('infantil', 'Infantil') : ''}${podeSala() ? bt('sala', 'Leitor de QR') : ''}${pode('agenda') ? bt('agenda', 'Agenda') : ''}${pode('biblioteca') ? bt('biblioteca', 'Biblioteca') : ''}${pode('oracao') ? bt('oracao', 'Oração') : ''}${pode('testemunhos') ? bt('testemunhos', 'Testemunhos') : ''}`;
-    return `${voltar}<div class="linha-acoes abas-adm" style="margin-bottom:8px">${g('Principal', pri)}${g('Líder', lid)}${g('Pastor', pas, pastor ? nomeUnid(unidGestor()) || 'igreja toda' : '')}${g('Kids', kid)}${g(vMid ? 'Mídia' : 'Estacionamento', mid)}${g('Operação', op)}</div>`;
+    return `${voltar}<div class="linha-acoes abas-adm" style="margin-bottom:8px">${g('Principal', pri)}${g('Líder', lid)}${g('Pastor', pas, pastor ? nomeUnid(unidGestor()) || 'igreja toda' : '')}${g(kLid ? 'Ministério Infantil' : 'Kids', kid)}${g(vMid ? 'Mídia' : 'Estacionamento', mid)}${g('Operação', op)}</div>`;
   }
   // abas com histórico: o botão voltar (da tela e do celular) volta para a aba anterior
   function irAba(a, trocar) {
@@ -1473,8 +1512,9 @@
     if (aba !== 'sala' && salaParar) { salaParar(); salaParar = null; }
     if (aba === 'avisar' && podeAvisar()) return tela('avisarAdm', telaAvisar);
     if (aba === 'sala' && podeSala()) return tela('salaAdm', telaSala);
+    if (aba === 'kids' && podeSala() && pode('infantil')) return tela('kidsAdm', () => telaKids('kidsAdm'));
     if (aba === 'placa' && podePlaca()) return tela('placaAdm', telaPlaca);
-    if (aba === 'inicio') return tela('inicioAdm', eu.restrito ? telaInicioKids : telaInicio);
+    if (aba === 'inicio') return tela('inicioAdm', eu.restrito ? (podeSala() && pode('infantil') ? () => telaKids('inicioAdm') : telaInicioKids) : telaInicio);
     if (aba === 'cargos' && !eu.restrito && (souAdmin || pode('avisos') || pode('membros'))) return tela('cargosAdm', telaCargos);
     const livres = eu.restrito ? ['agenda', 'oracao', 'testemunhos', 'inscricoes', 'biblioteca', 'infantil'] : ['membros', 'recados', 'celulas', 'discipulado', 'integracao', 'agenda', 'oracao', 'testemunhos', 'inscricoes', 'biblioteca', 'infantil'];
     if (!souAdmin && !livres.includes(aba)) { aba = eu.restrito ? 'inicio' : 'membros'; if (eu.restrito) return render(); }
@@ -1676,7 +1716,7 @@
       const selU = (id, rot, atual, toda) => multiUnid() ? `<label for="${id}">${rot}</label><select id="${id}">${toda ? '<option value="">Na igreja toda</option>' : ''}${unidades.filter(u => u.ativo || u.id === atual).map(u => `<option value="${u.id}" ${atual === u.id ? 'selected' : ''}>${toda ? 'Só na ' : ''}${esc(u.nome)}</option>`).join('')}</select>` : '';
       const blocoPerfis = !souAdmin ? '' : !ac || ac.erro ? `<p class="erro">Perfis e permissões: rode o supabase/35_perfis_permissoes.sql. ${esc(ac && ac.erro || '')}</p>` : `
         <label style="margin-top:12px">Perfis <span class="mut" style="font-weight:400">(marque todos que a pessoa exerce)</span></label>
-        <div class="perfis-f" id="ePf"></div>
+        <div class="perfis-f" id="ePf"></div><div id="eKidsN"></div>
         ${eu0 ? '<p class="mut">Você não pode mudar o seu próprio perfil. Peça a outro administrador.</p>' : ''}
         <div id="ePasU">${selU('ePU', 'Pastor da unidade', ac.gestor_unidade || r.unidade_id, false)}</div>
         <div id="eGestW">${selU('eGest', 'Onde as permissões valem', ac.gestor_unidade, true)}</div>
@@ -1700,12 +1740,17 @@
       const pintarPf = () => {
         if (!$('ePf')) return; const adm = pf.has('admin');
         $('ePf').innerHTML = `<label class="pf fixo on"><input type="checkbox" checked disabled><span><b>👤 Membro</b><small>Base de todos: estudo, Bíblia, igreja.</small></span></label>` + PERFIS.map(([k, t, d]) => `<label class="pf ${pf.has(k) ? 'on' : ''} ${eu0 ? 'fixo' : ''}"><input type="checkbox" data-pf="${k}" ${pf.has(k) ? 'checked' : ''} ${eu0 ? 'disabled' : ''}><span><b>${t}</b><small>${esc(d)}</small></span></label>`).join('');
+        const kl = extra.has('infantil') || (doPad('infantil') && !tir.has('infantil'));
+        $('eKidsN').innerHTML = pf.has('kids') && !adm ? `<div class="kids-n"><span class="mut">No Kids, a pessoa é:</span>
+          <label><input type="radio" name="eKn" value="v" ${kl ? '' : 'checked'}> <b>Voluntário</b> <small>leitor de QR e chamar responsável</small></label>
+          <label><input type="radio" name="eKn" value="l" ${kl ? 'checked' : ''}> <b>Líder do Kids</b> <small>+ painel, crianças, turmas e cronograma</small></label></div>` : '';
+        $('eKidsN').querySelectorAll('[name=eKn]').forEach(i => i.onchange = () => { if (i.value === 'l') { tir.delete('infantil'); extra.add('infantil'); } else extra.delete('infantil'); pintarPf(); });
         $('ePasU').classList.toggle('oculto', !pf.has('pastor') || adm); $('eGestW').classList.toggle('oculto', pf.has('pastor') || adm);
         $('ePermL').innerHTML = PERMS.map(([g, l]) => `<div class="pm-g"><h4>${esc(g)}</h4>${l.map(([k, t, d]) => { const on = tem(k), trava = adm && k !== 'cuidado_pastoral';
           const tg = trava ? '<span class="tag pm-a">admin</span>' : on ? (extra.has(k) ? '<span class="tag pm-x">extra</span>' : '<span class="tag pm-p">padrão</span>') : '';
           return `<label class="pm"><input type="checkbox" data-pm="${k}" ${on ? 'checked' : ''} ${trava ? 'disabled' : ''}><span><b>${esc(t)}</b>${d ? `<small>${esc(d)}</small>` : ''}</span>${tg}</label>`; }).join('')}</div>`).join('');
         const n = PERMS.flatMap(x => x[1]).filter(([k]) => tem(k)).length; $('ePermN').textContent = adm ? 'todas' : n;
-        $('ePf').querySelectorAll('[data-pf]').forEach(i => i.onchange = () => { i.checked ? pf.add(i.dataset.pf) : pf.delete(i.dataset.pf); pintarPf(); });
+        $('ePf').querySelectorAll('[data-pf]').forEach(i => i.onchange = () => { i.checked ? pf.add(i.dataset.pf) : pf.delete(i.dataset.pf); if (!i.checked && i.dataset.pf === 'kids') extra.delete('infantil'); pintarPf(); });
         $('ePermL').querySelectorAll('[data-pm]').forEach(i => i.onchange = () => { const k = i.dataset.pm;
           if (i.checked) { tir.delete(k); if (!doPad(k)) extra.add(k); } else { extra.delete(k); if (doPad(k)) tir.add(k); } pintarPf(); });
       };
@@ -2012,7 +2057,7 @@
     const agHtml = `<section class="card dsh-c"><h3>📅 Próximos 7 dias ${pode('agenda') ? '<a href="#" data-aba="agenda">Agenda</a>' : ''}</h3>${prox.length ? `<div class="dsh-ls">${prox.slice(0, 5).map(x => { const dt = new Date(x.d + 'T12:00');
       return `<div class="dsh-li"><span class="dsh-dia"><b>${dt.getDate()}</b><small>${x.d === hj ? 'hoje' : DSEM[dt.getDay()]}</small></span><span class="t"><b>${esc(x.a.titulo)}</b><small>${esc(x.h)}${x.a.local ? ' · ' + esc(x.a.local) : ''}</small></span></div>`; }).join('')}</div>` : '<p class="mut">Nada na agenda nos próximos 7 dias.</p>'}</section>`;
     const salas = {}; L.filter(x => x.status !== 'reservado').forEach(x => { const k = x.turma || 'Sem turma'; (salas[k] ||= [0, 0]); salas[k][0]++; if (x.status === 'presente') salas[k][1]++; });
-    const infHtml = vInf ? `<section class="card dsh-c"><h3>🧸 Infantil ${pode('infantil') ? '<a href="#" data-aba="infantil">Detalhes</a>' : ''}</h3>
+    const infHtml = vInf ? `<section class="card dsh-c"><h3>🧸 Infantil ${pode('infantil') ? '<a href="#" data-aba="kids">Painel do Kids</a>' : ''}</h3>
       ${sU && sU[0] ? `<p class="mut dsh-sub">${ultHoje ? 'Culto de hoje' : 'Último culto'}: ${dataBR(sU[0].data)} · ${String(sU[0].hora || '').slice(0, 5)} · ${esc(sU[0].titulo)}</p>
         ${Object.keys(salas).length ? `<div class="dsh-ls">${Object.entries(salas).map(([t, [n, s]]) => `<div class="dsh-li"><span class="t"><b>${esc(t)}</b><small>${n} criança(s)${s ? ` · <b class="atr">${s} ainda na sala</b>` : ''}</small></span></div>`).join('')}</div>` : '<p class="mut">Nenhum check-in nesse culto.</p>'}` : '<p class="mut">Nenhum culto do Infantil registrado ainda.</p>'}
       ${(sP || []).length ? `<p class="dsh-prox">➡️ Próximos: ${(sP || []).map(s => `<b>${dataBR(s.data).slice(0, 5)} ${String(s.hora || '').slice(0, 5)}</b> ${esc(s.titulo)}`).join(' · ')}</p>` : ''}</section>` : '';
