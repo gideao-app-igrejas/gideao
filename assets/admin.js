@@ -40,6 +40,19 @@
   const FUNCOES = [['midia', '📺 Mídia', 'Vê a Central ao vivo com os avisos do Kids, do estacionamento e da liderança, e busca placas.'],
     ['estacionamento', '🚗 Estacionamento', 'Manda avisos para a mídia e busca o dono do carro pela placa.'], ['kids', '🧸 Equipe do Kids', 'Manda avisos do Kids para a mídia.']];
   let funcoes = new Set();
+  // 1.41 · perfis que se somam + permissões (padrão do perfil, tiradas e extras) · espelha o 35_perfis_permissoes.sql
+  let P = new Set(), acessoIni = null;
+  const PERFIS = [['lider', '🧭 Líder', 'Sua célula, seus liderados e discipulado.'], ['pastor', '⛪ Pastor', 'Visão pastoral da unidade dele.'],
+    ['kids', '🧸 Voluntário do Kids', 'Sala, leitor de QR e chamar responsável.'], ['midia', '📺 Mídia', 'Central ao vivo durante o culto.'], ['admin', '🛡️ Admin', 'Pode tudo na igreja.']];
+  const NOME_PERFIL = { lider: 'Líder', pastor: 'Pastor', kids: 'Kids', midia: 'Mídia', admin: 'Admin' };
+  const PERMS = [['Pessoas', [['membros', 'Membros', 'Lista, cadastro e convites.'], ['celulas', 'Todas as células', 'Criar células e escolher líderes.'], ['discipulado', 'Discipulado e integração', 'Duplas e etapas da integração.']]],
+    ['Comunicação', [['avisos', 'Recados para a igreja toda', ''], ['agenda', 'Agenda', 'Cultos e programações.'], ['oracao', 'Pedidos de oração (mural)', ''], ['testemunhos', 'Testemunhos', ''], ['biblioteca', 'Biblioteca', '']]],
+    ['Cuidado', [['cuidado_pastoral', '💛 Cuidado pastoral', 'Recebe os pedidos protegidos e os 🆘 (cifrados). Vale só com esta marcação, até para o admin.']]],
+    ['Culto', [['sala_kids', 'Sala do Kids (leitor de QR)', 'Entrada, saída e chamar responsável.'], ['infantil', 'Gestão do Infantil', 'Crianças, turmas e cronograma.'], ['central', 'Central ao vivo', 'Ver os avisos na tela da mídia.'], ['estacionamento', '🚗 Estacionamento', 'Avisar a mídia e buscar placa.']]],
+    ['Eventos', [['eventos', 'Eventos e inscrições', ''], ['checkin', 'Check-in dos eventos', ''], ['eventos_caixa', 'Caixa dos eventos', ''], ['eventos_saude', 'Saúde nos eventos', 'Fichas médicas.']]],
+    ['Em breve', [['departamentos', 'Departamentos', 'Cronogramas e escalas.'], ['financeiro', 'Financeiro', 'Entradas e saídas.'], ['relatorios', 'Relatórios', 'Números e acompanhamento.']]]];
+  const PADRAO = { pastor: ['membros', 'discipulado', 'oracao', 'testemunhos', 'cuidado_pastoral', 'avisos'], kids: ['sala_kids'], midia: ['central'] };
+  const nomePerm = k => ((PERMS.flatMap(g => g[1]).find(x => x[0] === k) || [k, nomeModulo(k)])[1]).replace(/^\S+\s(?=[A-Z])/u, '');
 
   // ---------- modal ----------
   function abrirModal(html) { $('modalCorpo').innerHTML = html; $('modal').classList.remove('oculto'); }
@@ -457,7 +470,7 @@
   async function telaInfantil() {
     const box = $('infAdm');
     const subs = [['criancas', '🧒 Crianças'], ['turmas', '🏫 Turmas'], ['cronograma', '📅 Cronograma'], ['presenca', '✅ Presença']];
-    const topo = `<h1>🧸 Ministério Infantil</h1><p class="mut">Os pais cadastram os filhos pelo app (Igreja → Meus filhos) e geram o QR no dia do culto. A professora lê o QR no <a href="index.html#sala">Modo sala</a> do app, pelo celular.</p>
+    const topo = `<h1>🧸 Ministério Infantil</h1><p class="mut">Os pais cadastram os filhos pelo app (Igreja → Meus filhos) e geram o QR no dia do culto. A professora lê o QR no <a href="admin.html?aba=sala">Leitor de QR</a> do painel, pelo celular.</p>
       <div class="linha-acoes" style="margin-bottom:12px">${subs.map(([k, t]) => `<button class="btn ${infAba === k ? 'pri' : ''}" data-ia="${k}">${t}</button>`).join('')}</div><div id="infC"></div>`;
     box.innerHTML = topo; box.querySelectorAll('[data-ia]').forEach(b => b.onclick = () => { infAba = b.dataset.ia; telaInfantil(); });
     const c = $('infC'), hj = hojeISO();
@@ -731,7 +744,7 @@
   async function carregarUnidades() { const { data, error } = await sb.from('unidades').select('*').order('sede', { ascending: false }).order('nome'); unidades = error ? [] : (data || []); }
   const nomeUnid = id => (unidades.find(u => u.id === id) || {}).nome || '';
   const multiUnid = () => unidades.filter(u => u.ativo).length > 1;
-  const unidGestor = () => eu.papel === 'lider' ? eu.gestor_unidade || null : null;
+  const unidGestor = () => souAdmin ? null : eu.gestor_unidade || null;
   // select de unidade: "toda" = permite "Toda a igreja" (agenda/recados). Admin de unidade só vê a dele.
   const selUnid = (id, atual, toda) => { const g = unidGestor(), us = unidades.filter(u => u.ativo && (!g || u.id === g));
     if (!multiUnid() && !g) return `<input type="hidden" id="${id}" value="${toda ? '' : esc(atual || (us[0] || {}).id || '')}">`;
@@ -918,6 +931,66 @@
       : '<p class="mut">Nenhum irmão cadastrou esta placa.</p>';
   }
 
+  // ---------- 🚗 Buscar placa (mídia e estacionamento) ----------
+  function telaPlaca() {
+    const box = $('placaAdm');
+    box.innerHTML = `<h1>🚗 Buscar placa</h1><p class="mut">Digite a placa para saber de quem é o carro.</p>
+      <form id="plF" class="linha-acoes"><input id="plQ" placeholder="ABC1D23" maxlength="8" style="flex:1;text-transform:uppercase" required><button class="btn pri">Buscar</button></form><div id="plRes"></div>`;
+    $('plF').onsubmit = e => { e.preventDefault(); mostrarPlaca($('plQ').value.replace(/[^a-z0-9]/gi, '').toUpperCase(), $('plRes')); };
+    $('plQ').focus();
+  }
+  // ---------- 📷 Sala do Kids dentro do painel (mesmas regras do Modo sala do app) ----------
+  let salaSessao = null, salaParar = null;
+  async function telaSala() {
+    const box = $('salaAdm'); if (!box) return;
+    if (salaParar) { salaParar(); salaParar = null; }
+    const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const { data: ss, error } = await sb.from('infantil_sessoes').select('*').gte('data', ymd(new Date(Date.now() - 864e5))).lte('data', ymd(new Date(Date.now() + 864e5))).order('data').order('hora');
+    if (!$('salaAdm')) return;
+    if (error) { box.innerHTML = `<h1>🧸 Sala do Kids</h1><p class="erro">${esc(error.message)}</p>`; return; }
+    if (!salaSessao && ss.length === 1) salaSessao = ss[0].id;
+    const s = ss.find(x => x.id === salaSessao);
+    if (!s) { box.innerHTML = `<h1>🧸 Sala do Kids</h1><p class="mut">Escolha o culto:</p><div class="lista">${ss.map(x => `<button class="item" data-ses="${x.id}" style="width:100%;text-align:left"><span style="flex:1"><b>${esc(x.titulo)}</b><br><span class="mut">${new Date(x.data + 'T12:00').toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric' })} · ${String(x.hora).slice(0, 5)}</span></span>›</button>`).join('') || `<p class="mut">Nenhum culto do Infantil hoje.${pode('infantil') ? ' Cadastre em Infantil → Cronograma.' : ''}</p>`}</div>`;
+      box.querySelectorAll('[data-ses]').forEach(b => b.onclick = () => { salaSessao = b.dataset.ses; telaSala(); }); return; }
+    const { data: lst } = await sb.rpc('infantil_lista', { p_sessao: s.id });
+    if (!$('salaAdm')) return;
+    const lista = lst || [], pres = lista.filter(x => x.status === 'presente'), res = lista.filter(x => x.status === 'reservado');
+    box.innerHTML = `<h1 style="margin-bottom:4px">🧸 ${esc(s.titulo)}</h1><p class="mut" style="margin-top:0">${String(s.hora).slice(0, 5)} · ${pres.length} na sala · ${lista.filter(x => x.status === 'saiu').length} já saíram</p>
+      <div class="linha-acoes"><button class="btn pri" id="slLer">📷 Ler QR Code</button><button class="btn" id="slTroca">Trocar culto</button></div>
+      <div id="slCam" style="margin-top:10px"></div>
+      <form id="slCod" class="linha-acoes" style="margin-top:8px"><input id="slTxt" placeholder="ou digite o código (4 letras)" maxlength="40" style="flex:1;text-transform:uppercase"><button class="btn">OK</button></form>
+      <div id="slRes"></div>
+      <h3>Crianças na sala (${pres.length})</h3><div class="lista">${pres.map(x => `<button class="item" data-cod="${esc(x.codigo)}" style="width:100%;text-align:left"><span style="flex:1"><b>${esc(x.nome)}</b> ${x.tem_alerta ? '⚠️' : ''}<br><span class="mut">${x.idade} anos · ${esc(x.turma || '')}</span></span>›</button>`).join('') || '<p class="mut">Ninguém ainda.</p>'}</div>
+      <h3>Com QR gerado, ainda não chegaram (${res.length})</h3><p class="mut">${res.map(x => esc(x.nome.split(' ')[0])).join(', ') || '—'}</p>`;
+    $('slTroca').onclick = () => { salaSessao = null; telaSala(); };
+    box.querySelectorAll('[data-cod]').forEach(b => b.onclick = () => abrir(b.dataset.cod));
+    $('slCod').onsubmit = e => { e.preventDefault(); abrir($('slTxt').value.trim().toUpperCase()); };
+    $('slLer').onclick = async () => {
+      if (salaParar) { salaParar(); salaParar = null; $('slLer').textContent = '📷 Ler QR Code'; return; }
+      try { salaParar = await BS.lerQR($('slCam'), cod => abrir(cod)); $('slLer').textContent = '⏹ Fechar câmera'; } catch (err) { alert(err.message || 'Não foi possível abrir a câmera.'); }
+    };
+    async function abrir(cod) {
+      if (!cod) return;
+      const res = $('slRes'); res.innerHTML = '<p class="mut">Buscando…</p>';
+      const { data, error } = await sb.rpc('infantil_ler', { p_sessao: s.id, p_codigo: cod }); const x = data && data[0];
+      if (error || !x) { res.innerHTML = `<div class="alerta-cri">❌ ${esc(error ? error.message : 'QR Code não encontrado')}</div>`; return; }
+      const foto = x.foto ? await BS.urlDe('infantil', x.foto) : null;
+      const al = [x.alergias && '⚠️ ALERGIA: ' + x.alergias, x.restricoes && '🍽️ Restrição: ' + x.restricoes, x.medicamentos && '💊 Medicamento: ' + x.medicamentos, x.atencao && '💛 Atenção: ' + x.atencao].filter(Boolean);
+      res.innerHTML = `<div class="card" style="margin-top:12px;border:2px solid var(--az)"><div class="linha-acoes" style="flex-wrap:nowrap;align-items:flex-start"><div class="foto-cri" ${foto ? `style="background-image:url('${esc(foto)}')"` : ''}>${foto ? '' : '🧒'}</div>
+        <div style="flex:1"><h2 style="margin:0">${esc(x.nome)}</h2><p class="mut" style="margin:2px 0">${x.idade} anos · ${esc(x.turma || 'sem turma')} · ${({ reservado: 'chegando', presente: '✅ na sala', saiu: '👋 já saiu' })[x.status] || ''}</p></div></div>
+        ${al.map(t => `<div class="alerta-cri"><b>${esc(t)}</b></div>`).join('')}
+        ${(x.responsaveis || []).length ? `<p style="margin:8px 0 0"><b>Responsáveis:</b> ${x.responsaveis.map(r => esc(r.nome) + ' (' + esc(r.parentesco) + ')').join(', ')}</p>` : ''}
+        ${(x.autorizados || []).length ? `<p style="margin:4px 0 0"><b>Também podem buscar:</b> ${x.autorizados.map(a => esc(a.nome) + (a.parentesco ? ' (' + esc(a.parentesco) + ')' : '')).join(', ')}</p>` : ''}
+        <div class="linha-acoes" style="margin-top:12px">${x.status === 'reservado' ? '<button class="btn pri" id="slEnt">✅ Confirmar entrada</button>' : ''}${x.status === 'presente' ? '<button class="btn pri" id="slSai">👋 Confirmar saída</button><button class="btn" id="slCh">🚨 Chamar responsável</button>' : ''}</div><p class="erro" id="slErro"></p></div>`;
+      if ($('slEnt')) $('slEnt').onclick = async () => { const { error: e2 } = await sb.rpc('infantil_entrada', { p_checkin: x.checkin_id, p_turma: x.turma_id || null }); if (e2) return ($('slErro').textContent = e2.message); telaSala(); };
+      if ($('slSai')) $('slSai').onclick = async () => { const com = prompt('Quem veio buscar?', ((x.responsaveis || [])[0] || {}).nome || ''); if (com === null) return;
+        const { error: e2 } = await sb.rpc('infantil_saida', { p_checkin: x.checkin_id, p_com: com }); if (e2) return ($('slErro').textContent = e2.message); telaSala(); };
+      if ($('slCh')) $('slCh').onclick = async () => { const m = prompt('Mensagem para os responsáveis (opcional):', 'Por favor, venha até a sala.'); if (m === null) return;
+        const { error: e2 } = await sb.rpc('infantil_chamar', { p_checkin: x.checkin_id, p_msg: m }); $('slErro').textContent = e2 ? e2.message : '';
+        if (!e2) alertaRapido('Os responsáveis foram avisados no celular ✓'); };
+    }
+  }
+
   // ---------- 🚨 Avisar a mídia (Kids, estacionamento, liderança) ----------
   async function telaAvisar() {
     const box = $('avisarAdm');
@@ -1059,7 +1132,7 @@
     const [cR, pR, eR] = await Promise.all([sb.from('celulas').select('*').order('nome'), sb.rpc('membros_para_celula'), sb.from('celula_encontros').select('id,celula_id,data,presentes,visitantes').gte('data', new Date(Date.now() - 70 * 864e5).toISOString().slice(0, 10)).order('data', { ascending: false })]);
     if (cR.error) { box.innerHTML = `<p class="erro">Não foi possível carregar: ${esc(cR.error.message)}. Rode o arquivo supabase/19_lideranca.sql no Supabase (ele também refaz as permissões das células).</p>`; return; }
     const todas = cR.data || [], pessoas = pR.data || [], encs = eR.data || [];
-    const cels = pode('celulas') ? todas : todas.filter(c => c.lider_id === eu.id);
+    const cels = pode('celulas') ? todas : todas.filter(c => c.lider_id === eu.id || (P.has('pastor') && (!unidGestor() || c.unidade_id === unidGestor())));
     const nomeDe = id => (pessoas.find(p => p.id === id) || {}).nome || '—';
     const lideres = pode('celulas') ? pessoas : pessoas.filter(p => p.papel === 'lider' || p.papel === 'admin');
     if (celSel && !cels.some(c => c.id === celSel)) celSel = null;
@@ -1277,35 +1350,49 @@
     if ($('fEt')) $('fEt').onsubmit = async e => { e.preventDefault(); const { error } = await sb.from('integracao_etapas').insert({ igreja_id: eu.igreja_id, ordem: etapas.length + 1, titulo: $('etT').value.trim(), descricao: $('etD').value.trim() }); if (error) return alert(error.message); telaIntegracao(); };
   }
 
+  // lê o acesso efetivo (SQL 35: meu_acesso). Sem o SQL 35, cai no jeito antigo (papel + permissoes).
+  async function lerAcesso(m) {
+    const { data: a, error } = await sb.rpc('meu_acesso');
+    if (!error && a) {
+      acessoIni = a; P = new Set(a.perfis || []); m.papel = a.papel || m.papel; m.gestor_unidade = a.unidade || null;
+      souAdmin = m.papel === 'admin' || P.has('admin'); perms = new Set(souAdmin ? [] : a.perms || []); funcoes = new Set(souAdmin ? [] : a.funcoes || []);
+    } else {
+      souAdmin = m.papel === 'admin'; P = new Set(souAdmin ? ['admin'] : m.papel === 'lider' ? ['lider'] : []);
+      perms = new Set(m.papel === 'lider' ? m.permissoes || [] : []); funcoes = new Set((m.permissoes || []).filter(k => FUNCOES.some(f => f[0] === k)));
+      const { data: mf, error: ef } = await sb.rpc('minhas_funcoes'); if (!ef && Array.isArray(mf)) funcoes = new Set(souAdmin ? [] : mf);
+    }
+    // "restrito": só Início, culto (Kids/Mídia/Estacionamento) e o que vier por permissão (sem lista de membros)
+    m.restrito = !souAdmin && !P.has('lider') && !P.has('pastor') && m.papel === 'membro' && !['membros', 'celulas', 'discipulado'].some(k => perms.has(k));
+  }
+  function titulos() {
+    const sub = document.querySelector('.marca-sub');
+    const t = souAdmin ? '' : eu.restrito ? (funcoes.size ? 'Culto' : 'Início') : P.has('pastor') && !P.has('lider') ? 'Área pastoral' : 'Área do líder';
+    if (t) { document.title = t + ' · Gideão'; if (sub) sub.textContent = t; }
+  }
+  async function carregarTudo() {
+    if (eu.restrito) { await carregarUnidades().catch(() => {}); return; }
+    if (!C) { try { C = await carregarConteudo(); } catch (e) { C = { paginas: {}, plano: { semanas: [] } }; } }
+    await Promise.all([carregarMembros(), carregarModelos(), carregarUnidades(), carregarCargos()]);
+  }
   async function init() {
     const { data: { session } } = await sb.auth.getSession();
     if (!session) { location.href = 'index.html'; return; }
     let { data: m, error: eM } = await sb.from('membros').select('id,igreja_id,nome,papel,permissoes,gestor_unidade').eq('user_id', session.user.id).maybeSingle();
     if (eM) ({ data: m, error: eM } = await sb.from('membros').select('id,igreja_id,nome,papel,permissoes').eq('user_id', session.user.id).maybeSingle());
     if (eM) ({ data: m } = await sb.from('membros').select('id,igreja_id,nome,papel').eq('user_id', session.user.id).maybeSingle());
-    if (m) { contarAlertasP(); setInterval(contarAlertasP, 60000); }
-    souAdmin = !!m && m.papel === 'admin'; perms = new Set(m && m.papel === 'lider' ? m.permissoes || [] : []);
-    funcoes = new Set((m && m.permissoes || []).filter(k => FUNCOES.some(f => f[0] === k)));
-    if (m) { const { data: mf, error: ef } = await sb.rpc('minhas_funcoes'); if (!ef && Array.isArray(mf)) funcoes = new Set(m.papel === 'admin' ? [] : mf); }
-    if (m) { const { data: ig } = await sb.from('igrejas').select('*').eq('id', m.igreja_id).maybeSingle(); if (ig) { nomeIgreja = ig.nome; BS.marcaIgreja(ig.nome); if (ig.cor) BS.aplicarCorIgreja(ig.cor); if (ig.vinculo_modo) igrejaModo = ig.vinculo_modo; igCfg = ig; recursosOff = ig.recursos_off || []; }
-    if (m && m.papel !== 'admin') { document.title = 'Área do líder · Gideão'; const sub = document.querySelector('.marca-sub'); if (sub) sub.textContent = 'Área do líder'; } }
-    if (m && m.papel === 'lider') {
-      eu = m;
-      try { C = await carregarConteudo(); } catch (e) { C = { paginas: {}, plano: { semanas: [] } }; }
-      await Promise.all([carregarMembros(), carregarModelos(), carregarUnidades(), carregarCargos()]); render(); return;
-    }
-    if (m && m.papel === 'membro') {
-      eu = m; document.title = (funcoes.size ? 'Culto' : 'Início') + ' · Gideão'; const sub = document.querySelector('.marca-sub'); if (sub) sub.textContent = funcoes.size ? 'Culto' : 'Início';
-      if (!['central', 'avisar', 'inicio'].includes(aba)) aba = 'inicio';
-      await carregarUnidades().catch(() => {}); render(); return;
-    }
-    if (!m || m.papel !== 'admin') { app.innerHTML = '<div class="card"><h2>Acesso restrito</h2><p>Esta área é para administradores e líderes.</p><p><a href="index.html">Voltar ao estudo</a></p></div>'; return; }
-    eu = m;
-    const { data: sa } = await sb.from('superadmins').select('user_id').eq('user_id', session.user.id).maybeSingle();
-    souSuper = !!sa;
-    try { C = await carregarConteudo(); } catch (e) { C = { paginas: {}, plano: { semanas: [] } }; }
-    await Promise.all([carregarMembros(), carregarModelos(), carregarUnidades(), carregarCargos()]);
-    render();
+    if (!m) { app.innerHTML = '<div class="card"><h2>Acesso restrito</h2><p>Esta área é para administradores e líderes.</p><p><a href="index.html">Voltar ao estudo</a></p></div>'; return; }
+    contarAlertasP(); setInterval(contarAlertasP, 60000);
+    await lerAcesso(m); eu = m;
+    const { data: ig } = await sb.from('igrejas').select('*').eq('id', m.igreja_id).maybeSingle();
+    if (ig) { nomeIgreja = ig.nome; BS.marcaIgreja(ig.nome); if (ig.cor) BS.aplicarCorIgreja(ig.cor); if (ig.vinculo_modo) igrejaModo = ig.vinculo_modo; igCfg = ig; recursosOff = ig.recursos_off || []; }
+    titulos();
+    if (souAdmin) { const { data: sa } = await sb.from('superadmins').select('user_id').eq('user_id', session.user.id).maybeSingle(); souSuper = !!sa; }
+    await carregarTudo(); render();
+    // perfil ou permissão mudou no Painel: remonta o menu sem sair e entrar
+    if (acessoIni && BS.vigiarAcesso) BS.vigiarAcesso(acessoIni, async () => {
+      await lerAcesso(eu); titulos();
+      if (souAdmin && !souSuper) { const { data: sa } = await sb.from('superadmins').select('user_id').eq('user_id', session.user.id).maybeSingle(); souSuper = !!sa; }
+      await carregarTudo(); render(); });
   }
 
   // quem pode receber um recado individual meu (o banco confere de novo)
@@ -1324,6 +1411,7 @@
     const { data, error } = await sb.rpc('painel_admin');
     if (error) { alert('Erro ao carregar membros: ' + error.message); return; }
     membros = data || [];
+    if (souAdmin) { const { data: pf, error: ep } = await sb.from('membros').select('id,perfis'); if (!ep) { const mp = new Map((pf || []).map(x => [x.id, x.perfis])); membros.forEach(r => { r.perfis = mp.get(r.membro_id) || []; }); } }
   }
   async function carregarModelos() {
     const { data } = await sb.from('mensagens_modelo').select('*').order('ordem');
@@ -1336,17 +1424,30 @@
 
   let recursosOff = [], igCfg = {};
   const pode = k => !recursosOff.includes(k) && (souAdmin || perms.has(k));
+  // menu somado: cada perfil acrescenta o seu grupo; o que vier por permissão vai para Operação
   function abas() {
-    const bt = (k, t) => `<button class="btn ${aba === k ? 'pri' : ''}" data-aba="${k}">${t}</button>`;
-    const btC = (podeCentral() ? bt('central', 'Central') : '') + (podeAvisar() ? bt('avisar', 'Avisar a mídia') : '');
-    if (eu && eu.papel === 'membro') return `<div class="linha-acoes abas-adm" style="margin-bottom:8px">${bt('inicio', 'Início')}${btC}<a class="btn" href="index.html" data-ic="biblia">Estudo e Bíblia</a></div>`;
-    const g = (t, h) => h.trim() ? `<span class="grp-t">${t}</span>${h}` : '';
-    return `${aba !== 'inicio' ? '<div class="pg-voltar"><button class="btn" data-voltar type="button">← Voltar</button></div>' : ''}<div class="linha-acoes abas-adm" style="margin-bottom:8px">
-      ${g('Principal', `${bt('inicio', 'Início')}<a class="btn" href="index.html" data-ic="biblia">Estudo e Bíblia</a>${btC}<a class="btn" href="index.html#cuidado" data-ic="cuidado">Pedidos protegidos</a>${bt('membros', souAdmin || perms.has('membros') ? 'Membros' : 'Meus liderados')}${bt('recados', 'Recados')}${souAdmin || pode('avisos') || pode('membros') ? bt('cargos', 'Cargos') : ''}`)}
-      ${g('Pastoreio', `${recursosOff.includes('celulas') ? '' : bt('celulas', 'Células')}${recursosOff.includes('discipulado') ? '' : bt('discipulado', 'Discipulado')}${recursosOff.includes('integracao') ? '' : bt('integracao', 'Integração')}${pode('oracao') ? bt('oracao', 'Oração') : ''}${pode('testemunhos') ? bt('testemunhos', 'Testemunhos') : ''}`)}
-      ${g('Operação', `${pode('eventos') || pode('membros') ? bt('inscricoes', 'Inscrições') : ''}${pode('infantil') ? bt('infantil', 'Infantil') : ''}${pode('biblioteca') ? bt('biblioteca', 'Biblioteca') : ''}${pode('agenda') ? bt('agenda', 'Agenda') : ''}`)}
-      ${g('Administração', souAdmin ? bt('igreja', 'Igreja') + bt('planos', 'Planos') + bt('saude', 'Saúde') : '')}
+    const usado = new Set();
+    const bt = (k, t) => { if (usado.has(k)) return ''; usado.add(k); return `<button class="btn ${aba === k ? 'pri' : ''}" data-aba="${k}">${t}</button>`; };
+    const lk = (h, t, ic) => `<a class="btn" href="${h}" data-ic="${ic}">${t}</a>`;
+    const g = (t, h, sub) => h.trim() ? `<span class="grp-t">${t}${sub ? ' · ' + esc(sub) : ''}</span>${h}` : '';
+    const off = k => recursosOff.includes(k);
+    const voltar = aba !== 'inicio' ? '<div class="pg-voltar"><button class="btn" data-voltar type="button">← Voltar</button></div>' : '';
+    const vKids = podeSala() && (P.has('kids') || funcoes.has('kids')), vMid = podeCentral(), vEst = !vMid && funcoes.has('estacionamento');
+    const pastor = P.has('pastor') && !souAdmin, cuidLk = lk('index.html#cuidado', pastor ? 'Cuidado pastoral' : 'Pedidos protegidos', 'cuidado');
+    if (souAdmin) return `${voltar}<div class="linha-acoes abas-adm" style="margin-bottom:8px">
+      ${g('Principal', `${bt('inicio', 'Início')}${lk('index.html', 'Estudo e Bíblia', 'biblia')}${podeCentral() ? bt('central', 'Central') : ''}${bt('avisar', 'Avisar a mídia')}${cuidLk}${bt('membros', 'Membros')}${bt('recados', 'Recados')}${bt('cargos', 'Cargos')}`)}
+      ${g('Pastoreio', `${off('celulas') ? '' : bt('celulas', 'Células')}${off('discipulado') ? '' : bt('discipulado', 'Discipulado')}${off('integracao') ? '' : bt('integracao', 'Integração')}${bt('oracao', 'Oração')}${bt('testemunhos', 'Testemunhos')}`)}
+      ${g('Operação', `${bt('inscricoes', 'Inscrições')}${off('infantil') ? '' : bt('infantil', 'Infantil') + bt('sala', 'Leitor de QR')}${bt('biblioteca', 'Biblioteca')}${bt('agenda', 'Agenda')}${bt('placa', 'Buscar placa')}`)}
+      ${g('Administração', bt('igreja', 'Igreja') + bt('planos', 'Planos') + bt('saude', 'Saúde'))}
       ${g('Plataforma', souSuper ? bt('erros', 'Erros') + bt('igrejas', 'Igrejas') + bt('planosApp', 'Planos do app') + bt('conteudo', 'Conteúdo') : '')}</div>`;
+    const pri = `${bt('inicio', 'Início')}${lk('index.html', 'Estudo e Bíblia', 'biblia')}${podeAvisar() && !vKids ? bt('avisar', 'Avisar a mídia') : ''}${pastor ? '' : cuidLk}${eu.restrito ? '' : bt('recados', 'Recados')}`;
+    const lid = P.has('lider') ? `${off('celulas') ? '' : bt('celulas', 'Minha célula')}${bt('membros', pode('membros') ? 'Membros' : 'Meus liderados')}${off('discipulado') ? '' : bt('discipulado', 'Discipulado')}${off('integracao') ? '' : bt('integracao', 'Integração')}` : '';
+    const pas = pastor ? `${bt('membros', 'Membros da unidade')}${cuidLk}${off('celulas') ? '' : bt('celulas', 'Células da unidade')}${off('discipulado') ? '' : bt('discipulado', 'Discipulado')}${off('integracao') ? '' : bt('integracao', 'Integração')}` : '';
+    const kid = vKids ? `${bt('sala', 'Leitor de QR')}${podeAvisar() ? bt('avisar', 'Chamar responsável') : ''}${pode('infantil') ? bt('infantil', 'Gestão do Infantil') : ''}` : '';
+    const mid = vMid ? `${bt('central', 'Central ao vivo')}${bt('placa', 'Buscar placa')}` : vEst ? `${bt('placa', 'Buscar placa')}${bt('avisar', 'Avisar a mídia')}` : '';
+    const op = `${!eu.restrito && pode('membros') ? bt('membros', 'Membros') : ''}${!eu.restrito && pode('celulas') ? bt('celulas', 'Todas as células') : ''}${!eu.restrito && pode('discipulado') ? bt('discipulado', 'Discipulado') + bt('integracao', 'Integração') : ''}${!eu.restrito && (pode('avisos') || pode('membros')) ? bt('cargos', 'Cargos') : ''}
+      ${pode('eventos') || pode('checkin') || (!eu.restrito && pode('membros')) ? bt('inscricoes', 'Inscrições') : ''}${pode('infantil') ? bt('infantil', 'Infantil') : ''}${podeSala() ? bt('sala', 'Leitor de QR') : ''}${pode('agenda') ? bt('agenda', 'Agenda') : ''}${pode('biblioteca') ? bt('biblioteca', 'Biblioteca') : ''}${pode('oracao') ? bt('oracao', 'Oração') : ''}${pode('testemunhos') ? bt('testemunhos', 'Testemunhos') : ''}`;
+    return `${voltar}<div class="linha-acoes abas-adm" style="margin-bottom:8px">${g('Principal', pri)}${g('Líder', lid)}${g('Pastor', pas, pastor ? nomeUnid(unidGestor()) || 'igreja toda' : '')}${g('Kids', kid)}${g(vMid ? 'Mídia' : 'Estacionamento', mid)}${g('Operação', op)}</div>`;
   }
   // abas com histórico: o botão voltar (da tela e do celular) volta para a aba anterior
   function irAba(a, trocar) {
@@ -1362,28 +1463,32 @@
   }
 
   const podeCentral = () => souAdmin || funcoes.has('midia');
-  const podeAvisar = () => souAdmin || (eu && eu.papel === 'lider') || funcoes.has('kids') || funcoes.has('estacionamento') || funcoes.has('midia') || perms.has('infantil');
+  const podeAvisar = () => souAdmin || P.has('lider') || funcoes.has('kids') || funcoes.has('estacionamento') || funcoes.has('midia') || perms.has('infantil');
+  const podeSala = () => !recursosOff.includes('infantil') && (souAdmin || perms.has('infantil') || funcoes.has('kids'));
+  const podePlaca = () => souAdmin || funcoes.has('midia') || funcoes.has('estacionamento');
   function render() {
     const tela = (id, fn) => { app.innerHTML = abas() + `<div id="${id}"></div>`; ligarAbas(); fn(); };
     if (centralCanal && aba !== 'central') pararCentral();
     if (aba === 'central' && podeCentral()) return tela('centralAdm', telaCentral);
+    if (aba !== 'sala' && salaParar) { salaParar(); salaParar = null; }
     if (aba === 'avisar' && podeAvisar()) return tela('avisarAdm', telaAvisar);
-    if (eu && eu.papel === 'membro' && aba === 'inicio') return tela('inicioAdm', telaInicioKids);
-    if (eu && eu.papel === 'membro') { aba = 'inicio'; return render(); }
-    if (aba === 'inicio') return tela('inicioAdm', telaInicio);
-    if (aba === 'cargos' && (souAdmin || pode('avisos') || pode('membros'))) return tela('cargosAdm', telaCargos);
-    if (!souAdmin && !['membros', 'recados', 'celulas', 'discipulado', 'integracao', 'agenda', 'oracao', 'testemunhos'].includes(aba)) aba = 'membros';
+    if (aba === 'sala' && podeSala()) return tela('salaAdm', telaSala);
+    if (aba === 'placa' && podePlaca()) return tela('placaAdm', telaPlaca);
+    if (aba === 'inicio') return tela('inicioAdm', eu.restrito ? telaInicioKids : telaInicio);
+    if (aba === 'cargos' && !eu.restrito && (souAdmin || pode('avisos') || pode('membros'))) return tela('cargosAdm', telaCargos);
+    const livres = eu.restrito ? ['agenda', 'oracao', 'testemunhos', 'inscricoes', 'biblioteca', 'infantil'] : ['membros', 'recados', 'celulas', 'discipulado', 'integracao', 'agenda', 'oracao', 'testemunhos', 'inscricoes', 'biblioteca', 'infantil'];
+    if (!souAdmin && !livres.includes(aba)) { aba = eu.restrito ? 'inicio' : 'membros'; if (eu.restrito) return render(); }
     if (aba === 'discipulado') return tela('discAdm', telaDiscipulado);
     if (aba === 'integracao') return tela('integAdm', telaIntegracao);
     if (aba === 'celulas') return tela('celulasAdm', telaCelulas);
-    if (['agenda', 'oracao', 'testemunhos'].includes(aba) && !pode(aba)) aba = 'membros';
+    if (['agenda', 'oracao', 'testemunhos'].includes(aba) && !pode(aba)) { aba = eu.restrito ? 'inicio' : 'membros'; if (eu.restrito) return render(); }
     if (aba === 'planos') return tela('planosAdm', telaPlanos);
     if (aba === 'recados') return tela('recadosAdm', telaRecados);
     if (aba === 'agenda') return tela('agendaAdm', telaAgenda);
     if (aba === 'oracao') return tela('oracaoAdm', telaOracao);
     if (aba === 'testemunhos') return tela('testAdm', telaTestemunhos);
     if (aba === 'igreja') { igEdit = null; app.innerHTML = abas() + '<div id="igrejaAdm"></div>'; ligarAbas(); telaIgreja(); return; }
-    if (aba === 'inscricoes' && (pode('eventos') || pode('membros'))) { app.innerHTML = abas() + '<div id="inscAdm"></div>'; ligarAbas(); telaInscricoes(); return; }
+    if (aba === 'inscricoes' && (pode('eventos') || pode('checkin') || pode('membros'))) { app.innerHTML = abas() + '<div id="inscAdm"></div>'; ligarAbas(); telaInscricoes(); return; }
     if (aba === 'biblioteca' && pode('biblioteca')) { app.innerHTML = abas() + '<div id="bibAdm"></div>'; ligarAbas(); telaBiblioteca(); return; }
     if (aba === 'infantil' && pode('infantil')) { app.innerHTML = abas() + '<div id="infAdm"></div>'; ligarAbas(); telaInfantil(); return; }
     if (aba === 'saude' && souAdmin) { app.innerHTML = abas() + '<div id="errosAdm"></div><section class="card" id="envAdm" style="margin-top:16px"></section>'; ligarAbas(); telaErros(false); painelEnvios($('envAdm')); return; }
@@ -1395,6 +1500,7 @@
       window.BS_EDITOR.abrir($('editor'), { esc, abrirModal, fecharModal, alertaRapido });
       return;
     }
+    if (eu.restrito) { aba = 'inicio'; return render(); } // sem lista de membros: volta ao Início
     const ativos = membros.filter(r => r.ativado).length;
     const pend = membros.length - ativos;
     const par = membros.filter(parado).length;
@@ -1454,7 +1560,7 @@
         const sit = !r.ativado ? '<span class="pill pend">Aguardando 1º acesso</span>' : parado(r) ? '<span class="pill parado">Parado</span>' : '<span class="pill ok">Ativo</span>';
         const pp = totPag() ? Math.round(r.topicos_lidos * 100 / totPag()) : 0;
         return `<tr>
-          <td data-l="Nome">${r.foto ? `<span class="mini-foto" data-foto="${esc(r.foto)}"></span>` : ''}<b>${esc(r.nome)}</b>${r.papel !== 'membro' ? ` <span class="tag">${esc(r.papel)}</span>` : ''}${cargosDe(r.membro_id).map(c => ` <span class="tag cargo">👔 ${esc(c.nome)}</span>`).join('')}${r.celula_nome || (multiUnid() && r.unidade_nome) || (r.lider_nome && (souAdmin || perms.has('membros'))) ? `<br><span class="mut" style="font-size:12px">${multiUnid() && r.unidade_nome ? '⛪ ' + esc(r.unidade_nome) + (r.celula_nome ? ' · ' : '') : ''}${r.celula_nome ? '🏠 ' + esc(r.celula_nome) : ''}${r.celula_nome && r.lider_nome && (souAdmin || perms.has('membros')) ? ' · ' : ''}${r.lider_nome && (souAdmin || perms.has('membros')) ? 'líder: ' + esc(r.lider_nome) : ''}</span>` : ''}${r.cadastrado_por_nome && (souAdmin || perms.has('membros')) ? `<br><span class="mut" style="font-size:12px">cadastrado por ${esc(r.cadastrado_por_nome)}</span>` : ''}${r.papel === 'lider' && (r.permissoes || []).length ? `<br><span class="mut" style="font-size:12px">pode: ${(r.permissoes || []).map(nomeModulo).map(esc).join(', ')}${r.gestor_unidade ? ' · só na ' + esc(nomeUnid(r.gestor_unidade)) : ''}</span>` : ''}<br><span class="mut">${esc(telefoneFormatado(r.telefone))}</span></td>
+          <td data-l="Nome">${r.foto ? `<span class="mini-foto" data-foto="${esc(r.foto)}"></span>` : ''}<b>${esc(r.nome)}</b>${(r.perfis && r.perfis.length ? r.perfis : r.papel !== 'membro' ? [r.papel] : []).map(k => ` <span class="tag">${esc(NOME_PERFIL[k] || k)}</span>`).join('')}${cargosDe(r.membro_id).map(c => ` <span class="tag cargo">👔 ${esc(c.nome)}</span>`).join('')}${r.celula_nome || (multiUnid() && r.unidade_nome) || (r.lider_nome && (souAdmin || perms.has('membros'))) ? `<br><span class="mut" style="font-size:12px">${multiUnid() && r.unidade_nome ? '⛪ ' + esc(r.unidade_nome) + (r.celula_nome ? ' · ' : '') : ''}${r.celula_nome ? '🏠 ' + esc(r.celula_nome) : ''}${r.celula_nome && r.lider_nome && (souAdmin || perms.has('membros')) ? ' · ' : ''}${r.lider_nome && (souAdmin || perms.has('membros')) ? 'líder: ' + esc(r.lider_nome) : ''}</span>` : ''}${r.cadastrado_por_nome && (souAdmin || perms.has('membros')) ? `<br><span class="mut" style="font-size:12px">cadastrado por ${esc(r.cadastrado_por_nome)}</span>` : ''}${r.papel !== 'admin' && (r.permissoes || []).length ? `<br><span class="mut" style="font-size:12px">pode também: ${(r.permissoes || []).map(nomePerm).map(esc).join(', ')}${r.gestor_unidade ? ' · só na ' + esc(nomeUnid(r.gestor_unidade)) : ''}</span>` : ''}<br><span class="mut">${esc(telefoneFormatado(r.telefone))}</span></td>
           <td data-l="Situação">${sit}</td>
           <td data-l="Páginas">${r.topicos_lidos} de ${totPag()} (${pp}%)<div class="barra" style="margin-top:4px"><i style="width:${pp}%"></i></div></td>
           <td data-l="Semanas">${r.semanas_concluidas} de ${totSem()}</td>
@@ -1559,36 +1665,63 @@
       };
     }
     if (tipo === 'editar') {
+      // perfis e permissões da pessoa (SQL 35)
+      let ac = null;
+      if (souAdmin) { const { data: x, error: ex } = await sb.from('membros').select('perfis,perm_tiradas,permissoes,gestor_unidade').eq('id', r.membro_id).maybeSingle(); ac = ex ? { erro: ex.message } : x; }
+      const eu0 = r.membro_id === eu.id, conhecidas = new Set(PERMS.flatMap(g => g[1].map(x => x[0])));
+      const pf = new Set(ac && ac.perfis || []), tir = new Set(ac && ac.perm_tiradas || []);
+      const extra = new Set((ac && ac.permissoes || []).filter(k => conhecidas.has(k))), outras = (ac && ac.permissoes || []).filter(k => !conhecidas.has(k));
+      const doPad = k => [...pf].some(x => (PADRAO[x] || []).includes(k));
+      const tem = k => (pf.has('admin') && k !== 'cuidado_pastoral') || extra.has(k) || (doPad(k) && !tir.has(k));
+      const selU = (id, rot, atual, toda) => multiUnid() ? `<label for="${id}">${rot}</label><select id="${id}">${toda ? '<option value="">Na igreja toda</option>' : ''}${unidades.filter(u => u.ativo || u.id === atual).map(u => `<option value="${u.id}" ${atual === u.id ? 'selected' : ''}>${toda ? 'Só na ' : ''}${esc(u.nome)}</option>`).join('')}</select>` : '';
+      const blocoPerfis = !souAdmin ? '' : !ac || ac.erro ? `<p class="erro">Perfis e permissões: rode o supabase/35_perfis_permissoes.sql. ${esc(ac && ac.erro || '')}</p>` : `
+        <label style="margin-top:12px">Perfis <span class="mut" style="font-weight:400">(marque todos que a pessoa exerce)</span></label>
+        <div class="perfis-f" id="ePf"></div>
+        ${eu0 ? '<p class="mut">Você não pode mudar o seu próprio perfil. Peça a outro administrador.</p>' : ''}
+        <div id="ePasU">${selU('ePU', 'Pastor da unidade', ac.gestor_unidade || r.unidade_id, false)}</div>
+        <div id="eGestW">${selU('eGest', 'Onde as permissões valem', ac.gestor_unidade, true)}</div>
+        <div class="linha-acoes" style="margin-top:12px"><button type="button" class="btn" id="ePermBt">🔑 Permissões <span class="tag pm-n" id="ePermN"></span></button></div>
+        <div id="ePermBox" class="oculto"><p class="mut" style="margin:6px 0 0">Cada perfil já marca o seu padrão (<span class="tag pm-p">padrão</span>). Você pode tirar ou acrescentar (<span class="tag pm-x">extra</span>). Admin tem tudo, menos o cuidado pastoral, que é sempre por marcação.</p><div id="ePermL"></div></div>
+        <p class="nota-pf">💡 Desmarcou um perfil (a pessoa saiu do cargo)? O acesso sai na hora: no banco e no menu. As permissões <b>extra</b> continuam até você tirar. Se ela ainda for líder de uma célula, troque o líder em Células.</p>`;
       abrirModal(`<h2 style="margin-top:0">Editar membro</h2>
         <label>Nome</label><input id="eNome" value="${esc(r.nome)}" maxlength="120">
         <label>Telefone</label><input id="eTel" value="${esc(telefoneFormatado(r.telefone))}" ${r.ativado ? 'disabled' : ''}>
         ${r.ativado ? '<p class="mut">O telefone é o login da pessoa e não pode ser alterado depois do primeiro acesso.</p>' : ''}
-        <label>Perfil</label><select id="ePapel" ${r.membro_id === eu.id ? 'disabled' : ''}>${[['membro', 'Membro'], ['lider', 'Líder'], ['admin', 'Administrador (pode tudo)']].map(([p, t]) => `<option ${r.papel === p ? 'selected' : ''} value="${p}">${t}</option>`).join('')}</select>
-        ${r.membro_id === eu.id ? '<p class="mut">Você não pode mudar o seu próprio perfil. Peça a outro administrador.</p>' : ''}
         ${multiUnid() ? `<label>Unidade</label><select id="eUni">${unidades.map(u => `<option value="${u.id}" ${r.unidade_id === u.id ? 'selected' : ''}>${esc(u.nome)}</option>`).join('')}</select><p class="mut" style="font-size:13px;margin:2px 0 0">Ao entrar numa célula, a pessoa passa para a unidade da célula.</p>` : ''}
         <label>Célula</label><select id="eCel"><option value="">— sem célula —</option></select>
         <label>Líder responsável</label><select id="eLider"><option value="">— nenhum —</option>${membros.filter(x => (x.papel === 'lider' || x.papel === 'admin') && x.membro_id !== r.membro_id).map(x => `<option value="${x.membro_id}" ${r.lider_id === x.membro_id ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select>
-        <div id="ePerms" class="${r.papel === 'lider' ? '' : 'oculto'}"><label style="margin-top:12px">O que este líder pode fazer no Painel</label>
-          ${multiUnid() ? `<label for="eGest" style="margin-top:8px">Onde ele pode usar essas permissões</label><select id="eGest"><option value="">Na igreja toda</option>${unidades.map(u => `<option value="${u.id}" ${r.gestor_unidade === u.id ? 'selected' : ''}>Só na ${esc(u.nome)} (admin da unidade)</option>`).join('')}</select>` : ''}
-          <div class="perms">${MODULOS.map(([k, t, d, pronto]) => `<label class="perm"><input type="checkbox" value="${k}" ${(r.permissoes || []).includes(k) ? 'checked' : ''}><span><b>${esc(t)}</b>${pronto ? '' : ' <span class="pill pend">em breve</span>'}<small>${esc(d)}</small></span></label>`).join('')}</div>
-          <p class="mut" style="font-size:13px">Mudar perfil, senha ou remover pessoas continua só com o administrador. Áreas "em breve" já ficam liberadas e aparecem para o líder quando ficarem prontas.</p></div>
-        <label style="margin-top:12px">Funções no culto</label><div class="perms" id="eFunc">${FUNCOES.map(([k, t, d]) => `<label class="perm"><input type="checkbox" value="${k}" ${(r.permissoes || []).includes(k) ? 'checked' : ''}><span><b>${t}</b><small>${esc(d)}</small></span></label>`).join('')}${`<label class="perm"><input type="checkbox" value="cuidado_pastoral" ${(r.permissoes || []).includes('cuidado_pastoral') ? 'checked' : ''} ${souAdmin ? '' : 'disabled'}><span><b>💛 Cuidado pastoral</b><small>Recebe os pedidos encaminhados pelos líderes e os 🆘 pedidos de ajuda (cifrados). Vale para membro, líder ou admin; o admin não recebe sem esta marcação.</small></span></label>`}</div>
-        ${cargos.some(c => c.ativo) ? `<label style="margin-top:12px">Cargo na igreja</label><div class="perms" id="eCargos">${cargos.filter(c => c.ativo || cargosDe(r.membro_id).includes(c)).map(c => `<label class="perm"><input type="checkbox" value="${c.id}" ${cargosDe(r.membro_id).includes(c) ? 'checked' : ''}><span><b>${esc(c.nome)}</b></span></label>`).join('')}</div><p class="mut" style="font-size:13px;margin:2px 0 0">O cargo é o título na igreja. O que a pessoa pode fazer no sistema continua sendo o Perfil acima.</p>` : ''}
+        ${blocoPerfis}
+        ${cargos.some(c => c.ativo) ? `<label style="margin-top:12px">Cargo na igreja</label><div class="perms" id="eCargos">${cargos.filter(c => c.ativo || cargosDe(r.membro_id).includes(c)).map(c => `<label class="perm"><input type="checkbox" value="${c.id}" ${cargosDe(r.membro_id).includes(c) ? 'checked' : ''}><span><b>${esc(c.nome)}</b></span></label>`).join('')}</div><p class="mut" style="font-size:13px;margin:2px 0 0">O cargo é o título na igreja. O que a pessoa pode fazer no sistema são os Perfis e as Permissões acima.</p>` : ''}
         <p class="erro" id="eErro"></p>
         <div class="linha-acoes"><button class="btn pri" id="eSalvar">Salvar</button><button class="btn" data-fechar>Cancelar</button></div>
         <details style="margin-top:14px"><summary><b>🕘 Histórico</b></summary><div id="eHist" class="mut" style="margin-top:8px">Carregando…</div></details>`);
       sb.rpc('historico_membro', { p_membro: r.membro_id }).then(({ data: h, error: eh }) => { const el = $('eHist'); if (!el) return;
         el.innerHTML = eh ? 'Disponível depois de rodar o 20_unidades.sql.' : (h || []).map(x => `<div style="padding:4px 0;border-bottom:1px solid var(--lin)">${esc(new Date(x.em).toLocaleDateString('pt-BR'))} · ${esc(x.texto)}${x.por ? ' <span style="font-size:12px">(por ' + esc(x.por.split(' ')[0]) + ')</span>' : ''}</div>`).join('') || 'Sem registros.'; });
-      $('ePapel').onchange = () => $('ePerms').classList.toggle('oculto', $('ePapel').value !== 'lider');
+      const pintarPf = () => {
+        if (!$('ePf')) return; const adm = pf.has('admin');
+        $('ePf').innerHTML = `<label class="pf fixo on"><input type="checkbox" checked disabled><span><b>👤 Membro</b><small>Base de todos: estudo, Bíblia, igreja.</small></span></label>` + PERFIS.map(([k, t, d]) => `<label class="pf ${pf.has(k) ? 'on' : ''} ${eu0 ? 'fixo' : ''}"><input type="checkbox" data-pf="${k}" ${pf.has(k) ? 'checked' : ''} ${eu0 ? 'disabled' : ''}><span><b>${t}</b><small>${esc(d)}</small></span></label>`).join('');
+        $('ePasU').classList.toggle('oculto', !pf.has('pastor') || adm); $('eGestW').classList.toggle('oculto', pf.has('pastor') || adm);
+        $('ePermL').innerHTML = PERMS.map(([g, l]) => `<div class="pm-g"><h4>${esc(g)}</h4>${l.map(([k, t, d]) => { const on = tem(k), trava = adm && k !== 'cuidado_pastoral';
+          const tg = trava ? '<span class="tag pm-a">admin</span>' : on ? (extra.has(k) ? '<span class="tag pm-x">extra</span>' : '<span class="tag pm-p">padrão</span>') : '';
+          return `<label class="pm"><input type="checkbox" data-pm="${k}" ${on ? 'checked' : ''} ${trava ? 'disabled' : ''}><span><b>${esc(t)}</b>${d ? `<small>${esc(d)}</small>` : ''}</span>${tg}</label>`; }).join('')}</div>`).join('');
+        const n = PERMS.flatMap(x => x[1]).filter(([k]) => tem(k)).length; $('ePermN').textContent = adm ? 'todas' : n;
+        $('ePf').querySelectorAll('[data-pf]').forEach(i => i.onchange = () => { i.checked ? pf.add(i.dataset.pf) : pf.delete(i.dataset.pf); pintarPf(); });
+        $('ePermL').querySelectorAll('[data-pm]').forEach(i => i.onchange = () => { const k = i.dataset.pm;
+          if (i.checked) { tir.delete(k); if (!doPad(k)) extra.add(k); } else { extra.delete(k); if (doPad(k)) tir.add(k); } pintarPf(); });
+      };
+      pintarPf(); if ($('ePermBt')) $('ePermBt').onclick = () => $('ePermBox').classList.toggle('oculto');
       sb.from('celulas').select('id,nome').order('nome').then(({ data }) => { if ($('eCel')) $('eCel').insertAdjacentHTML('beforeend', (data || []).map(c => `<option value="${c.id}" ${r.celula_id === c.id ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')); });
       $('eSalvar').onclick = async () => {
         const upd = { nome: $('eNome').value.trim(), lider_id: $('eLider').value || null };
         const novaCel = $('eCel').value || null, mudouCel = novaCel !== (r.celula_id || null);
         if (mudouCel) upd.celula_id = novaCel;
-        if (r.membro_id !== eu.id) upd.papel = $('ePapel').value;
-        const fn = [...document.querySelectorAll('#eFunc input:checked')].map(x => x.value);
-        if (upd.papel === 'lider') { upd.permissoes = [...new Set([...[...document.querySelectorAll('#ePerms input[type=checkbox]:checked')].map(x => x.value), ...fn])]; if ($('eGest')) upd.gestor_unidade = $('eGest').value || null; }
-        else upd.permissoes = fn;
+        if (souAdmin && ac && !ac.erro) {
+          if (!eu0) { upd.perfis = [...pf]; upd.papel = pf.has('admin') ? 'admin' : pf.has('lider') ? 'lider' : 'membro'; } // papel junto: os gatilhos antigos olham a coluna
+          const pads = new Set([...pf].flatMap(x => PADRAO[x] || []));
+          upd.permissoes = [...extra, ...outras]; upd.perm_tiradas = [...tir].filter(k => pads.has(k));
+          if (multiUnid()) upd.gestor_unidade = pf.has('admin') ? null : pf.has('pastor') ? ($('ePU') ? $('ePU').value || null : null) : ($('eGest') ? $('eGest').value || null : null);
+          if (pf.has('pastor') && !pf.has('admin') && multiUnid() && !upd.gestor_unidade) return ($('eErro').textContent = 'Escolha a unidade do pastor.');
+        }
         if ($('eUni') && !novaCel && $('eUni').value !== r.unidade_id) upd.unidade_id = $('eUni').value;
         if (!r.ativado) { const t = telefoneLimpo($('eTel').value); if (!t) return ($('eErro').textContent = 'Telefone inválido.'); upd.telefone = t; }
         if (mudouCel && r.celula_id && novaCel && !confirm(`${r.nome.split(' ')[0]} está na ${r.celula_nome || 'outra célula'}. Mover para a nova célula?`)) return;
@@ -1719,7 +1852,7 @@
   }
   async function montarDash(box) {
     if (!box) return;
-    const pastoral = eu.papel !== 'membro', lider = pastoral && !souAdmin;
+    const pastoral = !eu.restrito, lider = pastoral && !souAdmin;
     const vInf = !recursosOff.includes('infantil') && (souAdmin || perms.has('infantil') || funcoes.has('kids'));
     const vMid = podeCentral();
     const hj = hojeISO(), ontem = new Date(Date.now() - 864e5).toISOString(), agoraD = new Date();
@@ -1782,10 +1915,10 @@
     const Pl = (ic, t, n, attr) => { if (n) pil.push(`<button type="button" class="dsh-pl" ${attr}>${ic} ${t} <b>${n}</b></button>`); };
     if (vInf && kidsAb.length) T('urg', '📣', kidsAb.length === 1 ? 'Chamado do Kids em aberto' : kidsAb.length + ' chamados do Kids em aberto', `"${esc(String(kidsAb[0].texto || '').slice(0, 70))}" · ${hora(kidsAb[0].criado_em)}`, B(vMid ? 'Abrir Central' : 'Ver avisos', `data-aba="${vMid ? 'central' : 'avisar'}"`, 1));
     else if (vMid && ctNovos.length) T('urg', '📣', ctNovos.length + ' aviso(s) novo(s) na Central', nomes(ctNovos, 'texto'), B('Abrir Central ao vivo', 'data-aba="central"', 1));
-    if (vInf && ultHoje && naSala.length) T('urg', '🧒', naSala.length + ' criança(s) ainda na sala', 'Culto de hoje sem check-out', B('Abrir Modo sala', 'data-href="index.html#sala"', 1));
+    if (vInf && ultHoje && naSala.length) T('urg', '🧒', naSala.length + ' criança(s) ainda na sala', 'Culto de hoje sem check-out', B('Abrir Modo sala', 'data-aba="sala"', 1));
     if (cuidAb) T('urg', '🔒', cuidAb + ' pedido(s) de cuidado esperando você', 'Conteúdo protegido', B('Abrir', 'data-href="index.html#cuidado"', 1));
     if (souAdmin && falhas) T('urg', '📨', falhas + ' envio(s) com falha', 'Push ou e-mail nas últimas 24h', B('Ver', 'data-aba="saude"', 1));
-    if (vInf && ultHoje && comAlerta.length) T('hoje', '⚠️', comAlerta.length + ' criança(s) com cuidado especial presente(s)', nomes(comAlerta, 'nome'), B('Modo sala', 'data-href="index.html#sala"'));
+    if (vInf && ultHoje && comAlerta.length) T('hoje', '⚠️', comAlerta.length + ' criança(s) com cuidado especial presente(s)', nomes(comAlerta, 'nome'), B('Modo sala', 'data-aba="sala"'));
     if (pedCel.length) T('hoje', '📩', pedCel.length === 1 ? `${esc(pedCel[0].membro)} quer entrar na célula` : pedCel.length + ' pedidos para entrar na célula', pedCel.map(p => esc(String(p.membro).split(' ')[0]) + ' → ' + esc(p.celula)).slice(0, 2).join(' · ') + (pedCel.length > 2 ? ' · +' + (pedCel.length - 2) : ''), B('Responder', 'data-ir="[data-resp]"', 1));
     if (aniHoje.length) T('hoje', '🎂', aniHoje.length === 1 ? `${esc(aniHoje[0].nome)} faz aniversário hoje` : aniHoje.length + ' aniversariantes hoje', nomes(aniHoje, 'nome'), `<button type="button" class="btn zap peq" data-ir="[data-parab]">🎉 Parabenizar</button>`);
     if (recem.length) T('hoje', '🌱', recem.length + ' pessoa(s) nova(s) chegando', nomes(recem, 'nome') + ' · faça o primeiro contato', B('Ver', `data-et="${esc(recem[0].et.find(e => !e.feito).titulo)}"`));
@@ -1886,11 +2019,11 @@
     const ORG = { kids: '🧸 Kids', estacionamento: '🚗 Estacionamento', lideranca: '📣 Liderança' };
     const ctHtml = vMid && !pastoral ? `<section class="card dsh-c"><h3>📺 Últimos avisos <a href="#" data-aba="central">Central</a></h3>${CAV.length ? `<div class="dsh-ls">${CAV.slice(0, 5).map(x => `<div class="dsh-li"><span class="dsh-dot ${x.status === 'novo' ? 'er' : x.status === 'resolvido' ? 'ok' : 'av'}"></span><span class="t"><b>${ORG[x.origem] || esc(x.origem)} · ${esc(String(x.texto || '').slice(0, 60))}</b><small>${hora(x.criado_em)} · ${esc(x.status)}</small></span></div>`).join('')}</div>` : '<p class="mut">Nenhum aviso nas últimas 24h.</p>'}</section>` : '';
     const ac = (t, attr, pri) => `<button type="button" class="btn ${pri ? 'pri' : ''}" ${attr}>${t}</button>`;
-    const acoes = [vInf && !pastoral ? ac('📷 Modo sala', 'data-href="index.html#sala"', 1) : '', vMid && !pastoral ? ac('📺 Central ao vivo', 'data-aba="central"', 1) : '',
+    const acoes = [vInf && !pastoral ? ac('📷 Modo sala', 'data-aba="sala"', 1) : '', vMid && !pastoral ? ac('📺 Central ao vivo', 'data-aba="central"', 1) : '',
       pastoral ? ac('📣 Novo recado', 'data-aba="recados"') : '', pastoral ? ac(souAdmin || pode('membros') ? '👤 Adicionar pessoa' : '👤 Adicionar liderado', 'data-dadd') : '',
       lider && !recursosOff.includes('discipulado') ? ac('🤝 Discipulado', 'data-aba="discipulado"') : '',
       pode('agenda') ? ac('📅 Agenda', 'data-aba="agenda"') : '', pode('eventos') || pode('membros') ? ac('📝 Inscrições', 'data-aba="inscricoes"') : '',
-      vInf && pastoral ? ac('📷 Modo sala', 'data-href="index.html#sala"') : '', podeAvisar() ? ac(funcoes.has('kids') && !pastoral ? '🚨 Chamar responsável' : '🚨 Avisar a mídia', 'data-aba="avisar"') : '',
+      vInf && pastoral ? ac('📷 Modo sala', 'data-aba="sala"') : '', podeAvisar() ? ac(funcoes.has('kids') && !pastoral ? '🚨 Chamar responsável' : '🚨 Avisar a mídia', 'data-aba="avisar"') : '',
       vMid && pastoral ? ac('📺 Central', 'data-aba="central"') : '', ac('📖 Estudo e Bíblia', 'data-href="index.html"')].filter(Boolean).join('');
     const acHtml = `<section class="card dsh-c"><h3>⚡ Ações rápidas</h3><div class="dsh-qa">${acoes}</div></section>`;
     const souMembro = !pastoral && !vInf && !vMid; // membro sem função: atalhos do app
@@ -1903,7 +2036,8 @@
     const cards = [mbHtml, semHtml, intHtml, celHtml && lider ? atenHtml : celHtml, lider ? celHtml : atenHtml, infHtml, ctHtml, agHtml, souMembro ? "" : acHtml, saude].filter(Boolean);
     const pares = []; for (let i = 0; i < cards.length; i += 2) pares.push(`<div class="dsh-g2">${cards[i]}${cards[i + 1] || ''}</div>`);
     const hoje = agoraD.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
-    const papelTxt = souAdmin ? 'Administrador' : lider ? (minhas.length ? 'Líder · ' + minhas.map(c => c.nome).join(', ') : 'Área do líder') : vInf ? 'Ministério Infantil' : vMid ? 'Mídia' : 'Membro';
+    const papelTxt = souAdmin ? 'Administrador' : [P.has('lider') && (minhas.length ? 'Líder · ' + minhas.map(c => c.nome).join(', ') : 'Líder'), P.has('pastor') && 'Pastor' + (unidGestor() ? ' · ' + nomeUnid(unidGestor()) : ''),
+      (P.has('kids') || funcoes.has('kids')) && 'Kids', vMid && 'Mídia'].filter(Boolean).join(' · ') || (lider ? 'Área do líder' : vInf ? 'Ministério Infantil' : 'Membro');
     box.innerHTML = `<p class="mut dsh-data">${esc(hoje.charAt(0).toUpperCase() + hoje.slice(1))} · ${esc(papelTxt)}${nomeIgreja ? ' · ' + esc(nomeIgreja) : ''}</p>
       ${agoraHtml}${pilHtml}${vazio}${kpis ? `<div class="dsh-kpis">${kpis}</div>` : ''}${pares.join('')}`;
     box.querySelectorAll('[data-aba]').forEach(b => b.onclick = ev => { ev.preventDefault(); irAba(b.dataset.aba); });

@@ -161,9 +161,20 @@
     marcaIgreja();
     carregarIgrejaVida();
     if (m.papel === 'admin' || m.papel === 'lider') { const ba = $('btAdmin'); ba.classList.remove('oculto'); if (m.papel === 'lider') { ba.textContent = 'Área do líder'; ba.title = 'Área do líder'; } }
-    if (m.papel !== 'admin') sb.rpc('minhas_funcoes').then(({ data: fs, error: ef }) => { fs = ef ? (m.permissoes || []) : fs || []; membro.funcoes = fs; pintarMenuIg();
-      if (m.papel === 'lider') return;
-      if (!fs.some(k => ['midia', 'estacionamento', 'kids'].includes(k))) return; const ba = $('btAdmin'); ba.classList.remove('oculto'); ba.textContent = fs.includes('midia') ? 'Central' : 'Avisar mídia'; ba.title = 'Culto'; });
+    // 1.41 · acesso efetivo (perfis + permissões); sem o SQL 35, cai no minhas_funcoes
+    const lerAcessoApp = async () => {
+      const { data: a, error: ea } = await sb.rpc('meu_acesso');
+      if (!ea && a) { membro.funcoes = a.funcoes || []; membro.perms = a.perms || []; membro.perfis = a.perfis || []; membro.papel = a.papel || membro.papel; return a; }
+      if (membro.papel !== 'admin') { const { data: fs, error: ef } = await sb.rpc('minhas_funcoes'); membro.funcoes = ef ? (m.permissoes || []) : fs || []; }
+      return null;
+    };
+    const botaoPainel = () => { const ba = $('btAdmin'), fs = membro.funcoes || [], pf = membro.perfis || [];
+      const gest = membro.papel !== 'membro' || pf.includes('pastor') || (membro.perms || []).some(k => !['sala_kids', 'central', 'estacionamento', 'cuidado_pastoral'].includes(k));
+      const cul = fs.some(k => ['midia', 'estacionamento', 'kids'].includes(k));
+      ba.classList.toggle('oculto', !gest && !cul);
+      ba.textContent = ba.title = membro.papel === 'admin' ? 'Painel' : membro.papel === 'lider' ? 'Área do líder' : gest ? 'Painel' : fs.includes('midia') ? 'Central' : 'Avisar mídia'; };
+    lerAcessoApp().then(a => { pintarMenuIg(); botaoPainel();
+      if (a && BS.vigiarAcesso) BS.vigiarAcesso(a, async () => { await lerAcessoApp(); pintarMenuIg(); botaoPainel(); if (location.hash === '#sala') rota(); }); });
     if (m.papel === 'lider' && !LS.get('bs-tut-lider', 0)) setTimeout(tutorialLider, 1200);
     $('btSino').classList.remove('oculto'); contarAlertas(); setInterval(() => { if (document.visibilityState === 'visible') contarAlertas(); }, 60000);
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') contarAlertas(); });
@@ -1345,7 +1356,7 @@
 
   // ---------------- 🧸 Ministério Infantil: pais ----------------
   const idadeDe = n => { const d = new Date(n + 'T12:00'), h = new Date(); let a = h.getFullYear() - d.getFullYear(); if (h < new Date(h.getFullYear(), d.getMonth(), d.getDate())) a--; return a; };
-  const soEquipeInfantil = () => membro && (membro.papel === 'admin' || (membro.papel === 'lider' && (membro.permissoes || []).includes('infantil')) || (membro.funcoes || []).includes('kids'));
+  const soEquipeInfantil = () => membro && (membro.papel === 'admin' || (membro.perms ? membro.perms.includes('infantil') : membro.papel === 'lider' && (membro.permissoes || []).includes('infantil')) || (membro.funcoes || []).includes('kids'));
   async function filhosTela() {
     app.innerHTML = topoIg('Meus filhos') + '<p class="mut">Carregando…</p>';
     const hj = new Date(); const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');

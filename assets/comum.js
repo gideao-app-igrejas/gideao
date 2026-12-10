@@ -10,7 +10,7 @@
     removeItem: k => { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch (e) {} }
   };
   // ---------- log de erros: vai para a igreja da pessoa e para a plataforma ----------
-  const VERSAO = '1.40';
+  const VERSAO = '1.41';
   const origemErro = () => /admin\.html/.test(location.pathname) ? 'painel' : 'app';
   const errosEnviados = new Map(); let errosSessao = 0;
   function registrarErro(origem, mensagem, detalhe) {
@@ -419,7 +419,23 @@
       else if (ev === 'SIGNED_IN' && limpa && !ss('bs-ini')) setTimeout(() => { if (!ss('bs-ini')) ir(); }, 300);
     });
   })();
-  window.BS = { sb, VERSAO, ESCUDO, marcaIgreja, heroGideao, registrarErro, TIPOS_LINK, ytId, dominio, urlOk, tipoSugerido, camposLinks, ligarLinks, lerLinks, cartaoLink, ligarYouTube, salvarLinks, urlDe, carregarScript, qrSvg, lerQR, buscarCep, campoFoto, ligarCampoFoto, esc, norm, telefoneLimpo, emailInterno, telefoneFormatado, markdown, diasDesde, quando, mudarFonte, mudarTema, CORES_IGREJA, aplicarCorIgreja, redimensionar, urlArquivo, esquecerUrl, enviarImagem, carregarConteudo, carregarArquivo, montarAlias, lembrar, setLembrar };
+  // 1.41 · perfil ou permissão mudou no Painel: o app percebe (ao voltar para ele e a cada 60 s), avisa e remonta o menu
+  function avisoAcesso(t) {
+    let el = document.getElementById('avisoAcesso');
+    if (!el) { el = document.createElement('div'); el.id = 'avisoAcesso'; el.className = 'aviso-acesso'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+    el.textContent = t; el.classList.add('on'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('on'), 3500);
+  }
+  function vigiarAcesso(inicial, aoMudar) {
+    let v = inicial && inicial.versao, ocupado = false;
+    const ver = async () => {
+      if (ocupado || document.visibilityState !== 'visible') return; ocupado = true;
+      try { const { data, error } = await sb.rpc('meu_acesso');
+        if (!error && data) { const mudou = v != null && data.versao !== v; v = data.versao; if (mudou) { await aoMudar(data); avisoAcesso('✅ Seu acesso foi atualizado'); } } } catch (e) {}
+      ocupado = false;
+    };
+    setInterval(ver, 60000); document.addEventListener('visibilitychange', ver); window.addEventListener('focus', ver);
+  }
+  window.BS = { sb, VERSAO, vigiarAcesso, ESCUDO, marcaIgreja, heroGideao, registrarErro, TIPOS_LINK, ytId, dominio, urlOk, tipoSugerido, camposLinks, ligarLinks, lerLinks, cartaoLink, ligarYouTube, salvarLinks, urlDe, carregarScript, qrSvg, lerQR, buscarCep, campoFoto, ligarCampoFoto, esc, norm, telefoneLimpo, emailInterno, telefoneFormatado, markdown, diasDesde, quando, mudarFonte, mudarTema, CORES_IGREJA, aplicarCorIgreja, redimensionar, urlArquivo, esquecerUrl, enviarImagem, carregarConteudo, carregarArquivo, montarAlias, lembrar, setLembrar };
 })();
 
 // 1.40 · emojis da interface viram ícones SVG (o desenho fica no app.css, .tt-ic[data-i]).
