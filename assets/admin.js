@@ -41,7 +41,7 @@
     ['estacionamento', '🚗 Estacionamento', 'Manda avisos para a mídia e busca o dono do carro pela placa.'], ['kids', '🧸 Equipe do Kids', 'Manda avisos do Kids para a mídia.']];
   let funcoes = new Set();
   // 1.41 · perfis que se somam + permissões (padrão do perfil, tiradas e extras) · espelha o 35_perfis_permissoes.sql
-  let P = new Set(), acessoIni = null;
+  let PF = new Set(), acessoIni = null;
   const PERFIS = [['lider', '🧭 Líder', 'Sua célula, seus liderados e discipulado.'], ['pastor', '⛪ Pastor', 'Visão pastoral da unidade dele.'],
     ['kids', '🧸 Voluntário do Kids', 'Sala, leitor de QR e chamar responsável.'], ['midia', '📺 Mídia', 'Central ao vivo durante o culto.'], ['admin', '🛡️ Admin', 'Pode tudo na igreja.']];
   const NOME_PERFIL = { lider: 'Líder', pastor: 'Pastor', kids: 'Kids', midia: 'Mídia', admin: 'Admin' };
@@ -1132,7 +1132,7 @@
     const [cR, pR, eR] = await Promise.all([sb.from('celulas').select('*').order('nome'), sb.rpc('membros_para_celula'), sb.from('celula_encontros').select('id,celula_id,data,presentes,visitantes').gte('data', new Date(Date.now() - 70 * 864e5).toISOString().slice(0, 10)).order('data', { ascending: false })]);
     if (cR.error) { box.innerHTML = `<p class="erro">Não foi possível carregar: ${esc(cR.error.message)}. Rode o arquivo supabase/19_lideranca.sql no Supabase (ele também refaz as permissões das células).</p>`; return; }
     const todas = cR.data || [], pessoas = pR.data || [], encs = eR.data || [];
-    const cels = pode('celulas') ? todas : todas.filter(c => c.lider_id === eu.id || (P.has('pastor') && (!unidGestor() || c.unidade_id === unidGestor())));
+    const cels = pode('celulas') ? todas : todas.filter(c => c.lider_id === eu.id || (PF.has('pastor') && (!unidGestor() || c.unidade_id === unidGestor())));
     const nomeDe = id => (pessoas.find(p => p.id === id) || {}).nome || '—';
     const lideres = pode('celulas') ? pessoas : pessoas.filter(p => p.papel === 'lider' || p.papel === 'admin');
     if (celSel && !cels.some(c => c.id === celSel)) celSel = null;
@@ -1354,19 +1354,19 @@
   async function lerAcesso(m) {
     const { data: a, error } = await sb.rpc('meu_acesso');
     if (!error && a) {
-      acessoIni = a; P = new Set(a.perfis || []); m.papel = a.papel || m.papel; m.gestor_unidade = a.unidade || null;
-      souAdmin = m.papel === 'admin' || P.has('admin'); perms = new Set(souAdmin ? [] : a.perms || []); funcoes = new Set(souAdmin ? [] : a.funcoes || []);
+      acessoIni = a; PF = new Set(a.perfis || []); m.papel = a.papel || m.papel; m.gestor_unidade = a.unidade || null;
+      souAdmin = m.papel === 'admin' || PF.has('admin'); perms = new Set(souAdmin ? [] : a.perms || []); funcoes = new Set(souAdmin ? [] : a.funcoes || []);
     } else {
-      souAdmin = m.papel === 'admin'; P = new Set(souAdmin ? ['admin'] : m.papel === 'lider' ? ['lider'] : []);
+      souAdmin = m.papel === 'admin'; PF = new Set(souAdmin ? ['admin'] : m.papel === 'lider' ? ['lider'] : []);
       perms = new Set(m.papel === 'lider' ? m.permissoes || [] : []); funcoes = new Set((m.permissoes || []).filter(k => FUNCOES.some(f => f[0] === k)));
       const { data: mf, error: ef } = await sb.rpc('minhas_funcoes'); if (!ef && Array.isArray(mf)) funcoes = new Set(souAdmin ? [] : mf);
     }
     // "restrito": só Início, culto (Kids/Mídia/Estacionamento) e o que vier por permissão (sem lista de membros)
-    m.restrito = !souAdmin && !P.has('lider') && !P.has('pastor') && m.papel === 'membro' && !['membros', 'celulas', 'discipulado'].some(k => perms.has(k));
+    m.restrito = !souAdmin && !PF.has('lider') && !PF.has('pastor') && m.papel === 'membro' && !['membros', 'celulas', 'discipulado'].some(k => perms.has(k));
   }
   function titulos() {
     const sub = document.querySelector('.marca-sub');
-    const t = souAdmin ? '' : eu.restrito ? (funcoes.size ? 'Culto' : 'Início') : P.has('pastor') && !P.has('lider') ? 'Área pastoral' : 'Área do líder';
+    const t = souAdmin ? '' : eu.restrito ? (funcoes.size ? 'Culto' : 'Início') : PF.has('pastor') && !PF.has('lider') ? 'Área pastoral' : 'Área do líder';
     if (t) { document.title = t + ' · Gideão'; if (sub) sub.textContent = t; }
   }
   async function carregarTudo() {
@@ -1432,8 +1432,8 @@
     const g = (t, h, sub) => h.trim() ? `<span class="grp-t">${t}${sub ? ' · ' + esc(sub) : ''}</span>${h}` : '';
     const off = k => recursosOff.includes(k);
     const voltar = aba !== 'inicio' ? '<div class="pg-voltar"><button class="btn" data-voltar type="button">← Voltar</button></div>' : '';
-    const vKids = podeSala() && (P.has('kids') || funcoes.has('kids')), vMid = podeCentral(), vEst = !vMid && funcoes.has('estacionamento');
-    const pastor = P.has('pastor') && !souAdmin, cuidLk = lk('index.html#cuidado', pastor ? 'Cuidado pastoral' : 'Pedidos protegidos', 'cuidado');
+    const vKids = podeSala() && (PF.has('kids') || funcoes.has('kids')), vMid = podeCentral(), vEst = !vMid && funcoes.has('estacionamento');
+    const pastor = PF.has('pastor') && !souAdmin, cuidLk = lk('index.html#cuidado', pastor ? 'Cuidado pastoral' : 'Pedidos protegidos', 'cuidado');
     if (souAdmin) return `${voltar}<div class="linha-acoes abas-adm" style="margin-bottom:8px">
       ${g('Principal', `${bt('inicio', 'Início')}${lk('index.html', 'Estudo e Bíblia', 'biblia')}${podeCentral() ? bt('central', 'Central') : ''}${bt('avisar', 'Avisar a mídia')}${cuidLk}${bt('membros', 'Membros')}${bt('recados', 'Recados')}${bt('cargos', 'Cargos')}`)}
       ${g('Pastoreio', `${off('celulas') ? '' : bt('celulas', 'Células')}${off('discipulado') ? '' : bt('discipulado', 'Discipulado')}${off('integracao') ? '' : bt('integracao', 'Integração')}${bt('oracao', 'Oração')}${bt('testemunhos', 'Testemunhos')}`)}
@@ -1441,7 +1441,7 @@
       ${g('Administração', bt('igreja', 'Igreja') + bt('planos', 'Planos') + bt('saude', 'Saúde'))}
       ${g('Plataforma', souSuper ? bt('erros', 'Erros') + bt('igrejas', 'Igrejas') + bt('planosApp', 'Planos do app') + bt('conteudo', 'Conteúdo') : '')}</div>`;
     const pri = `${bt('inicio', 'Início')}${lk('index.html', 'Estudo e Bíblia', 'biblia')}${podeAvisar() && !vKids ? bt('avisar', 'Avisar a mídia') : ''}${pastor ? '' : cuidLk}${eu.restrito ? '' : bt('recados', 'Recados')}`;
-    const lid = P.has('lider') ? `${off('celulas') ? '' : bt('celulas', 'Minha célula')}${bt('membros', pode('membros') ? 'Membros' : 'Meus liderados')}${off('discipulado') ? '' : bt('discipulado', 'Discipulado')}${off('integracao') ? '' : bt('integracao', 'Integração')}` : '';
+    const lid = PF.has('lider') ? `${off('celulas') ? '' : bt('celulas', 'Minha célula')}${bt('membros', pode('membros') ? 'Membros' : 'Meus liderados')}${off('discipulado') ? '' : bt('discipulado', 'Discipulado')}${off('integracao') ? '' : bt('integracao', 'Integração')}` : '';
     const pas = pastor ? `${bt('membros', 'Membros da unidade')}${cuidLk}${off('celulas') ? '' : bt('celulas', 'Células da unidade')}${off('discipulado') ? '' : bt('discipulado', 'Discipulado')}${off('integracao') ? '' : bt('integracao', 'Integração')}` : '';
     const kid = vKids ? `${bt('sala', 'Leitor de QR')}${podeAvisar() ? bt('avisar', 'Chamar responsável') : ''}${pode('infantil') ? bt('infantil', 'Gestão do Infantil') : ''}` : '';
     const mid = vMid ? `${bt('central', 'Central ao vivo')}${bt('placa', 'Buscar placa')}` : vEst ? `${bt('placa', 'Buscar placa')}${bt('avisar', 'Avisar a mídia')}` : '';
@@ -1463,7 +1463,7 @@
   }
 
   const podeCentral = () => souAdmin || funcoes.has('midia');
-  const podeAvisar = () => souAdmin || P.has('lider') || funcoes.has('kids') || funcoes.has('estacionamento') || funcoes.has('midia') || perms.has('infantil');
+  const podeAvisar = () => souAdmin || PF.has('lider') || funcoes.has('kids') || funcoes.has('estacionamento') || funcoes.has('midia') || perms.has('infantil');
   const podeSala = () => !recursosOff.includes('infantil') && (souAdmin || perms.has('infantil') || funcoes.has('kids'));
   const podePlaca = () => souAdmin || funcoes.has('midia') || funcoes.has('estacionamento');
   function render() {
@@ -2036,8 +2036,8 @@
     const cards = [mbHtml, semHtml, intHtml, celHtml && lider ? atenHtml : celHtml, lider ? celHtml : atenHtml, infHtml, ctHtml, agHtml, souMembro ? "" : acHtml, saude].filter(Boolean);
     const pares = []; for (let i = 0; i < cards.length; i += 2) pares.push(`<div class="dsh-g2">${cards[i]}${cards[i + 1] || ''}</div>`);
     const hoje = agoraD.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
-    const papelTxt = souAdmin ? 'Administrador' : [P.has('lider') && (minhas.length ? 'Líder · ' + minhas.map(c => c.nome).join(', ') : 'Líder'), P.has('pastor') && 'Pastor' + (unidGestor() ? ' · ' + nomeUnid(unidGestor()) : ''),
-      (P.has('kids') || funcoes.has('kids')) && 'Kids', vMid && 'Mídia'].filter(Boolean).join(' · ') || (lider ? 'Área do líder' : vInf ? 'Ministério Infantil' : 'Membro');
+    const papelTxt = souAdmin ? 'Administrador' : [PF.has('lider') && (minhas.length ? 'Líder · ' + minhas.map(c => c.nome).join(', ') : 'Líder'), PF.has('pastor') && 'Pastor' + (unidGestor() ? ' · ' + nomeUnid(unidGestor()) : ''),
+      (PF.has('kids') || funcoes.has('kids')) && 'Kids', vMid && 'Mídia'].filter(Boolean).join(' · ') || (lider ? 'Área do líder' : vInf ? 'Ministério Infantil' : 'Membro');
     box.innerHTML = `<p class="mut dsh-data">${esc(hoje.charAt(0).toUpperCase() + hoje.slice(1))} · ${esc(papelTxt)}${nomeIgreja ? ' · ' + esc(nomeIgreja) : ''}</p>
       ${agoraHtml}${pilHtml}${vazio}${kpis ? `<div class="dsh-kpis">${kpis}</div>` : ''}${pares.join('')}`;
     box.querySelectorAll('[data-aba]').forEach(b => b.onclick = ev => { ev.preventDefault(); irAba(b.dataset.aba); });
