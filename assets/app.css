@@ -1343,3 +1343,10 @@ html[data-tema=escuro] .kd-kpis .kd-at b{color:#ff8a7a}
 /* 1.44 · Painel do Kids dentro do Início */
 #dshKids{margin-top:14px}
 .kd-tit{font:800 19px Manrope,sans-serif;color:var(--ink);margin:6px 0 10px}
+
+/* 1.45 · dono da permissão extra, sobra de acesso e transferência */
+#ePermL .pm-w{margin:0 0 6px}#ePermL .pm-w .pm{margin:0}
+#ePermL .pm-dono{display:block;width:auto;max-width:100%;margin:4px 0 0 38px;padding:4px 8px;font-size:12.5px;border-radius:8px}
+.nota-pf.sobra{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border-color:#E8B44C;background:#FFF7E6}
+html[data-tema="escuro"] .nota-pf.sobra{background:#3A2E14;border-color:#7A5A1E}
+.troca-m{margin-top:12px}.troca-m label{margin-top:10px}.troca-m .troca-ped{font-size:13px;margin:6px 0}

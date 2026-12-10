@@ -164,16 +164,16 @@
     // 1.41 · acesso efetivo (perfis + permissões); sem o SQL 35, cai no minhas_funcoes
     const lerAcessoApp = async () => {
       const { data: a, error: ea } = await sb.rpc('meu_acesso');
-      if (!ea && a) { membro.funcoes = a.funcoes || []; membro.perms = a.perms || []; membro.perfis = a.perfis || []; membro.papel = a.papel || membro.papel; return a; }
+      if (!ea && a) { membro.funcoes = a.funcoes || []; membro.perms = a.perms || []; membro.perfis = a.perfis || []; membro.papel = a.papel || membro.papel; if (a.nome_presidente) membro.nomePres = a.nome_presidente; return a; }
       if (membro.papel !== 'admin') { const { data: fs, error: ef } = await sb.rpc('minhas_funcoes'); membro.funcoes = ef ? (m.permissoes || []) : fs || []; }
       return null;
     };
     const botaoPainel = () => { const ba = $('btAdmin'), fs = membro.funcoes || [], pf = membro.perfis || [];
-      const gest = membro.papel !== 'membro' || pf.includes('pastor') || (membro.perms || []).some(k => !['sala_kids', 'central', 'estacionamento', 'cuidado_pastoral'].includes(k));
+      const gest = membro.papel !== 'membro' || pf.includes('pastor') || pf.includes('presidente') || (membro.perms || []).some(k => !['sala_kids', 'central', 'estacionamento', 'cuidado_pastoral'].includes(k));
       const cul = fs.some(k => ['midia', 'estacionamento', 'kids'].includes(k));
       ba.classList.toggle('oculto', !gest && !cul);
       // 1.44 · rótulo pelos perfis somados (ex.: Líder/Kids)
-      const rot = [pf.includes('lider') && 'Líder', pf.includes('pastor') && 'Pastor', (pf.includes('kids') || fs.includes('kids')) && 'Kids', (pf.includes('midia') || fs.includes('midia')) && 'Mídia',
+      const rot = [pf.includes('presidente') && (membro.nomePres || 'Presidente'), pf.includes('lider') && 'Líder', pf.includes('pastor') && 'Pastor', (pf.includes('kids') || fs.includes('kids')) && 'Kids', (pf.includes('midia') || fs.includes('midia')) && 'Mídia',
         fs.includes('estacionamento') && !fs.includes('midia') && 'Estacionamento'].filter(Boolean).join('/');
       ba.textContent = ba.title = membro.papel === 'admin' || pf.includes('admin') ? 'Painel' : rot || (membro.papel === 'lider' ? 'Líder' : gest ? 'Painel' : 'Avisar mídia'); };
     lerAcessoApp().then(a => { pintarMenuIg(); botaoPainel();
@@ -1719,7 +1719,7 @@
           <small class="mut">${TIPO_C[p.tipo]} · ${new Date(p.criado_em).toLocaleDateString('pt-BR')} · ${esc(stRecebido(p))}</small><b>${esc(p.autor_nome || '')}</b>${p.celula ? `<small class="mut">🏠 ${esc(p.celula)}</small>` : ''}</a>`;
         html += (st.pastoral ? `<h2>🆘 Pedidos de ajuda</h2>${ajuda.length ? ajuda.map(linha).join('') : '<p class="mut">Nenhum pedido de ajuda.</p>'}` : (ajuda.length ? `<h2>🆘 Pedidos de ajuda</h2>${ajuda.map(linha).join('')}` : ''))
           + `<h2>🙏 Pedidos de oração</h2>${oracao.length ? oracao.map(linha).join('') : '<p class="mut">Nenhum pedido de oração.</p>'}
-          <div class="linha-acoes" style="margin-top:16px"><button class="btn peq" id="cFechar">🔒 Fechar a caixa</button><button class="btn peq" id="cTrocar">Trocar senha</button><button class="btn peq" id="cRecriar">Perdi senha e código</button></div>`;
+          <div class="linha-acoes" style="margin-top:16px">${receb.some(p => p.status !== 'concluido') ? '<button class="btn peq" id="cTransf">📤 Transferir meus pedidos</button>' : ''}<button class="btn peq" id="cFechar">🔒 Fechar a caixa</button><button class="btn peq" id="cTrocar">Trocar senha</button><button class="btn peq" id="cRecriar">Perdi senha e código</button></div><div id="cTrBox"></div>`;
       }
       if (st.chave && !cuidPriv) html += '<p><button class="btn peq" id="cRecriar">Perdi a senha e o código</button></p>';
     }
@@ -1740,6 +1740,23 @@
     if ($('cRecriar')) $('cRecriar').onclick = () => criarChave(true);
     if ($('cTrocar')) $('cTrocar').onclick = trocarSenha;
     if ($('cFechar')) $('cFechar').onclick = () => { cuidPriv = null; cuidadoTela(); };
+    // 1.45: quem sai do ministério passa os pedidos abertos para outra pessoa do cuidado pastoral (recifrando aqui)
+    if ($('cTransf')) $('cTransf').onclick = async () => {
+      const { data: pas, error } = await sb.rpc('cuidado_pastores'); if (error) return alert('Sem conexão.');
+      if (!(pas || []).length) return alert('Ainda não há ninguém do cuidado pastoral com as orações protegidas ativadas.');
+      $('cTrBox').innerHTML = `<form class="card" id="fTr" style="margin-top:12px"><h2 style="margin-top:0">📤 Transferir meus pedidos</h2>
+        <p class="mut">Os pedidos abertos da sua caixa vão para a pessoa escolhida, cifrados para ela. Use quando você vai sair do ministério.</p>
+        <label for="trP">Para quem</label><select id="trP">${pas.map(x => `<option value="${x.membro_id}">${esc(x.nome)}${x.presidente ? ' · ' + esc(membro.nomePres || 'Pastor presidente') : ''}</option>`).join('')}</select>
+        <p class="erro" id="trErro"></p><button class="btn pri" id="trOk">Transferir</button> <button type="button" class="btn" id="trC">Cancelar</button></form>`;
+      $('trC').onclick = () => { $('cTrBox').innerHTML = ''; };
+      $('fTr').onsubmit = async e => { e.preventDefault(); const ps = pas.find(x => x.membro_id === $('trP').value), bt = $('trOk'), ab = receb.filter(p => p.status !== 'concluido');
+        bt.disabled = true; let ok = 0, falha = 0;
+        for (const p of ab) { try { const { data: ms } = await sb.rpc('cuidado_msgs_de', { p_pedido: p.id }), copias = [];
+            for (const m of ms || []) { try { copias.push({ msg: m.id, m: ps.membro_id, k: await CZ.recifrar(cuidPriv, m.chave, ps.publica) }); } catch (er) {} }
+            const { error: er } = copias.length ? await sb.rpc('cuidado_passar', { p_pedido: p.id, p_para: [ps.membro_id], p_copias: copias, p_iv: '', p_dados: '', p_chaves: [] }) : { error: 1 };
+            er ? falha++ : ok++; } catch (er) { falha++; } bt.textContent = `Transferindo… ${ok + falha}/${ab.length}`; }
+        alert(`${ok} pedido(s) transferido(s) para ${ps.nome.split(' ')[0]}${falha ? ` · ${falha} não foi possível` : ''}.`); cuidadoTela(); };
+    };
     if ($('fAbrir')) $('fAbrir').onsubmit = async e => { e.preventDefault(); const bt = $('abOk'); bt.disabled = true; bt.textContent = 'Abrindo…'; $('abErro').textContent = '';
       try { const l = await minhaLinhaChave(), pk = l && await CZ.abrirPkcs8(l, $('abS').value);
         if (!pk) { $('abErro').textContent = 'Senha ou código incorreto.'; bt.disabled = false; bt.textContent = 'Abrir'; return; }
@@ -1761,7 +1778,7 @@
     for (const m of ms.data) { try { msgs.push({ ...m, o: await CZ.decifrar(cuidPriv, m) }); } catch (e) { msgs.push({ ...m, o: null }); } }
     if (p.status === 'novo' && !p.meu) sb.rpc('cuidado_status', { p_pedido: id, p_status: 'lido' }).then(() => {}, () => {});
     const souLider = p.lider_id === membro.id, souPastor = cuidEstado && cuidEstado.pastoral;
-    const rot = { pedido: p.tipo === 'ajuda' ? '🆘 Pedido de ajuda' : '🙏 Pedido de oração', encaminhamento: '📝 Nota do líder', orientacao: '💛 Orientação do pastor', resposta: '💬 Resposta para ' + (p.autor_nome || '').split(' ')[0] };
+    const rot = { pedido: p.tipo === 'ajuda' ? '🆘 Pedido de ajuda' : '🙏 Pedido de oração', encaminhamento: '📝 Nota do líder', orientacao: '💛 Orientação', resposta: '💬 Resposta para ' + (p.autor_nome || '').split(' ')[0] };
     const pubAutor = (souLider || souPastor) && !p.meu ? (await sb.rpc('cuidado_autor_publica', { p_pedido: id })).data : null;
     if (location.hash !== '#c-' + id) return;
     const tel = t => t ? `<a href="https://wa.me/${esc(t)}" target="_blank" rel="noopener">${esc(BS.telefoneFormatado(t))}</a>` : '';
@@ -1774,8 +1791,7 @@
       <div id="cAcao"></div>
       <div class="linha-acoes" style="margin-top:12px">
         ${pubAutor && p.status !== 'concluido' ? `<button class="btn pri" id="cResp">💬 Responder a ${esc((p.autor_nome || '').split(' ')[0])}</button>` : ''}
-        ${souLider && p.status !== 'concluido' ? '<button class="btn" id="cEnc">💛 Encaminhar ao pastor</button>' : ''}
-        ${souPastor && !souLider && p.lider_id && p.status !== 'concluido' ? '<button class="btn" id="cDev">↩️ Devolver ao líder</button>' : ''}
+        ${(souLider || souPastor) && !p.meu && p.status !== 'concluido' ? '<button class="btn" id="cPass">📤 Encaminhar</button>' : ''}
         ${p.status !== 'concluido' ? '<button class="btn" id="cConc">✓ Concluir</button>' : ''}
         <button class="btn" id="cExc">Excluir da minha caixa</button></div>`;
     const caixaTexto = (tit, ph, obrig, extra) => { $('cAcao').innerHTML = `<form class="card" id="fAc"><h2 style="margin-top:0">${tit}</h2>${extra || ''}<label for="acT">${ph}</label>
@@ -1794,6 +1810,26 @@
           if (nota) c = await CZ.cifrar({ t: nota }, [{ m: membro.id, publica: (await minhaLinhaChave()).publica }, { m: ps.membro_id, publica: ps.publica }]);
           const { error: er } = await sb.rpc('cuidado_encaminhar', { p_pedido: id, p_pastor: ps.membro_id, p_copias: copias, p_iv: c.iv, p_dados: c.dados, p_chaves: c.chaves });
           if (er) throw new Error(er.message); alert('Encaminhado ✓'); cuidadoPedidoTela(id);
+        } catch (er) { $('acErro').textContent = er.message; bt.disabled = false; bt.textContent = 'Enviar'; } };
+    };
+    // 1.45: líder → pastor ou presidente; pastor → líder ou presidente; presidente → pastor, líder ou os dois
+    if ($('cPass')) $('cPass').onclick = async () => {
+      const { data: pas, error } = await sb.rpc('cuidado_pastores'); if (error) return alert('Sem conexão.');
+      const alvos = (pas || []).filter(x => x.membro_id !== p.lider_id).map(x => ({ m: x.membro_id, nome: x.nome, publica: x.publica, rot: x.presidente ? membro.nomePres || 'Pastor presidente' : 'Pastor' }));
+      if (p.lider_id && !souLider) { const { data: pubL } = await sb.rpc('cuidado_chave_publica', { p_membro: p.lider_id }); if (pubL) alvos.unshift({ m: p.lider_id, nome: p.lider_nome || 'Líder', publica: pubL, rot: 'Líder da célula' }); }
+      if (!alvos.length) return alert('Ainda não há ninguém com as orações protegidas ativadas para receber.');
+      caixaTexto('📤 Encaminhar', 'Nota ou orientação (opcional)', false, `<label>Para quem</label><div class="perms">${alvos.map(a => `<label class="perm"><input type="checkbox" data-alvo="${a.m}"><span><b>${esc(a.nome)}</b><small>${esc(a.rot)}</small></span></label>`).join('')}</div>
+        <p class="mut" style="font-size:14px">Vão juntos: o pedido, as notas e o nome de quem pediu.</p>`);
+      $('fAc').onsubmit = async e => { e.preventDefault(); const sel = [...document.querySelectorAll('[data-alvo]:checked')].map(x => alvos.find(a => a.m === x.dataset.alvo));
+        if (!sel.length) return ($('acErro').textContent = 'Escolha para quem.');
+        const bt = $('acOk'); bt.disabled = true; bt.textContent = 'Enviando…';
+        try { const copias = [];
+          for (const a of sel) for (const m of msgs) if (m.o) copias.push({ msg: m.id, m: a.m, k: await CZ.recifrar(cuidPriv, m.chave, a.publica) });
+          const nota = $('acT').value.trim(); let c = { iv: '', dados: '', chaves: [] };
+          if (nota) c = await CZ.cifrar({ t: nota }, [{ m: membro.id, publica: (await minhaLinhaChave()).publica }, ...sel.map(a => ({ m: a.m, publica: a.publica }))]);
+          const { error: er } = await sb.rpc('cuidado_passar', { p_pedido: id, p_para: sel.map(a => a.m), p_copias: copias, p_iv: c.iv, p_dados: c.dados, p_chaves: c.chaves });
+          if (er) throw new Error(/cuidado_passar|function/i.test(er.message) ? 'Peça ao administrador para rodar o SQL 36.' : er.message);
+          alert('Encaminhado ✓'); cuidadoPedidoTela(id);
         } catch (er) { $('acErro').textContent = er.message; bt.disabled = false; bt.textContent = 'Enviar'; } };
     };
     if ($('cResp')) $('cResp').onclick = () => {
