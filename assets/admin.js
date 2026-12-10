@@ -1432,6 +1432,10 @@
     if (eM) ({ data: m } = await sb.from('membros').select('id,igreja_id,nome,papel').eq('user_id', session.user.id).maybeSingle());
     if (!m) { app.innerHTML = '<div class="card"><h2>Acesso restrito</h2><p>Esta área é para administradores e líderes.</p><p><a href="index.html">Voltar ao estudo</a></p></div>'; return; }
     contarAlertasP(); setInterval(contarAlertasP, 60000);
+    // 1.46 · o sino abre os alertas do Início; a lista se atualiza sozinha a cada 60 s enquanto o Início está aberto
+    const sinoP = $('btSinoP'); if (sinoP) sinoP.addEventListener('click', e => { e.preventDefault(); alAbrir(); });
+    setInterval(() => { if (aba === 'inicio' && document.visibilityState === 'visible' && $('dshAlc') && $('dashIni') && $('modal').classList.contains('oculto')) montarDash($('dashIni'), true); }, 60000);
+    matchMedia('(min-width:1200px)').addEventListener('change', () => alGaveta(false));
     await lerAcesso(m); eu = m;
     const { data: ig } = await sb.from('igrejas').select('*').eq('id', m.igreja_id).maybeSingle();
     if (ig) { nomeIgreja = ig.nome; BS.marcaIgreja(ig.nome); if (ig.cor) BS.aplicarCorIgreja(ig.cor); if (ig.vinculo_modo) igrejaModo = ig.vinculo_modo; igCfg = ig; recursosOff = ig.recursos_off || []; }
@@ -1454,7 +1458,7 @@
   let alertasP = 0;
   async function contarAlertasP() {
     const { count, error } = await sb.from('alertas').select('id', { count: 'exact', head: true }).eq('lido', false); if (error) return;
-    alertasP = count || 0; const b = $('bdSinoP'); if (b) { b.textContent = alertasP > 99 ? '99+' : alertasP; b.classList.toggle('oculto', !alertasP); }
+    alertasP = count || 0; alSino();
     const c = $('alertaIni'); if (c) c.classList.toggle('oculto', !alertasP), c.querySelector('b').textContent = alertasP;
   }
   async function carregarMembros() {
@@ -1952,13 +1956,125 @@
     });
     return out.sort((x, y) => (x.d + x.h).localeCompare(y.d + y.h));
   }
-  async function montarDash(box) {
+  // ---------- 1.46 · alertas do Início: coluna à direita (computador) ou gaveta pelo sino (celular) ----------
+  let dshFiltro = 'todos', dshGav = false, dshAL = null, dshVisto = null, dshUlt = null;
+  const AL_CAT = [['todos', 'Todos'], ['urg', 'Urgentes'], ['hoje', 'Hoje'], ['cel', 'Celebrações']];
+  const AL_NV = { urg: 'urgente', hoje: 'hoje', cel: 'celebração' };
+  const alLado = () => matchMedia('(min-width:1200px)').matches;
+  const alChave = () => 'gid-ciente-' + (eu && eu.id || '');
+  function alCiente() { try { return JSON.parse(localStorage.getItem(alChave()) || '{}') || {}; } catch (e) { return {}; } }
+  function alGravar(o) { try { localStorage.setItem(alChave(), JSON.stringify(o)); } catch (e) {} }
+  function alVis() { const c = alCiente(); return (dshAL || []).filter(a => c[a.id] !== a.sig); }
+  function alSpark(v) {
+    if (!v || v.length < 2 || !v.some(Boolean)) return '';
+    const w = 96, h = 34, mx = Math.max(...v), mn = Math.min(...v), r = mx - mn || 1;
+    const p = v.map((y, i) => [i * w / (v.length - 1), h - 4 - (y - mn) * (h - 8) / r]), d = p.map((q, i) => (i ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join(' '), u = p[p.length - 1];
+    return `<svg class="dsh-spark" viewBox="0 0 ${w} ${h}" aria-hidden="true"><path d="${d} L${w} ${h} L0 ${h}Z" fill="currentColor" opacity=".12"/><path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${u[0].toFixed(1)}" cy="${u[1].toFixed(1)}" r="3" fill="currentColor"/></svg>`;
+  }
+  const alBt = ([t, attr, c]) => `<button type="button" class="btn peq ${c || ''}" ${attr}>${t}</button>`;
+  function alItem(a) {
+    return `<div class="dsh-al ${a.cat}" data-al="${esc(a.id)}"><span class="ic"><i class="tt-ic" data-i="${a.ic}" aria-hidden="true"></i></span><div class="t"><b>${a.t}</b><small>${a.s}</small>
+      <div class="acs">${a.bts.map(alBt).join('')}<button type="button" class="btn peq" data-acomp="${esc(a.id)}">Acompanhar</button><button type="button" class="btn peq sec" data-ciente="${esc(a.id)}">Ciente</button></div></div></div>`;
+  }
+  function alCorpo() {
+    const V = alVis(), n = k => k === 'todos' ? V.length : V.filter(a => a.cat === k).length;
+    if (!AL_CAT.some(c => c[0] === dshFiltro)) dshFiltro = 'todos';
+    const L = dshFiltro === 'todos' ? V : V.filter(a => a.cat === dshFiltro);
+    return `<div class="dsh-alt"><h3><i class="pulso"></i>Alertas</h3>${V.length ? '<button type="button" class="dsh-tudo" data-tudo>Marcar tudo como ciente</button>' : ''}<button type="button" class="dsh-fx" data-fxal aria-label="Fechar"><i class="tt-ic so" data-i="x" aria-hidden="true"></i></button></div>
+      <div class="dsh-fl">${AL_CAT.map(([k, t]) => `<button type="button" class="dsh-f ${dshFiltro === k ? 'on' : ''}" data-filtro="${k}">${t} <i>${n(k)}</i></button>`).join('')}</div>
+      <div class="dsh-all">${L.length ? L.map(alItem).join('') : `<p class="dsh-alv">Nenhum alerta ${dshFiltro === 'todos' ? 'aberto' : 'nesta categoria'}.</p>`}</div>
+      ${dshUlt ? '<div class="dsh-desf"><button type="button" data-desf>Desfazer "Ciente"</button></div>' : ''}`;
+  }
+  function alResumo() {
+    const V = alVis(), n = k => V.filter(a => a.cat === k).length, u = n('urg'), h = n('hoje'), c = n('cel');
+    return V.length ? `${u ? `<span class="ch u">${u} urgente${u > 1 ? 's' : ''}</span>` : ''}${h ? `<span class="ch h">${h} hoje</span>` : ''}${c ? `<span class="ch c">${c} ${c > 1 ? 'celebrações' : 'celebração'}</span>` : ''}<span class="ver">Ver</span>`
+      : '<span class="mut">Nenhum alerta aberto.</span>';
+  }
+  function alSino() {
+    const b = $('bdSinoP'); if (!b) return;
+    const n = dshAL ? alVis().length : alertasP;
+    b.textContent = n > 99 ? '99+' : n; b.classList.toggle('oculto', !n);
+  }
+  function alGaveta(abrir) {
+    dshGav = !!abrir; const g = $('dshAlc'), v = $('dshVela');
+    if (g) g.classList.toggle('aberta', dshGav); if (v) v.classList.toggle('on', dshGav);
+    document.body.classList.toggle('al-aberta', dshGav && !alLado());
+  }
+  function alPintar() {
+    const g = $('dshAlc'); if (g) { g.innerHTML = alCorpo(); alLigar(g); }
+    const r = $('dshRes'); if (r) r.innerHTML = alResumo();
+    alSino();
+  }
+  function alOk(id) {
+    const a = (dshAL || []).find(x => x.id === id); if (!a) return;
+    const c = alCiente(); c[id] = a.sig; alGravar(c); dshUlt = id;
+    const el = document.querySelector(`#dshAlc [data-al="${CSS.escape(id)}"]`);
+    if (el) { el.classList.add('sai'); setTimeout(alPintar, 260); } else alPintar();
+  }
+  // os botões de ação dos alertas (e dos cartões do Início)
+  function alAcoes(root, box) {
+    const fecha = () => { if (!alLado()) alGaveta(false); if (!$('modal').classList.contains('oculto')) fecharModal(); };
+    root.querySelectorAll('[data-aba]').forEach(b => b.onclick = ev => { ev.preventDefault(); fecha(); irAba(b.dataset.aba); });
+    root.querySelectorAll('[data-href]').forEach(b => b.onclick = () => { location.href = b.dataset.href; });
+    root.querySelectorAll('[data-ir]').forEach(b => b.onclick = () => { fecha(); const el = document.querySelector(b.dataset.ir); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+    root.querySelectorAll('[data-et]').forEach(b => b.onclick = () => { fecha(); const bx = box || $('dashIni'); if (!bx) return; dshEt = b.dataset.et; montarDash(bx).then(() => { const s = $('dshInt'); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' }); }); });
+  }
+  function alLigar(g) {
+    alAcoes(g);
+    g.querySelectorAll('[data-filtro]').forEach(b => b.onclick = () => { dshFiltro = b.dataset.filtro; alPintar(); });
+    g.querySelectorAll('[data-ciente]').forEach(b => b.onclick = () => alOk(b.dataset.ciente));
+    g.querySelectorAll('[data-acomp]').forEach(b => b.onclick = () => alAcomp(b.dataset.acomp));
+    g.querySelectorAll('[data-tudo]').forEach(b => b.onclick = () => { const c = alCiente(); alVis().forEach(a => { c[a.id] = a.sig; }); alGravar(c); dshUlt = null; alPintar(); });
+    g.querySelectorAll('[data-desf]').forEach(b => b.onclick = () => { const c = alCiente(); delete c[dshUlt]; alGravar(c); dshUlt = null; alPintar(); });
+    g.querySelectorAll('[data-fxal]').forEach(b => b.onclick = () => alGaveta(false));
+  }
+  function alAcomp(id) {
+    const a = (dshAL || []).find(x => x.id === id); if (!a) return;
+    abrirModal(`<div class="dsh-jan"><h2><span class="dsh-al ${a.cat}"><span class="ic"><i class="tt-ic" data-i="${a.ic}" aria-hidden="true"></i></span></span>${a.t}</h2><p class="mut">${a.s}</p>
+      ${a.det.length ? `<div class="dsh-lt">${a.det.slice(0, 30).map(([q, t]) => `<div>${t}<small>${q}</small></div>`).join('')}</div>${a.det.length > 30 ? `<p class="mut">+${a.det.length - 30}</p>` : ''}` : ''}
+      <div class="linha-acoes" style="justify-content:flex-end;margin-top:14px"><button type="button" class="btn" data-fechar>Voltar</button><button type="button" class="btn sec" data-ciente2>Ciente</button>${a.bts.map(alBt).join('')}</div></div>`);
+    const m = $('modalCorpo'); alAcoes(m);
+    m.querySelector('[data-ciente2]').onclick = () => { fecharModal(); alOk(id); };
+  }
+  function alToast(a) {
+    let z = $('dshToasts'); if (!z) { z = document.createElement('div'); z.id = 'dshToasts'; z.className = 'dsh-toasts'; document.body.appendChild(z); }
+    const t = document.createElement('div'); t.className = 'dsh-toast ' + a.cat;
+    t.innerHTML = `<div class="in"><span class="dsh-al ${a.cat}"><span class="ic"><i class="tt-ic" data-i="${a.ic}" aria-hidden="true"></i></span></span><div class="t"><b>${a.t}</b><small>${a.s}</small>
+      <div class="acs"><button type="button" class="btn peq pri" data-v>Ver</button><button type="button" class="btn peq sec" data-c>Ciente</button></div></div><button type="button" class="x" data-x aria-label="Fechar"><i class="tt-ic so" data-i="x" aria-hidden="true"></i></button></div><div class="bar"></div>`;
+    const sai = () => { t.classList.add('sai'); setTimeout(() => t.remove(), 260); };
+    t.querySelector('.bar').addEventListener('animationend', sai);
+    t.querySelector('[data-x]').onclick = sai;
+    t.querySelector('[data-c]').onclick = () => { alOk(a.id); sai(); };
+    t.querySelector('[data-v]').onclick = () => { sai(); alAbrir(a.id); };
+    z.prepend(t); while (z.children.length > 3) z.lastChild.remove();
+    const s = $('btSinoP'); if (s) { s.classList.remove('pulsa'); void s.offsetWidth; s.classList.add('pulsa'); }
+  }
+  // aviso flutuante: na 1ª carga só os urgentes; depois, o que for novo ou tiver mudado
+  function alNovos() {
+    const V = alVis(), prim = dshVisto === null;
+    const novos = V.filter(a => a.cat !== 'cel' && (prim ? a.cat === 'urg' : dshVisto.get(a.id) !== a.sig)).slice(0, 2);
+    dshVisto = new Map((dshAL || []).map(a => [a.id, a.sig]));
+    novos.forEach(alToast);
+  }
+  // sino do topo: abre os alertas (vai para o Início se estiver em outra tela)
+  function alAbrir(id) {
+    if (aba !== 'inicio' || !$('dshAlc')) { dshGav = !alLado(); if (id) dshFiltro = 'todos'; irAba('inicio'); return; }
+    if (id) { dshFiltro = 'todos'; alPintar(); }
+    if (alLado()) { const g = $('dshAlc'); g.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); g.classList.remove('real'); void g.offsetWidth; g.classList.add('real'); }
+    else alGaveta(true);
+    if (id) { const el = document.querySelector(`#dshAlc [data-al="${CSS.escape(id)}"]`); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.add('real'); } }
+  }
+  function alHtml(AL) {
+    dshAL = AL;
+    return `<aside class="card dsh-alc ${dshGav && !alLado() ? 'aberta' : ''}" id="dshAlc">${alCorpo()}</aside><div class="dsh-vela ${dshGav && !alLado() ? 'on' : ''}" id="dshVela"></div>`;
+  }
+  async function montarDash(box, so) {
     if (!box) return;
-    const pastoral = !eu.restrito, lider = pastoral && !souAdmin;
+    const pastoral = !eu.restrito, lider = pastoral && !souAdmin && PF.has('lider'); // 1.46: visão de líder só para o perfil Líder
     const vInf = !recursosOff.includes('infantil') && (souAdmin || perms.has('infantil') || funcoes.has('kids'));
     const vMid = podeCentral(), kEmb = vInf && pode('infantil'); // 1.44: Líder do Kids / admin veem o Painel do Kids no Início
     const hj = hojeISO(), ontem = new Date(Date.now() - 864e5).toISOString(), agoraD = new Date();
-    const [cels, pes, encs, integ, ora, peds, disc, ag, env, errs, cuid, sU, sP, cav, anis] = await Promise.all([
+    const [cels, pes, encs, integ, ora, peds, disc, ag, env, errs, cuid, sU, sP, cav, anis, tst] = await Promise.all([
       pastoral && !recursosOff.includes('celulas') ? dSeg(sb.from('celulas').select('id,nome,lider_id').eq('ativo', true)) : null,
       pastoral ? dSeg(sb.rpc('membros_para_celula')) : null,
       pastoral && !recursosOff.includes('celulas') ? dSeg(sb.from('celula_encontros').select('celula_id,data,presentes').gte('data', dMenos(70)).order('data', { ascending: false })) : null,
@@ -1973,7 +2089,8 @@
       vInf ? dSeg(sb.from('infantil_sessoes').select('*').lte('data', hj).order('data', { ascending: false }).order('hora', { ascending: false }).limit(1)) : null,
       vInf ? dSeg(sb.from('infantil_sessoes').select('*').gt('data', hj).order('data').order('hora').limit(3)) : null,
       vInf || vMid ? dSeg(sb.from('central_avisos').select('*').gte('criado_em', ontem).order('criado_em', { ascending: false })) : null,
-      pastoral ? dSeg(sb.rpc('aniversariantes')) : null]);
+      pastoral ? dSeg(sb.rpc('aniversariantes')) : null,
+      pode('testemunhos') ? dSeg(sb.from('testemunhos').select('id,nome,titulo').eq('status', 'pendente').order('criado_em', { ascending: false }).limit(20)) : null]);
     const infL = sU && sU[0] ? await dSeg(sb.rpc('infantil_lista', { p_sessao: sU[0].id })) : null;
     if (!$(box.id)) return; // saiu da tela enquanto carregava
 
@@ -2010,49 +2127,59 @@
     const nomes = (l, k) => l.slice(0, 2).map(x => esc(String(x[k] || '').split(' ').slice(0, 2).join(' '))).join(' · ') + (l.length > 2 ? ' · +' + (l.length - 2) : '');
     const hora = iso => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
-    // ---- 1) "Atenção agora": urgente (vermelho) e de hoje (amarelo)
-    const top = [], pil = [];
-    const T = (cls, ic, t, s, bts) => top.push(`<div class="dsh-ag ${cls}"><span class="ic">${ic}</span><span class="t"><b>${t} <span class="nv">${cls === 'urg' ? 'urgente' : 'hoje'}</span></b><small>${s}</small></span><span class="acs">${bts}</span></div>`);
-    const B = (t, attr, pri) => `<button type="button" class="btn peq ${pri ? 'pri' : ''}" ${attr}>${t}</button>`;
-    const Pl = (ic, t, n, attr) => { if (n) pil.push(`<button type="button" class="dsh-pl" ${attr}>${ic} ${t} <b>${n}</b></button>`); };
-    if (vInf && kidsAb.length) T('urg', '📣', kidsAb.length === 1 ? 'Chamado do Kids em aberto' : kidsAb.length + ' chamados do Kids em aberto', `"${esc(String(kidsAb[0].texto || '').slice(0, 70))}" · ${hora(kidsAb[0].criado_em)}`, B(vMid ? 'Abrir Central' : 'Ver avisos', `data-aba="${vMid ? 'central' : 'avisar'}"`, 1));
-    else if (vMid && ctNovos.length) T('urg', '📣', ctNovos.length + ' aviso(s) novo(s) na Central', nomes(ctNovos, 'texto'), B('Abrir Central ao vivo', 'data-aba="central"', 1));
-    if (vInf && ultHoje && naSala.length) T('urg', '🧒', naSala.length + ' criança(s) ainda na sala', 'Culto de hoje sem check-out', B('Abrir Modo sala', 'data-aba="sala"', 1));
-    if (cuidAb) T('urg', '🔒', cuidAb + ' pedido(s) de cuidado esperando você', 'Conteúdo protegido', B('Abrir', 'data-href="index.html#cuidado"', 1));
-    if (souAdmin && falhas) T('urg', '📨', falhas + ' envio(s) com falha', 'Push ou e-mail nas últimas 24h', B('Ver', 'data-aba="saude"', 1));
-    if (vInf && ultHoje && comAlerta.length) T('hoje', '⚠️', comAlerta.length + ' criança(s) com cuidado especial presente(s)', nomes(comAlerta, 'nome'), B('Modo sala', 'data-aba="sala"'));
-    if (pedCel.length) T('hoje', '📩', pedCel.length === 1 ? `${esc(pedCel[0].membro)} quer entrar na célula` : pedCel.length + ' pedidos para entrar na célula', pedCel.map(p => esc(String(p.membro).split(' ')[0]) + ' → ' + esc(p.celula)).slice(0, 2).join(' · ') + (pedCel.length > 2 ? ' · +' + (pedCel.length - 2) : ''), B('Responder', 'data-ir="[data-resp]"', 1));
-    if (aniHoje.length) T('hoje', '🎂', aniHoje.length === 1 ? `${esc(aniHoje[0].nome)} faz aniversário hoje` : aniHoje.length + ' aniversariantes hoje', nomes(aniHoje, 'nome'), `<button type="button" class="btn zap peq" data-ir="[data-parab]">🎉 Parabenizar</button>`);
-    if (recem.length) T('hoje', '🌱', recem.length + ' pessoa(s) nova(s) chegando', nomes(recem, 'nome') + ' · faça o primeiro contato', B('Ver', `data-et="${esc(recem[0].et.find(e => !e.feito).titulo)}"`));
-    if (lider) minhas.filter(c => semRel.includes(c)).forEach(c => T('hoje', '📝', `Presença da ${esc(c.nome)}`, 'Nenhum encontro lançado nos últimos 8 dias', B('Lançar presença', 'data-aba="celulas"', 1)));
-    // ---- pílulas (o resto, menor)
+    // ---- 1) 1.46 · alertas: lista única (urgente, hoje, celebração), cada perfil só recebe o que é do seu ministério
+    const ORG = { kids: 'Kids', estacionamento: 'Estacionamento', lideranca: 'Liderança' };
+    const AL = [];
+    const nm = x => String(x || '').split(' ').slice(0, 2).join(' ');
+    const A = (id, cat, ic, t, s, sig, bts, det) => AL.push({ id, cat, ic, t, s, sig: String(sig), bts: bts || [], det: det || [] });
+    const B = (t, attr, pri) => [t, attr, pri ? 'pri' : ''];
+    // urgentes
+    if (vInf && kidsAb.length) A('kids', 'urg', 'megaphone', kidsAb.length === 1 ? 'Chamado do Kids em aberto' : kidsAb.length + ' chamados do Kids em aberto', `${esc(String(kidsAb[0].texto || '').slice(0, 70))} · ${hora(kidsAb[0].criado_em)}`, kidsAb.map(x => x.id).join(), [B(vMid ? 'Abrir Central' : 'Ver avisos', `data-aba="${vMid ? 'central' : 'avisar'}"`, 1)], kidsAb.map(x => [hora(x.criado_em), esc(String(x.texto || ''))]));
+    else if (vMid && ctNovos.length) A('central', 'urg', 'megaphone', ctNovos.length + ' aviso(s) novo(s) na Central', nomes(ctNovos, 'texto'), ctNovos.map(x => x.id).join(), [B('Abrir Central', 'data-aba="central"', 1)], ctNovos.map(x => [hora(x.criado_em), (ORG[x.origem] || esc(x.origem)) + ' · ' + esc(String(x.texto || ''))]));
+    if (vInf && ultHoje && naSala.length) A('sala', 'urg', 'baby', naSala.length + ' criança(s) ainda na sala', 'Culto de hoje sem check-out', naSala.length, [B('Abrir leitor de QR', 'data-aba="sala"', 1)], naSala.map(x => [esc(x.turma || 'Sem turma'), esc(x.nome)]));
+    if (cuidAb) A('cuid', 'urg', 'lock', cuidAb + ' pedido(s) de cuidado esperando você', 'Conteúdo protegido', cuidAb, [B('Abrir', 'data-href="index.html#cuidado"', 1)]);
+    if (souAdmin && falhas) A('envios', 'urg', 'mail', falhas + ' envio(s) com falha', 'Push ou e-mail nas últimas 24h', falhas, [B('Ver', 'data-aba="saude"', 1)]);
+    // hoje
+    if (vInf && ultHoje && comAlerta.length) A('cuidesp', 'hoje', 'alert', comAlerta.length + ' criança(s) com cuidado especial presente(s)', nomes(comAlerta, 'nome'), comAlerta.map(x => x.nome).join(), [B('Abrir leitor de QR', 'data-aba="sala"')], comAlerta.map(x => [esc(x.turma || 'Sem turma'), esc(x.nome)]));
+    if (pedCel.length) A('pedcel', 'hoje', 'mail', pedCel.length === 1 ? `${esc(pedCel[0].membro)} quer entrar na célula` : pedCel.length + ' pedidos para entrar na célula', pedCel.map(p => esc(String(p.membro).split(' ')[0]) + ' → ' + esc(p.celula)).slice(0, 2).join(' · ') + (pedCel.length > 2 ? ' · +' + (pedCel.length - 2) : ''), pedCel.map(p => p.id).join(), [B('Responder', 'data-ir="[data-resp]"', 1)], pedCel.map(p => [esc(p.celula), esc(p.membro)]));
+    if (recem.length) A('recem', 'hoje', 'sprout', recem.length + ' pessoa(s) nova(s) chegando', nomes(recem, 'nome') + ' · faça o primeiro contato', recem.map(p => p.id).join(), [B('Ver', `data-et="${esc(recem[0].et.find(e => !e.feito).titulo)}"`)], recem.map(p => [diasDesde(p.criado) ? 'Chegou ontem' : 'Chegou hoje', esc(p.nome)]));
+    if (lider) minhas.filter(c => semRel.includes(c)).forEach(c => A('pres_' + c.id, 'hoje', 'clipboard', `Presença da ${esc(c.nome)}`, 'Nenhum encontro lançado nos últimos 8 dias', (encDe(c.id)[0] || {}).data || '-', [B('Lançar presença', 'data-aba="celulas"', 1)]));
     if (pastoral) {
-      Pl('🌱', 'Integração parada', integParados, 'data-ir="#dshInt"');
-      if (!lider) Pl('🏠', 'Células sem encontro', semRel.length, 'data-aba="celulas"');
-      Pl('📉', 'Faltaram 3 vezes', ausentes.length, 'data-ir="#dshAus"');
-      Pl('🙏', 'Oração nova', (ora || []).length, 'data-aba="oracao"');
-      Pl('🤝', 'Discipulado parado', discPar.length, 'data-aba="discipulado"');
-      Pl('🕊️', 'Convites não aceitos', convites, 'data-aba="membros"');
+      const par = []; pess.forEach(p => { const f = p.et.find(e => !e.feito); if (f && (diasDesde(p.criado) ?? 0) >= 2) par.push([esc(f.titulo), esc(p.nome) + ' · há ' + (diasDesde(p.criado) ?? 0) + ' dias']); });
+      if (integParados) A('integ', 'hoje', 'sprout', integParados + ' pessoa(s) parada(s) na Integração', 'Há 2 dias ou mais na mesma etapa', integParados, [B('Ver', 'data-ir="#dshInt"')], par);
+      if (!lider && semRel.length) A('celsem', 'hoje', 'home', semRel.length + ' célula(s) sem encontro lançado', nomes(semRel, 'nome'), semRel.map(c => c.id).join(), [B('Ver células', 'data-aba="celulas"')], semRel.map(c => [encDe(c.id)[0] ? 'Último: ' + dataBR(encDe(c.id)[0].data) : 'Nenhum lançado', esc(c.nome)]));
+      if (ausentes.length) A('aus', 'hoje', 'trenddown', ausentes.length + ' faltaram 3 encontros seguidos', nomes(ausentes, 'nome'), ausentes.map(p => p.id).join(), [B('Ver lista', 'data-ir="#dshAus"')], ausentes.map(p => [esc(p.cel), esc(p.nome)]));
+      if ((ora || []).length) A('ora', 'hoje', 'heart', (ora || []).length + ' pedido(s) de oração novo(s)', 'Aguardando a liderança', (ora || []).map(x => x.id).join(), [B('Ver', 'data-aba="oracao"')]);
+      if (discPar.length) A('disc', 'hoje', 'disc', discPar.length + ' discipulado(s) parado(s)', 'Sem encontro há 15 dias ou mais', discPar.map(x => x.discipulo).join(), [B('Ver', 'data-aba="discipulado"')], discPar.map(x => [x.ultimo ? 'Último: ' + dataBR(x.ultimo) : 'Sem encontro', esc(x.discipulo)]));
+      if (convites) A('conv', 'hoje', 'feather', convites + ' convite(s) não aceito(s)', 'Cadastrados há 2 dias ou mais sem entrar no app', convites, [B('Ver e reenviar', 'data-aba="membros"')]);
     }
-    if (souAdmin) Pl('🩺', 'Erros do app', (errs || []).length, 'data-aba="saude"');
-    const agoraHtml = top.length ? `<section class="dsh-agora"><div class="dsh-agora-t"><i class="pulso"></i>Atenção agora <small>${top.length} ${top.length === 1 ? 'item' : 'itens'}</small></div>
-      ${top.slice(0, dshMais ? 99 : 4).join('')}${top.length > 4 ? `<button type="button" class="dsh-mais" data-mais>${dshMais ? 'Mostrar menos ▴' : 'Ver mais ' + (top.length - 4) + ' ▾'}</button>` : ''}</section>` : '';
-    const pilHtml = pil.length ? `<div class="dsh-pls">${pil.join('')}</div>` : '';
-    const vazio = !top.length && !pil.length ? '<div class="card dsh-ok">✅ Tudo em dia. Nenhum alerta agora.</div>' : '';
+    if (souAdmin && (errs || []).length) A('erros', 'hoje', 'pulse', (errs || []).length + ' erro(s) do app em aberto', 'Painel → Saúde', (errs || []).length, [B('Ver', 'data-aba="saude"')]);
+    if (alertasP) A('app', 'hoje', 'bell', alertasP + ' alerta(s) novo(s) para você no app', 'Recados, mensagens e avisos pessoais', alertasP, [B('Abrir', 'data-href="index.html#alertas"', 1)]);
+    // celebrações
+    if (aniHoje.length) A('ani', 'cel', 'cake', aniHoje.length === 1 ? `${esc(aniHoje[0].nome)} faz aniversário hoje` : aniHoje.length + ' aniversariantes hoje', nomes(aniHoje, 'nome'), aniHoje.map(a => a.membro_id).join(), [B('Parabenizar', 'data-ir="[data-parab]"', 1)], aniHoje.map(a => [a.idade ? a.idade + ' anos' : 'Hoje', esc(a.nome) + (a.celula ? ' · ' + esc(a.celula) : '')]));
+    const cem = CL.filter(c => { const u = encDe(c.id)[0], m = memDe(c.id).length; return u && m >= 3 && u.data >= dMenos(7) && (u.presentes || []).length >= m; });
+    if (cem.length) A('cem', 'cel', 'sparkles', cem.length === 1 ? `${esc(cem[0].nome)} teve 100% de presença` : cem.length + ' células com 100% de presença', 'No encontro desta semana', cem.map(c => c.id + (encDe(c.id)[0] || {}).data).join(), [B('Ver células', 'data-aba="celulas"')], cem.map(c => [dataBR(encDe(c.id)[0].data), esc(c.nome)]));
+    if ((tst || []).length) A('test', 'cel', 'sparkles', (tst || []).length === 1 ? 'Testemunho novo para publicar' : (tst || []).length + ' testemunhos novos para publicar', nomes(tst, 'nome'), (tst || []).map(x => x.id).join(), [B('Ler', 'data-aba="testemunhos"', 1)], (tst || []).map(x => [esc(nm(x.nome)), esc(x.titulo || '')]));
+    dshAL = AL; alNovos();
+    if (so) { if ($('dshAlc')) alPintar(); return; }
+    const agoraHtml = alHtml(AL);
 
     // ---- 2) indicadores
-    const kpi = (r, v, s) => `<div class="card dsh-kpi"><span class="r">${r}</span><b>${v}</b><small>${s}</small></div>`;
+    const kpi = (r, v, s, sp) => `<div class="card dsh-kpi"><span class="r">${r}</span><div class="dsh-kl"><b>${v}</b>${sp || ''}</div><small>${s}</small></div>`;
+    const sem8 = f => [7, 6, 5, 4, 3, 2, 1, 0].map(f); // 8 semanas, da mais antiga para a atual
+    const spCad = alSpark(sem8(n => M.filter(r => { const x = diasDesde(r.criado_em) ?? 999; return x >= 7 * n && x < 7 * n + 7; }).length));
+    const presW = cs => sem8(n => E.filter(e => cs.some(c => c.id === e.celula_id) && e.data > dMenos(7 * n + 7) && e.data <= dMenos(7 * n)).reduce((t, e) => t + (e.presentes || []).length, 0));
     let kpis = '';
     if (pastoral && lider) {
       const ue = minhas.map(c => encDe(c.id)[0]).filter(Boolean)[0], um = ue ? memDe(ue.celula_id).length : 0;
       kpis = [kpi('Meus liderados', M.length, `${ativ.length} ativos no app`),
-        minhas.length ? kpi('Último encontro', ue ? `${(ue.presentes || []).length}/${um}` : '—', ue ? dataBR(ue.data) : 'nenhum lançado') : '',
-        kpi('Chegaram em 30 dias', novos30, 'novos cadastros'),
+        minhas.length ? kpi('Último encontro', ue ? `${(ue.presentes || []).length}/${um}` : '—', ue ? dataBR(ue.data) : 'nenhum lançado', alSpark(presW(minhas))) : '',
+        kpi('Chegaram em 30 dias', novos30, 'novos cadastros', spCad),
         discMeus.length ? kpi('Discipulados', discMeus.length, discPar.length ? discPar.length + ' parado(s)' : 'todos em dia') : kpi('Estudaram na semana', ativ.length ? Math.round(estudaram * 100 / ativ.length) + '%' : '—', `${estudaram} de ${ativ.length}`)].join('');
     } else if (pastoral) {
       kpis = [kpi('Membros ativos', ativ.length, `de ${M.length} cadastrados`),
-        CL.length ? kpi('Presença nas células', presMed == null ? '—' : presMed + '%', `${CL.length} célula(s) · último encontro`) : '',
-        kpi('Chegaram em 30 dias', novos30, 'novos cadastros'),
+        CL.length ? kpi('Presença nas células', presMed == null ? '—' : presMed + '%', `${CL.length} célula(s) · último encontro`, alSpark(presW(CL))) : '',
+        kpi('Chegaram em 30 dias', novos30, 'novos cadastros', spCad),
         kpi('Estudaram na semana', ativ.length ? Math.round(estudaram * 100 / ativ.length) + '%' : '—', `${estudaram} de ${ativ.length} usaram o app`)].join('');
     } else if (vInf && !kEmb) {
       kpis = [kpi(ultHoje ? 'Check-ins hoje' : 'Check-ins no último culto', L.filter(x => x.status !== 'reservado').length, sU && sU[0] ? dataBR(sU[0].data) : 'nenhum culto ainda'),
@@ -2118,7 +2245,6 @@
       ${sU && sU[0] ? `<p class="mut dsh-sub">${ultHoje ? 'Culto de hoje' : 'Último culto'}: ${dataBR(sU[0].data)} · ${String(sU[0].hora || '').slice(0, 5)} · ${esc(sU[0].titulo)}</p>
         ${Object.keys(salas).length ? `<div class="dsh-ls">${Object.entries(salas).map(([t, [n, s]]) => `<div class="dsh-li"><span class="t"><b>${esc(t)}</b><small>${n} criança(s)${s ? ` · <b class="atr">${s} ainda na sala</b>` : ''}</small></span></div>`).join('')}</div>` : '<p class="mut">Nenhum check-in nesse culto.</p>'}` : '<p class="mut">Nenhum culto do Infantil registrado ainda.</p>'}
       ${(sP || []).length ? `<p class="dsh-prox">➡️ Próximos: ${(sP || []).map(s => `<b>${dataBR(s.data).slice(0, 5)} ${String(s.hora || '').slice(0, 5)}</b> ${esc(s.titulo)}`).join(' · ')}</p>` : ''}</section>` : '';
-    const ORG = { kids: '🧸 Kids', estacionamento: '🚗 Estacionamento', lideranca: '📣 Liderança' };
     const ctHtml = vMid && !pastoral ? `<section class="card dsh-c"><h3>📺 Últimos avisos <a href="#" data-aba="central">Central</a></h3>${CAV.length ? `<div class="dsh-ls">${CAV.slice(0, 5).map(x => `<div class="dsh-li"><span class="dsh-dot ${x.status === 'novo' ? 'er' : x.status === 'resolvido' ? 'ok' : 'av'}"></span><span class="t"><b>${ORG[x.origem] || esc(x.origem)} · ${esc(String(x.texto || '').slice(0, 60))}</b><small>${hora(x.criado_em)} · ${esc(x.status)}</small></span></div>`).join('')}</div>` : '<p class="mut">Nenhum aviso nas últimas 24h.</p>'}</section>` : '';
     const ac = (t, attr, pri) => `<button type="button" class="btn ${pri ? 'pri' : ''}" ${attr}>${t}</button>`;
     const acoes = [vInf && !pastoral ? ac('📷 Modo sala', 'data-aba="sala"', 1) : '', vMid && !pastoral ? ac('📺 Central ao vivo', 'data-aba="central"', 1) : '',
@@ -2141,19 +2267,16 @@
     const papelTxt = souAdmin ? 'Administrador' : [PF.has('presidente') && nomePres, PF.has('lider') && (minhas.length ? 'Líder · ' + minhas.map(c => c.nome).join(', ') : 'Líder'), PF.has('pastor') && 'Pastor' + (unidGestor() ? ' · ' + nomeUnid(unidGestor()) : ''),
       (PF.has('kids') || funcoes.has('kids')) && 'Kids', vMid && 'Mídia'].filter(Boolean).join(' · ') || (vInf ? 'Ministério Infantil' : pastoral ? 'Painel' : 'Membro');
     box.innerHTML = `<p class="mut dsh-data">${esc(hoje.charAt(0).toUpperCase() + hoje.slice(1))} · ${esc(papelTxt)}${nomeIgreja ? ' · ' + esc(nomeIgreja) : ''}</p>
-      ${agoraHtml}${pilHtml}${vazio}${kpis ? `<div class="dsh-kpis">${kpis}</div>` : ''}${kEmb && !pastoral ? '<div id="dshKids"></div>' : ''}${pares.join('')}${kEmb && pastoral ? '<div id="dshKids"></div>' : ''}`;
+      <div class="dsh-lay"><div class="dsh-main"><button type="button" class="dsh-res" id="dshRes">${alResumo()}</button>${kpis ? `<div class="dsh-kpis">${kpis}</div>` : ''}${kEmb && !pastoral ? '<div id="dshKids"></div>' : ''}${pares.join('')}${kEmb && pastoral ? '<div id="dshKids"></div>' : ''}</div>${agoraHtml}</div>`;
     if (kEmb) telaKids('dshKids', true);
-    box.querySelectorAll('[data-aba]').forEach(b => b.onclick = ev => { ev.preventDefault(); irAba(b.dataset.aba); });
-    box.querySelectorAll('[data-href]').forEach(b => b.onclick = () => { location.href = b.dataset.href; });
-    box.querySelectorAll('[data-ir]').forEach(b => b.onclick = () => { const el = document.querySelector(b.dataset.ir); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
-    box.querySelectorAll('[data-et]').forEach(b => b.onclick = () => { dshEt = b.dataset.et; montarDash(box).then(() => { const s = $('dshInt'); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' }); }); });
-    box.querySelectorAll('[data-mais]').forEach(b => b.onclick = () => { dshMais = !dshMais; montarDash(box); });
+    alAcoes(box.querySelector('.dsh-main'), box); alLigar($('dshAlc')); alSino(); alGaveta(dshGav && !alLado());
+    $('dshVela').onclick = () => alGaveta(false); $('dshRes').onclick = () => alAbrir();
     box.querySelectorAll('[data-dadd]').forEach(b => b.onclick = () => adicionarMembro({ depois: async () => { await carregarMembros(); render(); } }));
   }
   // equipe do Kids e mídia (membro com função): Início próprio
   async function telaInicioKids() {
     const box = $('inicioAdm');
-    box.innerHTML = `<h1>Olá, ${esc(eu.nome.split(' ')[0])} 👋</h1><a href="index.html#alertas" id="alertaIni" class="card alerta-ini ${alertasP ? '' : 'oculto'}">🔔 Você tem <b>${alertasP}</b> alerta(s) novo(s). Toque para ver →</a><div id="dashIni"><p class="mut">Carregando…</p></div>`;
+    box.innerHTML = `<h1>Olá, ${esc(eu.nome.split(' ')[0])}</h1><div id="dashIni"><p class="mut">Carregando…</p></div>`;
     montarDash($('dashIni'));
   }
   const diasAte = (d, m) => { const h = new Date(); h.setHours(0, 0, 0, 0); const bis = y => y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0);
@@ -2178,7 +2301,7 @@
     const semCel = souAdmin ? membros.filter(r => r.papel === 'lider' && !(r.permissoes || []).length && !mantidos.includes(r.membro_id)
       && !(cR.data || []).some(c => c.lider_id === r.membro_id) && !membros.some(x => x.lider_id === r.membro_id)) : [];
     const ST = { pendente: '<span class="pill pend">aguardando</span>', aceito: '<span class="pill ok">aceito</span>', recusado: '<span class="pill parado">recusado</span>', cancelado: '<span class="pill">cancelado</span>' };
-    box.innerHTML = `<h1>Olá, ${esc(eu.nome.split(' ')[0])} 👋</h1><a href="index.html#alertas" id="alertaIni" class="card alerta-ini ${alertasP ? '' : 'oculto'}">🔔 Você tem <b>${alertasP}</b> alerta(s) novo(s). Toque para ver →</a><div id="dashIni"><p class="mut">Carregando o painel…</p></div>
+    box.innerHTML = `<h1>Olá, ${esc(eu.nome.split(' ')[0])}</h1><div id="dashIni"><p class="mut">Carregando o painel…</p></div>
       <section class="card"><div class="linha-acoes" style="justify-content:space-between"><h2 style="margin:0">🎂 Aniversariantes</h2>
         <div class="linha-acoes">${[['hoje', 'Hoje'], ['semana', 'Esta semana'], ['mes', 'Este mês']].map(([k, t]) => `<button class="btn peq ${aniPer === k ? 'pri' : ''}" data-per="${k}">${t}</button>`).join('')}</div></div>
         ${lista.length ? `<div class="lista" style="margin-top:10px">${lista.map(a => `<div class="item" style="cursor:default"><span class="mini-foto" ${a.foto ? `data-foto="${esc(a.foto)}"` : ''}></span><span style="flex:1"><b>${esc(a.nome)}</b>${a.parabenizado ? ' <span class="pill ok">✔ parabenizado</span>' : ''}<br><span class="mut">${quandoAniv(a)}${a.idade ? ' · faz ' + a.idade + ' anos' : ''}${a.celula ? ' · ' + esc(a.celula) : ''}</span></span>
