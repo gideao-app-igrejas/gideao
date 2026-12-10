@@ -2261,7 +2261,7 @@
       <div class="dsh-li"><span class="dsh-dot ${(errs || []).length ? 'av' : 'ok'}"></span><span class="t"><b>Erros do app</b><small>${(errs || []).length ? (errs || []).length + ' em aberto' : 'Nenhum em aberto'}</small></span></div></div></section>` : '';
 
     // ---- montagem: os cartões entram em pares, na ordem de importância
-    const cards = [mbHtml, semHtml, intHtml, celHtml && lider ? atenHtml : celHtml, lider ? celHtml : atenHtml, infHtml, ctHtml, agHtml, souMembro ? "" : acHtml, saude].filter(Boolean);
+    const cards = [mbHtml, semHtml, agHtml, intHtml, celHtml && lider ? atenHtml : celHtml, lider ? celHtml : atenHtml, infHtml, ctHtml, souMembro ? "" : acHtml, saude].filter(Boolean);
     const pares = []; for (let i = 0; i < cards.length; i += 2) pares.push(`<div class="dsh-g2">${cards[i]}${cards[i + 1] || ''}</div>`);
     const hoje = agoraD.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
     const papelTxt = souAdmin ? 'Administrador' : [PF.has('presidente') && nomePres, PF.has('lider') && (minhas.length ? 'Líder · ' + minhas.map(c => c.nome).join(', ') : 'Líder'), PF.has('pastor') && 'Pastor' + (unidGestor() ? ' · ' + nomeUnid(unidGestor()) : ''),
