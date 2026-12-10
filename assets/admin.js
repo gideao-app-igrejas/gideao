@@ -52,6 +52,11 @@
     ['Eventos', [['eventos', 'Eventos e inscrições', ''], ['checkin', 'Check-in dos eventos', ''], ['eventos_caixa', 'Caixa dos eventos', ''], ['eventos_saude', 'Saúde nos eventos', 'Fichas médicas.']]],
     ['Em breve', [['departamentos', 'Departamentos', 'Cronogramas e escalas.'], ['financeiro', 'Financeiro', 'Entradas e saídas.'], ['relatorios', 'Relatórios', 'Números e acompanhamento.']]]];
   const PADRAO = { pastor: ['membros', 'discipulado', 'oracao', 'testemunhos', 'cuidado_pastoral', 'avisos'], kids: ['sala_kids'], midia: ['central'] };
+  // 1.44 · permissões que saem junto quando o perfil é desmarcado
+  const LIGA = { lider: ['membros', 'celulas', 'discipulado'], pastor: PADRAO.pastor, kids: ['sala_kids', 'infantil'], midia: ['central'] };
+  // 1.44 · rótulo do topo a partir dos perfis (ex.: Líder/Kids)
+  const rotuloPerfis = () => [PF.has('lider') && 'Líder', PF.has('pastor') && 'Pastor', (PF.has('kids') || funcoes.has('kids')) && 'Kids',
+    (PF.has('midia') || funcoes.has('midia')) && 'Mídia', funcoes.has('estacionamento') && !funcoes.has('midia') && 'Estacionamento'].filter(Boolean).join('/');
   const nomePerm = k => ((PERMS.flatMap(g => g[1]).find(x => x[0] === k) || [k, nomeModulo(k)])[1]).replace(/^\S+\s(?=[A-Z])/u, '');
 
   // ---------- modal ----------
@@ -940,9 +945,10 @@
     $('plQ').focus();
   }
   // ---------- 🧸 Painel do Kids (Líder do Kids e admin): indicadores, presença por culto e cuidados ----------
-  async function telaKids(id) {
+  async function telaKids(id, emb) {
     const box = $(id); if (!box) return;
-    box.innerHTML = '<h1>🧸 Ministério Infantil</h1><p class="mut">Carregando…</p>';
+    const tit = emb ? '<h2 class="kd-tit">🧸 Ministério Infantil</h2>' : '<h1>🧸 Ministério Infantil</h1>';
+    box.innerHTML = tit + '<p class="mut">Carregando…</p>';
     const hj = hojeISO();
     const [cri, tur, ses] = await Promise.all([dSeg(sb.from('criancas').select('id,nome,nascimento,alergias,restricoes,medicamentos,atencao,ativo').eq('ativo', true)),
       dSeg(sb.from('infantil_turmas').select('id,nome,ativo').eq('ativo', true)), dSeg(sb.from('infantil_sessoes').select('*').lte('data', hj).order('data', { ascending: false }).order('hora', { ascending: false }).limit(8))]);
@@ -950,7 +956,7 @@
     const S = ses || [], ids = S.map(x => x.id);
     const chk = ids.length ? await dSeg(sb.from('infantil_checkins').select('sessao_id,status,turma_id,crianca_id').in('sessao_id', ids)) || [] : [];
     if (!$(id)) return;
-    if (!cri) { box.innerHTML = '<h1>🧸 Ministério Infantil</h1><p class="erro">Não foi possível carregar o Infantil.</p>'; return; }
+    if (!cri) { box.innerHTML = tit + '<p class="erro">Não foi possível carregar o Infantil.</p>'; return; }
     const T = tur || [], nomeT = t => (T.find(x => x.id === t) || {}).nome || 'Sem turma';
     const veio = x => x.status === 'presente' || x.status === 'saiu';
     const ult = S[0], noUlt = ult ? chk.filter(x => x.sessao_id === ult.id) : [], naSala = noUlt.filter(x => x.status === 'presente');
@@ -960,7 +966,7 @@
     const mes = new Date().getMonth() + 1, anis = cri.filter(c => c.nascimento && +c.nascimento.slice(5, 7) === mes).sort((a, b) => a.nascimento.slice(8) - b.nascimento.slice(8));
     const turUlt = {}; noUlt.filter(veio).forEach(x => { const k = nomeT(x.turma_id); (turUlt[k] ||= [0, 0]); turUlt[k][0]++; if (x.status === 'presente') turUlt[k][1]++; });
     const ac = (t, attr, pri) => `<button type="button" class="btn ${pri ? 'pri' : ''}" ${attr}>${t}</button>`;
-    box.innerHTML = `<h1 style="margin-bottom:2px">🧸 Ministério Infantil</h1><p class="mut" style="margin-top:0">${souAdmin ? 'Visão do administrador' : 'Líder do Kids'}${nomeIgreja ? ' · ' + esc(nomeIgreja) : ''}</p>
+    box.innerHTML = `${emb ? tit : `<h1 style="margin-bottom:2px">🧸 Ministério Infantil</h1><p class="mut" style="margin-top:0">${souAdmin ? 'Visão do administrador' : 'Líder do Kids'}${nomeIgreja ? ' · ' + esc(nomeIgreja) : ''}</p>`}
       <div class="dsh-qa" style="margin:10px 0 14px">${ac('📷 Leitor de QR', 'data-aba="sala"', 1)}${ac('🧒 Crianças, turmas e cronograma', 'data-aba="infantil"')}${podeAvisar() ? ac('🚨 Chamar responsável', 'data-aba="avisar"') : ''}</div>
       <div class="kd-kpis">
         <div class="card"><b>${cri.length}</b>crianças cadastradas</div>
@@ -1404,7 +1410,7 @@
   }
   function titulos() {
     const sub = document.querySelector('.marca-sub');
-    const t = souAdmin ? '' : eu.restrito ? (funcoes.size ? 'Culto' : 'Início') : PF.has('pastor') && !PF.has('lider') ? 'Área pastoral' : 'Área do líder';
+    const t = souAdmin ? '' : rotuloPerfis() || (eu.restrito ? 'Início' : 'Painel');
     if (t) { document.title = t + ' · Gideão'; if (sub) sub.textContent = t; }
   }
   async function carregarTudo() {
@@ -1475,14 +1481,14 @@
     if (souAdmin) return `${voltar}<div class="linha-acoes abas-adm" style="margin-bottom:8px">
       ${g('Principal', `${bt('inicio', 'Início')}${lk('index.html', 'Estudo e Bíblia', 'biblia')}${podeCentral() ? bt('central', 'Central') : ''}${bt('avisar', 'Avisar a mídia')}${cuidLk}${bt('membros', 'Membros')}${bt('recados', 'Recados')}${bt('cargos', 'Cargos')}`)}
       ${g('Pastoreio', `${off('celulas') ? '' : bt('celulas', 'Células')}${off('discipulado') ? '' : bt('discipulado', 'Discipulado')}${off('integracao') ? '' : bt('integracao', 'Integração')}${bt('oracao', 'Oração')}${bt('testemunhos', 'Testemunhos')}`)}
-      ${g('Operação', `${bt('inscricoes', 'Inscrições')}${off('infantil') ? '' : bt('kids', 'Painel do Kids') + bt('infantil', 'Infantil') + bt('sala', 'Leitor de QR')}${bt('biblioteca', 'Biblioteca')}${bt('agenda', 'Agenda')}${bt('placa', 'Buscar placa')}`)}
+      ${g('Operação', `${bt('inscricoes', 'Inscrições')}${off('infantil') ? '' : bt('infantil', 'Infantil') + bt('sala', 'Leitor de QR')}${bt('biblioteca', 'Biblioteca')}${bt('agenda', 'Agenda')}${bt('placa', 'Buscar placa')}`)}
       ${g('Administração', bt('igreja', 'Igreja') + bt('planos', 'Planos') + bt('saude', 'Saúde'))}
       ${g('Plataforma', souSuper ? bt('erros', 'Erros') + bt('igrejas', 'Igrejas') + bt('planosApp', 'Planos do app') + bt('conteudo', 'Conteúdo') : '')}</div>`;
     const pri = `${bt('inicio', 'Início')}${lk('index.html', 'Estudo e Bíblia', 'biblia')}${podeAvisar() && !vKids ? bt('avisar', 'Avisar a mídia') : ''}${pastor ? '' : cuidLk}${eu.restrito ? '' : bt('recados', 'Recados')}`;
     const lid = PF.has('lider') ? `${off('celulas') ? '' : bt('celulas', 'Minha célula')}${bt('membros', pode('membros') ? 'Membros' : 'Meus liderados')}${off('discipulado') ? '' : bt('discipulado', 'Discipulado')}${off('integracao') ? '' : bt('integracao', 'Integração')}` : '';
     const pas = pastor ? `${bt('membros', 'Membros da unidade')}${cuidLk}${off('celulas') ? '' : bt('celulas', 'Células da unidade')}${off('discipulado') ? '' : bt('discipulado', 'Discipulado')}${off('integracao') ? '' : bt('integracao', 'Integração')}` : '';
     const kLid = vKids && pode('infantil'); // Líder do Kids = perfil Kids + Gestão do Infantil
-    const kid = vKids ? `${kLid && !eu.restrito ? bt('kids', 'Painel do Kids') : ''}${bt('sala', 'Leitor de QR')}${podeAvisar() ? bt('avisar', 'Chamar responsável') : ''}${kLid ? bt('infantil', 'Crianças, turmas e cronograma') : ''}` : '';
+    const kid = vKids ? `${bt('sala', 'Leitor de QR')}${podeAvisar() ? bt('avisar', 'Chamar responsável') : ''}${kLid ? bt('infantil', 'Crianças, turmas e cronograma') : ''}` : '';
     const mid = vMid ? `${bt('central', 'Central ao vivo')}${bt('placa', 'Buscar placa')}` : vEst ? `${bt('placa', 'Buscar placa')}${bt('avisar', 'Avisar a mídia')}` : '';
     const op = `${!eu.restrito && pode('membros') ? bt('membros', 'Membros') : ''}${!eu.restrito && pode('celulas') ? bt('celulas', 'Todas as células') : ''}${!eu.restrito && pode('discipulado') ? bt('discipulado', 'Discipulado') + bt('integracao', 'Integração') : ''}${!eu.restrito && (pode('avisos') || pode('membros')) ? bt('cargos', 'Cargos') : ''}
       ${pode('eventos') || pode('checkin') || (!eu.restrito && pode('membros')) ? bt('inscricoes', 'Inscrições') : ''}${pode('infantil') ? bt('infantil', 'Infantil') : ''}${podeSala() ? bt('sala', 'Leitor de QR') : ''}${pode('agenda') ? bt('agenda', 'Agenda') : ''}${pode('biblioteca') ? bt('biblioteca', 'Biblioteca') : ''}${pode('oracao') ? bt('oracao', 'Oração') : ''}${pode('testemunhos') ? bt('testemunhos', 'Testemunhos') : ''}`;
@@ -1512,9 +1518,9 @@
     if (aba !== 'sala' && salaParar) { salaParar(); salaParar = null; }
     if (aba === 'avisar' && podeAvisar()) return tela('avisarAdm', telaAvisar);
     if (aba === 'sala' && podeSala()) return tela('salaAdm', telaSala);
-    if (aba === 'kids' && podeSala() && pode('infantil')) return tela('kidsAdm', () => telaKids('kidsAdm'));
+    if (aba === 'kids') aba = 'inicio'; // 1.44: o Painel do Kids agora fica dentro do Início
     if (aba === 'placa' && podePlaca()) return tela('placaAdm', telaPlaca);
-    if (aba === 'inicio') return tela('inicioAdm', eu.restrito ? (podeSala() && pode('infantil') ? () => telaKids('inicioAdm') : telaInicioKids) : telaInicio);
+    if (aba === 'inicio') return tela('inicioAdm', eu.restrito ? telaInicioKids : telaInicio);
     if (aba === 'cargos' && !eu.restrito && (souAdmin || pode('avisos') || pode('membros'))) return tela('cargosAdm', telaCargos);
     const livres = eu.restrito ? ['agenda', 'oracao', 'testemunhos', 'inscricoes', 'biblioteca', 'infantil'] : ['membros', 'recados', 'celulas', 'discipulado', 'integracao', 'agenda', 'oracao', 'testemunhos', 'inscricoes', 'biblioteca', 'infantil'];
     if (!souAdmin && !livres.includes(aba)) { aba = eu.restrito ? 'inicio' : 'membros'; if (eu.restrito) return render(); }
@@ -1709,7 +1715,7 @@
       let ac = null;
       if (souAdmin) { const { data: x, error: ex } = await sb.from('membros').select('perfis,perm_tiradas,permissoes,gestor_unidade').eq('id', r.membro_id).maybeSingle(); ac = ex ? { erro: ex.message } : x; }
       const eu0 = r.membro_id === eu.id, conhecidas = new Set(PERMS.flatMap(g => g[1].map(x => x[0])));
-      const pf = new Set(ac && ac.perfis || []), tir = new Set(ac && ac.perm_tiradas || []);
+      const pf = new Set(ac && ac.perfis || []), tir = new Set(ac && ac.perm_tiradas || []), pf0 = new Set(pf);
       const extra = new Set((ac && ac.permissoes || []).filter(k => conhecidas.has(k))), outras = (ac && ac.permissoes || []).filter(k => !conhecidas.has(k));
       const doPad = k => [...pf].some(x => (PADRAO[x] || []).includes(k));
       const tem = k => (pf.has('admin') && k !== 'cuidado_pastoral') || extra.has(k) || (doPad(k) && !tir.has(k));
@@ -1722,7 +1728,7 @@
         <div id="eGestW">${selU('eGest', 'Onde as permissões valem', ac.gestor_unidade, true)}</div>
         <div class="linha-acoes" style="margin-top:12px"><button type="button" class="btn" id="ePermBt">🔑 Permissões <span class="tag pm-n" id="ePermN"></span></button></div>
         <div id="ePermBox" class="oculto"><p class="mut" style="margin:6px 0 0">Cada perfil já marca o seu padrão (<span class="tag pm-p">padrão</span>). Você pode tirar ou acrescentar (<span class="tag pm-x">extra</span>). Admin tem tudo, menos o cuidado pastoral, que é sempre por marcação.</p><div id="ePermL"></div></div>
-        <p class="nota-pf">💡 Desmarcou um perfil (a pessoa saiu do cargo)? O acesso sai na hora: no banco e no menu. As permissões <b>extra</b> continuam até você tirar. Se ela ainda for líder de uma célula, troque o líder em Células.</p>`;
+        <p class="nota-pf">💡 Desmarcou um perfil (a pessoa saiu do cargo)? O acesso e as permissões ligadas a ele saem na hora, no banco e no menu dela. Se ela liderar uma célula, você escolhe quem assume ao salvar.</p>`;
       abrirModal(`<h2 style="margin-top:0">Editar membro</h2>
         <label>Nome</label><input id="eNome" value="${esc(r.nome)}" maxlength="120">
         <label>Telefone</label><input id="eTel" value="${esc(telefoneFormatado(r.telefone))}" ${r.ativado ? 'disabled' : ''}>
@@ -1732,7 +1738,7 @@
         <label>Líder responsável</label><select id="eLider"><option value="">— nenhum —</option>${membros.filter(x => (x.papel === 'lider' || x.papel === 'admin') && x.membro_id !== r.membro_id).map(x => `<option value="${x.membro_id}" ${r.lider_id === x.membro_id ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select>
         ${blocoPerfis}
         ${cargos.some(c => c.ativo) ? `<label style="margin-top:12px">Cargo na igreja</label><div class="perms" id="eCargos">${cargos.filter(c => c.ativo || cargosDe(r.membro_id).includes(c)).map(c => `<label class="perm"><input type="checkbox" value="${c.id}" ${cargosDe(r.membro_id).includes(c) ? 'checked' : ''}><span><b>${esc(c.nome)}</b></span></label>`).join('')}</div><p class="mut" style="font-size:13px;margin:2px 0 0">O cargo é o título na igreja. O que a pessoa pode fazer no sistema são os Perfis e as Permissões acima.</p>` : ''}
-        <p class="erro" id="eErro"></p>
+        <div id="eTroca"></div><p class="erro" id="eErro"></p>
         <div class="linha-acoes"><button class="btn pri" id="eSalvar">Salvar</button><button class="btn" data-fechar>Cancelar</button></div>
         <details style="margin-top:14px"><summary><b>🕘 Histórico</b></summary><div id="eHist" class="mut" style="margin-top:8px">Carregando…</div></details>`);
       sb.rpc('historico_membro', { p_membro: r.membro_id }).then(({ data: h, error: eh }) => { const el = $('eHist'); if (!el) return;
@@ -1750,28 +1756,46 @@
           const tg = trava ? '<span class="tag pm-a">admin</span>' : on ? (extra.has(k) ? '<span class="tag pm-x">extra</span>' : '<span class="tag pm-p">padrão</span>') : '';
           return `<label class="pm"><input type="checkbox" data-pm="${k}" ${on ? 'checked' : ''} ${trava ? 'disabled' : ''}><span><b>${esc(t)}</b>${d ? `<small>${esc(d)}</small>` : ''}</span>${tg}</label>`; }).join('')}</div>`).join('');
         const n = PERMS.flatMap(x => x[1]).filter(([k]) => tem(k)).length; $('ePermN').textContent = adm ? 'todas' : n;
-        $('ePf').querySelectorAll('[data-pf]').forEach(i => i.onchange = () => { i.checked ? pf.add(i.dataset.pf) : pf.delete(i.dataset.pf); if (!i.checked && i.dataset.pf === 'kids') extra.delete('infantil'); pintarPf(); });
+        $('ePf').querySelectorAll('[data-pf]').forEach(i => i.onchange = () => { const k = i.dataset.pf; i.checked ? pf.add(k) : pf.delete(k);
+          if (!i.checked) { (LIGA[k] || []).forEach(x => { extra.delete(x); tir.delete(x); }); // 1.44: desmarcou = perde o que vinha com o perfil
+            if (!pf.size) [...extra].forEach(x => { if (x !== 'estacionamento') extra.delete(x); }); }
+          pintarPf(); });
         $('ePermL').querySelectorAll('[data-pm]').forEach(i => i.onchange = () => { const k = i.dataset.pm;
           if (i.checked) { tir.delete(k); if (!doPad(k)) extra.add(k); } else { extra.delete(k); if (doPad(k)) tir.add(k); } pintarPf(); });
       };
       pintarPf(); if ($('ePermBt')) $('ePermBt').onclick = () => $('ePermBox').classList.toggle('oculto');
       sb.from('celulas').select('id,nome').order('nome').then(({ data }) => { if ($('eCel')) $('eCel').insertAdjacentHTML('beforeend', (data || []).map(c => `<option value="${c.id}" ${r.celula_id === c.id ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')); });
+      let trocas = null; // 1.44: células que a pessoa lidera, quando o perfil Líder sai
       $('eSalvar').onclick = async () => {
+        const fora = souAdmin && ac && !ac.erro && !eu0 ? [...pf0].filter(k => !pf.has(k)) : [];
+        if (fora.length && $('eCargos')) { const cg = cargos.filter(c => [...document.querySelectorAll('#eCargos input:checked')].some(x => x.value === c.id) && (c.funcoes || []).some(f => fora.includes(f)));
+          if (cg.length) return ($('eErro').textContent = `O cargo "${cg[0].nome}" ainda dá esse acesso. Desmarque o cargo também.`); }
+        if (fora.includes('lider') && !trocas) { const { data: cl } = await sb.from('celulas').select('id,nome').eq('lider_id', r.membro_id).eq('ativo', true);
+          if ((cl || []).length) { trocas = cl;
+            const ops = membros.filter(x => x.membro_id !== r.membro_id).sort((a, b) => a.nome.localeCompare(b.nome)).map(x => { const ld = (x.perfis || []).includes('lider') || x.papel === 'lider' || x.papel === 'admin';
+              return `<option value="${x.membro_id}">${esc(x.nome)}${ld ? '' : ' (vira líder)'}</option>`; }).join('');
+            $('eTroca').innerHTML = `<div class="card" style="margin-top:12px"><b>${esc(r.nome.split(' ')[0])} lidera ${cl.length === 1 ? 'uma célula' : cl.length + ' células'}. Quem assume?</b>${cl.map(c => `<label>${esc(c.nome)}</label><select data-troca="${c.id}"><option value="">— escolher —</option><option value="-">Deixar sem líder</option>${ops}</select>`).join('')}</div>`;
+            return ($('eErro').textContent = 'Escolha quem assume e toque em Salvar de novo.'); } }
+        const trocaSel = trocas && fora.includes('lider') ? [...document.querySelectorAll('[data-troca]')].map(x => [x.dataset.troca, x.value]) : [];
+        if (trocaSel.some(([, v]) => !v)) return ($('eErro').textContent = 'Escolha quem assume cada célula.');
         const upd = { nome: $('eNome').value.trim(), lider_id: $('eLider').value || null };
         const novaCel = $('eCel').value || null, mudouCel = novaCel !== (r.celula_id || null);
         if (mudouCel) upd.celula_id = novaCel;
         if (souAdmin && ac && !ac.erro) {
           if (!eu0) { upd.perfis = [...pf]; upd.papel = pf.has('admin') ? 'admin' : pf.has('lider') ? 'lider' : 'membro'; } // papel junto: os gatilhos antigos olham a coluna
           const pads = new Set([...pf].flatMap(x => PADRAO[x] || []));
-          upd.permissoes = [...extra, ...outras]; upd.perm_tiradas = [...tir].filter(k => pads.has(k));
+          upd.permissoes = [...extra, ...outras.filter(k => !fora.includes(k))]; upd.perm_tiradas = [...tir].filter(k => pads.has(k));
           if (multiUnid()) upd.gestor_unidade = pf.has('admin') ? null : pf.has('pastor') ? ($('ePU') ? $('ePU').value || null : null) : ($('eGest') ? $('eGest').value || null : null);
           if (pf.has('pastor') && !pf.has('admin') && multiUnid() && !upd.gestor_unidade) return ($('eErro').textContent = 'Escolha a unidade do pastor.');
+          if (!pf.size && !extra.size) upd.gestor_unidade = null; // sem perfil e sem extra: não atua em unidade
         }
         if ($('eUni') && !novaCel && $('eUni').value !== r.unidade_id) upd.unidade_id = $('eUni').value;
         if (!r.ativado) { const t = telefoneLimpo($('eTel').value); if (!t) return ($('eErro').textContent = 'Telefone inválido.'); upd.telefone = t; }
         if (mudouCel && r.celula_id && novaCel && !confirm(`${r.nome.split(' ')[0]} está na ${r.celula_nome || 'outra célula'}. Mover para a nova célula?`)) return;
         const { error } = await sb.from('membros').update(upd).eq('id', r.membro_id);
         if (error) return ($('eErro').textContent = /duplicate|unique/i.test(error.message) ? 'Este telefone já está cadastrado.' : error.message);
+        for (const [cid, v] of trocaSel) { const { error: et } = await sb.from('celulas').update({ lider_id: v === '-' ? null : v }).eq('id', cid);
+          if (et) return ($('eErro').textContent = `Dados salvos, mas a célula "${(trocas.find(c => c.id === cid) || {}).nome}" não: ${et.message}`); }
         if ($('eCargos')) { const quer = new Set([...document.querySelectorAll('#eCargos input:checked')].map(x => x.value)), tem = new Set(cargosDe(r.membro_id).map(c => c.id));
           const add = [...quer].filter(id => !tem.has(id)), del = [...tem].filter(id => !quer.has(id));
           const e1 = add.length ? (await sb.from('membro_cargos').insert(add.map(cargo_id => ({ membro_id: r.membro_id, cargo_id, igreja_id: eu.igreja_id })))).error : null;
@@ -1899,7 +1923,7 @@
     if (!box) return;
     const pastoral = !eu.restrito, lider = pastoral && !souAdmin;
     const vInf = !recursosOff.includes('infantil') && (souAdmin || perms.has('infantil') || funcoes.has('kids'));
-    const vMid = podeCentral();
+    const vMid = podeCentral(), kEmb = vInf && pode('infantil'); // 1.44: Líder do Kids / admin veem o Painel do Kids no Início
     const hj = hojeISO(), ontem = new Date(Date.now() - 864e5).toISOString(), agoraD = new Date();
     const [cels, pes, encs, integ, ora, peds, disc, ag, env, errs, cuid, sU, sP, cav, anis] = await Promise.all([
       pastoral && !recursosOff.includes('celulas') ? dSeg(sb.from('celulas').select('id,nome,lider_id').eq('ativo', true)) : null,
@@ -1997,7 +2021,7 @@
         CL.length ? kpi('Presença nas células', presMed == null ? '—' : presMed + '%', `${CL.length} célula(s) · último encontro`) : '',
         kpi('Chegaram em 30 dias', novos30, 'novos cadastros'),
         kpi('Estudaram na semana', ativ.length ? Math.round(estudaram * 100 / ativ.length) + '%' : '—', `${estudaram} de ${ativ.length} usaram o app`)].join('');
-    } else if (vInf) {
+    } else if (vInf && !kEmb) {
       kpis = [kpi(ultHoje ? 'Check-ins hoje' : 'Check-ins no último culto', L.filter(x => x.status !== 'reservado').length, sU && sU[0] ? dataBR(sU[0].data) : 'nenhum culto ainda'),
         kpi('Geraram QR e não vieram', L.filter(x => x.status === 'reservado').length, 'no último culto'), kpi('Ainda na sala', naSala.length, ultHoje ? 'hoje' : 'último culto'),
         kpi('Chamados do Kids', CAV.filter(x => x.origem === 'kids').length, 'nas últimas 24h')].join('');
@@ -2057,7 +2081,7 @@
     const agHtml = `<section class="card dsh-c"><h3>📅 Próximos 7 dias ${pode('agenda') ? '<a href="#" data-aba="agenda">Agenda</a>' : ''}</h3>${prox.length ? `<div class="dsh-ls">${prox.slice(0, 5).map(x => { const dt = new Date(x.d + 'T12:00');
       return `<div class="dsh-li"><span class="dsh-dia"><b>${dt.getDate()}</b><small>${x.d === hj ? 'hoje' : DSEM[dt.getDay()]}</small></span><span class="t"><b>${esc(x.a.titulo)}</b><small>${esc(x.h)}${x.a.local ? ' · ' + esc(x.a.local) : ''}</small></span></div>`; }).join('')}</div>` : '<p class="mut">Nada na agenda nos próximos 7 dias.</p>'}</section>`;
     const salas = {}; L.filter(x => x.status !== 'reservado').forEach(x => { const k = x.turma || 'Sem turma'; (salas[k] ||= [0, 0]); salas[k][0]++; if (x.status === 'presente') salas[k][1]++; });
-    const infHtml = vInf ? `<section class="card dsh-c"><h3>🧸 Infantil ${pode('infantil') ? '<a href="#" data-aba="kids">Painel do Kids</a>' : ''}</h3>
+    const infHtml = vInf && !kEmb ? `<section class="card dsh-c"><h3>🧸 Infantil</h3>
       ${sU && sU[0] ? `<p class="mut dsh-sub">${ultHoje ? 'Culto de hoje' : 'Último culto'}: ${dataBR(sU[0].data)} · ${String(sU[0].hora || '').slice(0, 5)} · ${esc(sU[0].titulo)}</p>
         ${Object.keys(salas).length ? `<div class="dsh-ls">${Object.entries(salas).map(([t, [n, s]]) => `<div class="dsh-li"><span class="t"><b>${esc(t)}</b><small>${n} criança(s)${s ? ` · <b class="atr">${s} ainda na sala</b>` : ''}</small></span></div>`).join('')}</div>` : '<p class="mut">Nenhum check-in nesse culto.</p>'}` : '<p class="mut">Nenhum culto do Infantil registrado ainda.</p>'}
       ${(sP || []).length ? `<p class="dsh-prox">➡️ Próximos: ${(sP || []).map(s => `<b>${dataBR(s.data).slice(0, 5)} ${String(s.hora || '').slice(0, 5)}</b> ${esc(s.titulo)}`).join(' · ')}</p>` : ''}</section>` : '';
@@ -2082,9 +2106,10 @@
     const pares = []; for (let i = 0; i < cards.length; i += 2) pares.push(`<div class="dsh-g2">${cards[i]}${cards[i + 1] || ''}</div>`);
     const hoje = agoraD.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
     const papelTxt = souAdmin ? 'Administrador' : [PF.has('lider') && (minhas.length ? 'Líder · ' + minhas.map(c => c.nome).join(', ') : 'Líder'), PF.has('pastor') && 'Pastor' + (unidGestor() ? ' · ' + nomeUnid(unidGestor()) : ''),
-      (PF.has('kids') || funcoes.has('kids')) && 'Kids', vMid && 'Mídia'].filter(Boolean).join(' · ') || (lider ? 'Área do líder' : vInf ? 'Ministério Infantil' : 'Membro');
+      (PF.has('kids') || funcoes.has('kids')) && 'Kids', vMid && 'Mídia'].filter(Boolean).join(' · ') || (vInf ? 'Ministério Infantil' : pastoral ? 'Painel' : 'Membro');
     box.innerHTML = `<p class="mut dsh-data">${esc(hoje.charAt(0).toUpperCase() + hoje.slice(1))} · ${esc(papelTxt)}${nomeIgreja ? ' · ' + esc(nomeIgreja) : ''}</p>
-      ${agoraHtml}${pilHtml}${vazio}${kpis ? `<div class="dsh-kpis">${kpis}</div>` : ''}${pares.join('')}`;
+      ${agoraHtml}${pilHtml}${vazio}${kpis ? `<div class="dsh-kpis">${kpis}</div>` : ''}${kEmb && !pastoral ? '<div id="dshKids"></div>' : ''}${pares.join('')}${kEmb && pastoral ? '<div id="dshKids"></div>' : ''}`;
+    if (kEmb) telaKids('dshKids', true);
     box.querySelectorAll('[data-aba]').forEach(b => b.onclick = ev => { ev.preventDefault(); irAba(b.dataset.aba); });
     box.querySelectorAll('[data-href]').forEach(b => b.onclick = () => { location.href = b.dataset.href; });
     box.querySelectorAll('[data-ir]').forEach(b => b.onclick = () => { const el = document.querySelector(b.dataset.ir); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); });

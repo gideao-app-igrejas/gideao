@@ -160,7 +160,7 @@
     }
     marcaIgreja();
     carregarIgrejaVida();
-    if (m.papel === 'admin' || m.papel === 'lider') { const ba = $('btAdmin'); ba.classList.remove('oculto'); if (m.papel === 'lider') { ba.textContent = 'Área do líder'; ba.title = 'Área do líder'; } }
+    if (m.papel === 'admin' || m.papel === 'lider') $('btAdmin').classList.remove('oculto'); // o texto vem dos perfis (botaoPainel)
     // 1.41 · acesso efetivo (perfis + permissões); sem o SQL 35, cai no minhas_funcoes
     const lerAcessoApp = async () => {
       const { data: a, error: ea } = await sb.rpc('meu_acesso');
@@ -172,7 +172,10 @@
       const gest = membro.papel !== 'membro' || pf.includes('pastor') || (membro.perms || []).some(k => !['sala_kids', 'central', 'estacionamento', 'cuidado_pastoral'].includes(k));
       const cul = fs.some(k => ['midia', 'estacionamento', 'kids'].includes(k));
       ba.classList.toggle('oculto', !gest && !cul);
-      ba.textContent = ba.title = membro.papel === 'admin' ? 'Painel' : membro.papel === 'lider' ? 'Área do líder' : gest ? 'Painel' : fs.includes('midia') ? 'Central' : 'Avisar mídia'; };
+      // 1.44 · rótulo pelos perfis somados (ex.: Líder/Kids)
+      const rot = [pf.includes('lider') && 'Líder', pf.includes('pastor') && 'Pastor', (pf.includes('kids') || fs.includes('kids')) && 'Kids', (pf.includes('midia') || fs.includes('midia')) && 'Mídia',
+        fs.includes('estacionamento') && !fs.includes('midia') && 'Estacionamento'].filter(Boolean).join('/');
+      ba.textContent = ba.title = membro.papel === 'admin' || pf.includes('admin') ? 'Painel' : rot || (membro.papel === 'lider' ? 'Líder' : gest ? 'Painel' : 'Avisar mídia'); };
     lerAcessoApp().then(a => { pintarMenuIg(); botaoPainel();
       if (a && BS.vigiarAcesso) BS.vigiarAcesso(a, async () => { await lerAcessoApp(); pintarMenuIg(); botaoPainel(); if (location.hash === '#sala') rota(); }); });
     if (m.papel === 'lider' && !LS.get('bs-tut-lider', 0)) setTimeout(tutorialLider, 1200);
