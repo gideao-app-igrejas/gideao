@@ -1188,6 +1188,13 @@
     const resumo = c => { const es = encs.filter(e => e.celula_id === c.id), mem = pessoas.filter(p => p.celula_id === c.id), ult4 = es.slice(0, 4);
       const media = ult4.length && mem.length ? Math.round(ult4.reduce((a, e) => a + e.presentes.length, 0) / ult4.length / mem.length * 100) : null;
       return { es, mem, media, vis: es.reduce((a, e) => a + (e.visitantes || []).length, 0) }; };
+    const freqHtml = r => { const u8 = r.es.slice(0, 8).reverse();
+      if (!u8.length || !r.mem.length) return '';
+      const linhas = r.mem.map(m => { const p = u8.map(e => (e.presentes || []).includes(m.id)); let seg = 0; for (let i = p.length - 1; i >= 0 && !p[i]; i--) seg++;
+        return { m, p, pct: Math.round(p.filter(Boolean).length * 100 / p.length), seg }; }).sort((a, b) => b.seg - a.seg || a.pct - b.pct || a.m.nome.localeCompare(b.m.nome));
+      return `<section class="card" style="margin-top:12px"><h3 style="margin-top:0">📊 Frequência</h3><p class="mut" style="font-size:13px;margin-top:0">Últimos ${u8.length} encontros. Em destaque, quem faltou 3 ou mais seguidas.</p>
+        <div class="freq-rol"><table class="freq"><thead><tr><th>Membro</th>${u8.map(e => `<th title="${esc(new Date(e.data + 'T12:00').toLocaleDateString('pt-BR'))}">${new Date(e.data + 'T12:00').toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}</th>`).join('')}<th>%</th></tr></thead>
+        <tbody>${linhas.map(l => `<tr${l.seg >= 3 ? ' class="freq-alerta"' : ''}><td><b>${esc(l.m.nome)}</b>${l.seg >= 2 ? `<br><span class="mut">${l.seg} faltas seguidas</span>` : ''}</td>${l.p.map(x => `<td><span class="freq-pt ${x ? 'ok' : 'no'}" title="${x ? 'presente' : 'faltou'}"></span></td>`).join('')}<td><b>${l.pct}%</b></td></tr>`).join('')}</tbody></table></div></section>`; };
     const formCel = c => `<form class="card" id="fCel" style="margin-top:12px"><h3 style="margin-top:0">${c ? 'Editar célula' : 'Nova célula'}</h3>
       <div class="grade"><div><label for="ceN">Nome</label><input id="ceN" maxlength="80" required value="${esc(c ? c.nome : '')}" placeholder="Ex.: Célula Vida"></div>
       <div><label for="ceL">Líder</label><select id="ceL" ${pode('celulas') ? '' : 'disabled'}><option value="">— escolher —</option>${lideres.map(p => `<option value="${p.id}" ${c && c.lider_id === p.id ? 'selected' : ''}>${esc(p.nome)}${p.papel === 'membro' ? ' (vira líder)' : ''}</option>`).join('')}</select></div>${selUnid('ceU', c ? c.unidade_id : unidGestor() || (unidades.find(u => u.sede) || {}).id, false)}</div>
@@ -1198,17 +1205,21 @@
       <label for="ceS">Estudo da semana</label><select id="ceS"><option value="">— nenhum —</option>${(C.trilhas || []).map(t => `<optgroup label="${esc(t.titulo)}">${t.paginas.map(sl => `<option value="${esc(sl)}" ${c && c.estudo_slug === sl ? 'selected' : ''}>${esc(C.paginas[sl].titulo)}</option>`).join('')}</optgroup>`).join('')}</select>
       <p class="erro" id="ceErro"></p><div class="linha-acoes"><button class="btn pri">Salvar</button>${c ? '<button type="button" class="btn" id="ceCanc">Fechar</button>' : ''}${c && pode('celulas') ? '<button type="button" class="btn" id="ceDel">Excluir célula</button>' : ''}</div></form>`;
     const c = cels.find(x => x.id === celSel);
-    let corpo = '';
+    let corpo = '', visitC = [];
     if (c) {
       const r = resumo(c), faltas = r.mem.filter(m => { const ult = r.es.slice(0, 3); return ult.length >= 2 && ult.filter(e => !e.presentes.includes(m.id)).length >= 2; });
-      const visit = r.es.flatMap(e => (e.visitantes || []).map(v => ({ ...v, data: e.data }))).slice(0, 15);
+      const telV = v => telefoneLimpo(v.telefone || v.tel || ''), telsMem = new Set(pessoas.map(p => telefoneLimpo(p.telefone)).filter(Boolean)), visto = new Set();
+      const visit = r.es.flatMap(e => (e.visitantes || []).map(v => ({ ...v, tel: telV(v), data: e.data })))
+        .filter(v => { const k = v.tel || String(v.nome || '').trim().toLowerCase(); if (!k || visto.has(k)) return false; visto.add(k); return true; }).slice(0, 15); visitC = visit;
       const msgVis = v => `Olá, ${String(v.nome).split(' ')[0]}! Foi muito bom ter você na ${c.nome}. Esperamos você de novo${c.dia_semana != null ? ' ' + DIAS[c.dia_semana].toLowerCase() : ''}! 🙏 ${eu.nome.split(' ')[0]} · ${nomeIgreja}`;
       const msgFal = m => `Oi, ${m.nome.split(' ')[0]}! Sentimos sua falta na ${c.nome}. Está tudo bem? Estamos orando por você. 🙏 ${eu.nome.split(' ')[0]}`;
       corpo = `<p><button class="btn peq" id="ceVolta">← Todas as células</button></p><h2>${esc(c.nome)}</h2>
         <div class="resumo"><div class="card"><b>${r.mem.length}</b>membros</div><div class="card"><b>${r.media == null ? '—' : r.media + '%'}</b>presença (4 últimas)</div><div class="card"><b>${r.es.length}</b>encontros (10 sem.)</div><div class="card"><b>${r.vis}</b>visitantes (10 sem.)</div></div>
         <section class="card" style="margin-top:12px"><h3 style="margin-top:0">💛 Radar de cuidado</h3>
           ${faltas.length ? `<p><b>Faltaram 2 das 3 últimas</b></p><div class="linha-acoes">${faltas.map(m => m.telefone ? `<a class="btn zap peq" target="_blank" rel="noopener" href="${esc(zap(m.telefone, msgFal(m)))}">💬 ${esc(m.nome.split(' ')[0])}</a>` : `<span class="pill">${esc(m.nome)}</span>`).join('')}</div>` : '<p class="mut">Ninguém com faltas seguidas. 🙌</p>'}
-          ${visit.length ? `<p style="margin-top:12px"><b>Visitantes recentes</b></p><div class="linha-acoes">${visit.map(v => v.telefone ? `<a class="btn zap peq" target="_blank" rel="noopener" href="${esc(zap(String(v.telefone).replace(/\D/g, ''), msgVis(v)))}">💬 ${esc(v.nome)}</a>` : `<span class="pill">${esc(v.nome)}</span>`).join('')}</div>` : ''}</section>
+          ${visit.length ? `<p style="margin-top:12px"><b>Visitantes recentes</b></p><div class="lista">${visit.map((v, i) => `<div class="item" style="cursor:default"><span style="flex:1"><b>${esc(v.nome)}</b><br><span class="mut">veio em ${new Date(v.data + 'T12:00').toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' })}${v.tel ? ' · ' + esc(telefoneFormatado(v.tel)) : ' · sem telefone'}</span></span>
+            ${v.tel ? `<a class="btn zap peq" target="_blank" rel="noopener" href="${esc(zap(v.tel, msgVis(v)))}">WhatsApp</a>` : ''}${v.tel && telsMem.has(v.tel) ? '<span class="pill">já cadastrado</span>' : `<button class="btn peq" data-vcad="${i}">Cadastrar</button>`}</div>`).join('')}</div>` : ''}</section>
+        ${freqHtml(r)}
         <section class="card" style="margin-top:12px"><div class="linha-acoes" style="justify-content:space-between"><h3 style="margin:0">👥 Membros da célula (${r.mem.length})</h3><button class="btn pri peq" id="ceAdd">+ Adicionar membro</button></div>
           ${r.mem.length ? `<div class="lista" style="margin-top:10px">${r.mem.map(m => { const u4 = r.es.slice(0, 4), pct = u4.length ? Math.round(u4.filter(e => e.presentes.includes(m.id)).length * 100 / u4.length) : null, ult = r.es.find(e => e.presentes.includes(m.id));
             return `<div class="item" style="cursor:default"><span class="mini-foto" ${m.foto ? `data-foto="${esc(m.foto)}"` : ''}></span><span style="flex:1"><b>${esc(m.nome)}</b>${m.id === c.lider_id ? ' <span class="tag">líder</span>' : ''}${m.ativado ? '' : ' <span class="pill pend">convite pendente</span>'}<br><span class="mut">presença ${pct == null ? '—' : pct + '%'} · ${ult ? 'última vez ' + quando(ult.data + 'T12:00') : 'ainda sem presença'}</span></span>
@@ -1226,6 +1237,7 @@
     if ($('ceVolta')) $('ceVolta').onclick = () => { celSel = null; telaCelulas(); };
     if ($('ceCanc')) $('ceCanc').onclick = () => { celSel = null; telaCelulas(); };
     if ($('ceAdd')) $('ceAdd').onclick = () => adicionarMembro({ celula: c.id, depois: telaCelulas });
+    box.querySelectorAll('[data-vcad]').forEach(b => b.onclick = () => { const v = visitC[+b.dataset.vcad]; if (v) adicionarMembro({ celula: c.id, tel: v.tel || '', nome: v.nome || '', depois: telaCelulas }); });
     box.querySelectorAll('[data-foto]').forEach(el => BS.urlArquivo(el.dataset.foto).then(u => { if (u) el.style.backgroundImage = `url("${u}")`; }));
     box.querySelectorAll('[data-tirar]').forEach(b => b.onclick = async () => {
       if (!confirm('Retirar esta pessoa da célula? O cadastro continua na igreja.')) return;
@@ -1861,9 +1873,10 @@
     const cels = await celulasQuePosso(), depois = opc.depois || (() => {});
     const selCel = (id, vazio) => `<select id="adCel">${vazio ? '<option value="">— sem célula —</option>' : ''}${cels.map(c => `<option value="${c.id}" ${(opc.celula || (cels.length === 1 && !vazio ? cels[0].id : '')) === c.id ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select>`;
     abrirModal(`<h2 style="margin-top:0">➕ Adicionar membro</h2><p class="mut">Digite o WhatsApp da pessoa. Se ela já tiver cadastro, o sistema mostra e você só traz para a célula.</p>
-      <form id="adBusca" class="grade" style="align-items:end"><div><label for="adTel">WhatsApp com DDD</label><input id="adTel" inputmode="tel" placeholder="(21) 99999-9999" required></div><div><button class="btn pri" style="width:100%">Continuar</button></div></form>
+      <form id="adBusca" class="grade" style="align-items:end"><div><label for="adTel">WhatsApp com DDD</label><input id="adTel" inputmode="tel" placeholder="(21) 99999-9999" required value="${esc(opc.tel ? telefoneFormatado(telefoneLimpo(opc.tel) || opc.tel) : '')}"></div><div><button class="btn pri" style="width:100%">Continuar</button></div></form>
       <p class="erro" id="adErro"></p><div id="adRes"></div><div class="linha-acoes" style="margin-top:12px"><button class="btn" data-fechar>Fechar</button></div>`);
     $('adTel').focus();
+    if (opc.tel) setTimeout(() => $('adBusca').requestSubmit(), 0);
     $('adBusca').onsubmit = async e => {
       e.preventDefault(); $('adErro').textContent = ''; $('adRes').innerHTML = '';
       const tel = telefoneLimpo($('adTel').value);
@@ -1874,7 +1887,7 @@
       if (r.situacao === 'outra_igreja') { res.innerHTML = '<div class="card" style="background:var(--bg)">⚠️ Este número já está cadastrado <b>em outra igreja</b>. Se a pessoa mudou de igreja, o cadastro antigo precisa ser removido lá primeiro.</div>'; return; }
       if (r.situacao === 'novo') {
         res.innerHTML = `<div class="card" style="background:var(--bg)"><p style="margin-top:0">✨ Número sem cadastro. Vamos cadastrar:</p>
-          <label for="adNome">Nome completo</label><input id="adNome" maxlength="120" required>
+          <label for="adNome">Nome completo</label><input id="adNome" maxlength="120" required value="${esc(opc.nome || '')}">
           ${cels.length ? `<label for="adCel">Célula</label>${selCel(opc.celula, pode('celulas') || souAdmin || perms.has('membros'))}` : ''}
           ${(souAdmin || perms.has('membros')) && multiUnid() ? `<div id="adUniBox">${selUnid('adUni', unidGestor() || (unidades.find(u => u.sede) || {}).id, false)}<p class="mut" style="font-size:13px;margin:2px 0 0">Se escolher uma célula, vale a unidade da célula.</p></div>` : ''}
           <p class="erro" id="adErro2"></p><button class="btn pri" id="adCriar" style="margin-top:8px">Cadastrar e gerar convite</button></div>`;
@@ -1896,7 +1909,7 @@
           if ($('adCp')) $('adCp').onclick = () => acao('copiar', m);
           depois();
         };
-        $('adNome').focus(); return;
+        $('adNome').focus(); if (opc.nome) $('adNome').select(); return;
       }
       const tagPed = r.pedido_pendente ? '<p class="pill pend" style="display:inline-block">já existe um pedido aguardando resposta</p>' : '';
       const conv = !r.ativado ? '<span class="pill pend">ainda não fez o primeiro acesso</span>' : '';

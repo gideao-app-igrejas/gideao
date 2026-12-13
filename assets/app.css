@@ -1455,3 +1455,15 @@ html[data-tema="escuro"] .dsh-al.hoje .ic,html[data-tema="escuro"] .dsh-res .ch.
 html[data-tema="creme"] .aviso-atraso{background:#FBF0D6;border-color:#E6CF95}
 html[data-tema="escuro"] .aviso-atraso{background:#2A2414;border-color:#4A3F22;color:#F1E2B8}
 .semanal .barra.semanal-barra{background:rgba(255,255,255,.22)}
+/* 1.50 */
+.freq-rol{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.freq{width:100%;border-collapse:collapse;font-size:13px}
+.freq th,.freq td{padding:6px 4px;text-align:center;border-bottom:1px solid var(--lin);white-space:nowrap}
+.freq th:first-child,.freq td:first-child{text-align:left;white-space:normal;min-width:120px}
+.freq th{color:var(--mut);font-weight:600}
+.freq-pt{display:inline-block;width:12px;height:12px;border-radius:50%}
+.freq-pt.ok{background:var(--ok)}
+.freq-pt.no{background:transparent;border:2px solid #D64545}
+.freq tr.freq-alerta td{background:#FFF1F1}
+html[data-tema="creme"] .freq tr.freq-alerta td{background:#FBE7DF}
+html[data-tema="escuro"] .freq tr.freq-alerta td{background:#3A1E1E}
