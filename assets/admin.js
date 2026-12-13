@@ -7,7 +7,9 @@
   const BASE = location.href.replace(/admin\.html.*$/, '').replace(/[#?].*$/, '');
   const linkConvite = tok => BASE + 'index.html?convite=' + tok;
   // api.whatsapp.com/send (e não wa.me): o redirecionamento do wa.me estraga emojis no WhatsApp do computador
-  const zap = (tel, txt) => 'https://api.whatsapp.com/send?phone=' + tel + '&text=' + encodeURIComponent(txt);
+  const zap = (tel, txt) => tel ? 'https://api.whatsapp.com/send?phone=' + tel + '&text=' + encodeURIComponent(txt) : '#sem-whatsapp';
+  // 1.51: cadastro sem WhatsApp não abre link quebrado
+  document.addEventListener('click', ev => { const a = ev.target.closest && ev.target.closest('a[href="#sem-whatsapp"]'); if (!a) return; ev.preventDefault(); ev.stopPropagation(); alert('Esta pessoa não tem WhatsApp cadastrado. Abra o cadastro dela e coloque o número.'); }, true);
   let nomeIgreja = '';
   // cargos (diácono, obreiro…): lista da igreja e quem tem cada um
   let cargos = [], mcargos = [];
@@ -1237,7 +1239,7 @@
     if ($('ceVolta')) $('ceVolta').onclick = () => { celSel = null; telaCelulas(); };
     if ($('ceCanc')) $('ceCanc').onclick = () => { celSel = null; telaCelulas(); };
     if ($('ceAdd')) $('ceAdd').onclick = () => adicionarMembro({ celula: c.id, depois: telaCelulas });
-    box.querySelectorAll('[data-vcad]').forEach(b => b.onclick = () => { const v = visitC[+b.dataset.vcad]; if (v) adicionarMembro({ celula: c.id, tel: v.tel || '', nome: v.nome || '', depois: telaCelulas }); });
+    box.querySelectorAll('[data-vcad]').forEach(b => b.onclick = () => { const v = visitC[+b.dataset.vcad]; if (v) adicionarMembro({ celula: c.id, tel: v.tel || '', semTel: !v.tel, nome: v.nome || '', depois: telaCelulas }); });
     box.querySelectorAll('[data-foto]').forEach(el => BS.urlArquivo(el.dataset.foto).then(u => { if (u) el.style.backgroundImage = `url("${u}")`; }));
     box.querySelectorAll('[data-tirar]').forEach(b => b.onclick = async () => {
       if (!confirm('Retirar esta pessoa da célula? O cadastro continua na igreja.')) return;
@@ -1620,7 +1622,7 @@
       if (filtro.tipo === 'parados' && !parado(r)) return false;
       if (filtro.cel && (filtro.cel === '-' ? r.celula_id : r.celula_id !== filtro.cel)) return false;
       if (filtro.uni && r.unidade_id !== filtro.uni) return false;
-      return !qt || r.nome.toLowerCase().includes(qt) || (q && r.telefone.includes(q));
+      return !qt || r.nome.toLowerCase().includes(qt) || (q && (r.telefone || '').includes(q));
     });
     if (!rows.length) { $('tabela').innerHTML = '<p class="mut">Nenhum membro encontrado.</p>'; return; }
     $('tabela').innerHTML = `<div class="scroll"><table class="adm"><thead><tr><th>Nome</th><th>Situação</th><th>Páginas lidas</th><th>Semanas</th><th>Última atividade</th><th>Ações</th></tr></thead><tbody>
@@ -1841,7 +1843,7 @@
           if ((!pf.size && !extra.size) || (pf.has('presidente') && !pf.has('pastor'))) upd.gestor_unidade = null; // sem perfil/extra, ou presidente (igreja toda)
         }
         if ($('eUni') && !novaCel && $('eUni').value !== r.unidade_id) upd.unidade_id = $('eUni').value;
-        if (!r.ativado) { const t = telefoneLimpo($('eTel').value); if (!t) return ($('eErro').textContent = 'Telefone inválido.'); upd.telefone = t; }
+        if (!r.ativado) { const v = $('eTel').value.trim(), t = telefoneLimpo(v); if (v && !t) return ($('eErro').textContent = 'Telefone inválido. Use DDD + número, ou deixe em branco.'); if (t !== (r.telefone || null)) upd.telefone = t; }
         if (mudouCel && r.celula_id && novaCel && !confirm(`${r.nome.split(' ')[0]} está na ${r.celula_nome || 'outra célula'}. Mover para a nova célula?`)) return;
         const { error } = await sb.from('membros').update(upd).eq('id', r.membro_id);
         if (error) return ($('eErro').textContent = /duplicate|unique/i.test(error.message) ? 'Este telefone já está cadastrado.' : error.message);
@@ -1874,14 +1876,14 @@
     const selCel = (id, vazio) => `<select id="adCel">${vazio ? '<option value="">— sem célula —</option>' : ''}${cels.map(c => `<option value="${c.id}" ${(opc.celula || (cels.length === 1 && !vazio ? cels[0].id : '')) === c.id ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select>`;
     abrirModal(`<h2 style="margin-top:0">➕ Adicionar membro</h2><p class="mut">Digite o WhatsApp da pessoa. Se ela já tiver cadastro, o sistema mostra e você só traz para a célula.</p>
       <form id="adBusca" class="grade" style="align-items:end"><div><label for="adTel">WhatsApp com DDD</label><input id="adTel" inputmode="tel" placeholder="(21) 99999-9999" required value="${esc(opc.tel ? telefoneFormatado(telefoneLimpo(opc.tel) || opc.tel) : '')}"></div><div><button class="btn pri" style="width:100%">Continuar</button></div></form>
+      <p style="margin:6px 0 0"><button type="button" class="btn peq" id="adSemTel">A pessoa não tem WhatsApp</button></p>
       <p class="erro" id="adErro"></p><div id="adRes"></div><div class="linha-acoes" style="margin-top:12px"><button class="btn" data-fechar>Fechar</button></div>`);
     $('adTel').focus();
-    if (opc.tel) setTimeout(() => $('adBusca').requestSubmit(), 0);
-    $('adBusca').onsubmit = async e => {
-      e.preventDefault(); $('adErro').textContent = ''; $('adRes').innerHTML = '';
-      const tel = telefoneLimpo($('adTel').value);
-      if (!tel) return ($('adErro').textContent = 'Telefone inválido. Use DDD + número.');
-      const { data: r, error } = await sb.rpc('buscar_whatsapp', { p_tel: tel });
+    const buscar = async semTel => {
+      $('adErro').textContent = ''; $('adRes').innerHTML = '';
+      const tel = semTel ? null : telefoneLimpo($('adTel').value);
+      if (!semTel && !tel) return ($('adErro').textContent = 'Telefone inválido. Use DDD + número.');
+      const { data: r, error } = semTel ? { data: { situacao: 'novo' }, error: null } : await sb.rpc('buscar_whatsapp', { p_tel: tel });
       if (error) return ($('adErro').textContent = /buscar_whatsapp|function/i.test(error.message) ? 'Rode o arquivo supabase/19_lideranca.sql no Supabase.' : error.message);
       const res = $('adRes');
       if (r.situacao === 'outra_igreja') { res.innerHTML = '<div class="card" style="background:var(--bg)">⚠️ Este número já está cadastrado <b>em outra igreja</b>. Se a pessoa mudou de igreja, o cadastro antigo precisa ser removido lá primeiro.</div>'; return; }
@@ -1890,10 +1892,11 @@
           <label for="adNome">Nome completo</label><input id="adNome" maxlength="120" required value="${esc(opc.nome || '')}">
           ${cels.length ? `<label for="adCel">Célula</label>${selCel(opc.celula, pode('celulas') || souAdmin || perms.has('membros'))}` : ''}
           ${(souAdmin || perms.has('membros')) && multiUnid() ? `<div id="adUniBox">${selUnid('adUni', unidGestor() || (unidades.find(u => u.sede) || {}).id, false)}<p class="mut" style="font-size:13px;margin:2px 0 0">Se escolher uma célula, vale a unidade da célula.</p></div>` : ''}
-          <p class="erro" id="adErro2"></p><button class="btn pri" id="adCriar" style="margin-top:8px">Cadastrar e gerar convite</button></div>`;
+          ${tel ? '' : '<p class="mut" style="font-size:13px">Sem WhatsApp, a pessoa fica no cadastro, mas não recebe convite para o app. Quando tiver o número, edite o cadastro e coloque.</p>'}
+          <p class="erro" id="adErro2"></p><button class="btn pri" id="adCriar" style="margin-top:8px">${tel ? 'Cadastrar e gerar convite' : 'Cadastrar sem WhatsApp'}</button></div>`;
         $('adCriar').onclick = async () => {
           const nome = $('adNome').value.trim(); if (nome.length < 2) return ($('adErro2').textContent = 'Informe o nome.');
-          const novo = { igreja_id: eu.igreja_id, nome, telefone: tel, papel: 'membro' };
+          const novo = { igreja_id: eu.igreja_id, nome, papel: 'membro' }; if (tel) novo.telefone = tel;
           if ($('adCel') && $('adCel').value) novo.celula_id = $('adCel').value;
           else if ($('adUni') && $('adUni').value) novo.unidade_id = $('adUni').value;
           if (!souAdmin && !perms.has('membros')) novo.lider_id = eu.id;
@@ -1901,6 +1904,7 @@
           const { data: ins, error: e2 } = await sb.from('membros').insert(novo).select('id').single();
           if (e2) { $('adCriar').disabled = false; return ($('adErro2').textContent = /duplicate|unique/i.test(e2.message) ? 'Este telefone já está cadastrado.' : e2.message); }
           await carregarMembros();
+          if (!tel) { res.innerHTML = `<div class="card" style="background:var(--bg)"><p class="okmsg" style="margin:0">✓ ${esc(nome)} cadastrado(a) sem WhatsApp${novo.celula_id ? ' na ' + esc((cels.find(c => c.id === novo.celula_id) || {}).nome || 'célula') : ''}.</p></div>`; depois(); return; }
           const m = membros.find(x => x.membro_id === ins.id) || { nome, telefone: tel, convite_token: null };
           const conv = modelos.find(x => (x.tipo || 'geral') === 'geral' && x.texto.includes('{link}')) || { texto: MODELOS_PADRAO[0][1] };
           res.innerHTML = `<div class="card" style="background:var(--bg)"><p class="okmsg" style="margin-top:0">✓ ${esc(nome)} cadastrado(a)${novo.celula_id ? ' na ' + esc((cels.find(c => c.id === novo.celula_id) || {}).nome || 'célula') : ''}.</p>
@@ -1931,6 +1935,9 @@
         depois();
       };
     };
+    $('adBusca').onsubmit = e => { e.preventDefault(); buscar(false); };
+    $('adSemTel').onclick = () => buscar(true);
+    if (opc.semTel) buscar(true); else if (opc.tel) buscar(false);
   }
 
   // ---------- 🏠 Início do líder/admin: aniversários, pedidos, quem precisa de cuidado ----------

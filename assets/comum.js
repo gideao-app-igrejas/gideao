@@ -10,7 +10,7 @@
     removeItem: k => { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch (e) {} }
   };
   // ---------- log de erros: vai para a igreja da pessoa e para a plataforma ----------
-  const VERSAO = '1.50';
+  const VERSAO = '1.51';
   const origemErro = () => /admin\.html/.test(location.pathname) ? 'painel' : 'app';
   const errosEnviados = new Map(); let errosSessao = 0;
   function registrarErro(origem, mensagem, detalhe) {
@@ -75,6 +75,7 @@
   }
   const emailInterno = tel => 'tel' + tel + '@' + C.EMAIL_DOMINIO;
   function telefoneFormatado(d) {
+    if (!d) return '';
     const m = String(d).match(/^55(\d{2})(\d{4,5})(\d{4})$/);
     return m ? `(${m[1]}) ${m[2]}-${m[3]}` : d;
   }
