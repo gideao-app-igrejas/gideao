@@ -1467,3 +1467,12 @@ html[data-tema="escuro"] .aviso-atraso{background:#2A2414;border-color:#4A3F22;c
 .freq tr.freq-alerta td{background:#FFF1F1}
 html[data-tema="creme"] .freq tr.freq-alerta td{background:#FBE7DF}
 html[data-tema="escuro"] .freq tr.freq-alerta td{background:#3A1E1E}
+/* 1.52 */
+.dsh-nts,.dsh-ntac,.dsh-ntf{display:block}
+.dsh-nts{margin-top:4px}
+.dsh-nt{display:block;font-size:13px;color:var(--ink);background:var(--sf2);border:1px solid var(--lin);border-radius:8px;padding:6px 8px;margin-top:4px}
+.dsh-nt em{color:var(--mut);font-size:12px}
+.dsh-nt .lk{background:none;border:0;padding:0 2px;color:var(--az);font-size:12px;cursor:pointer;text-decoration:underline}
+.dsh-ntac{margin-top:6px}
+.dsh-ntf textarea{width:100%;min-height:64px;margin-bottom:6px}
+html[data-tema="escuro"] .dsh-nt{background:rgba(255,255,255,.04)}

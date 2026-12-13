@@ -1214,6 +1214,8 @@
       const visit = r.es.flatMap(e => (e.visitantes || []).map(v => ({ ...v, tel: telV(v), data: e.data })))
         .filter(v => { const k = v.tel || String(v.nome || '').trim().toLowerCase(); if (!k || visto.has(k)) return false; visto.add(k); return true; }).slice(0, 15); visitC = visit;
       const msgVis = v => `Olá, ${String(v.nome).split(' ')[0]}! Foi muito bom ter você na ${c.nome}. Esperamos você de novo${c.dia_semana != null ? ' ' + DIAS[c.dia_semana].toLowerCase() : ''}! 🙏 ${eu.nome.split(' ')[0]} · ${nomeIgreja}`;
+      const lidNome = nomeDe(c.lider_id).split(' ')[0];
+      const msgConv = (m, tok) => `Olá, ${m.nome.split(' ')[0]}! 😊 Que alegria ter você na ${c.nome}${nomeIgreja ? ', da ' + nomeIgreja : ''}! ${c.lider_id === eu.id ? `Aqui é ${lidNome}, seu líder.` : `Seu líder é ${lidNome}.`}\n\nPreparamos um app para você acompanhar os encontros, os estudos e a Bíblia com a gente. É só tocar no link, conferir seu nome e criar sua senha:\n${linkConvite(tok)}\n\nQualquer dúvida, é só chamar. Deus abençoe! 🙏${c.lider_id === eu.id ? '' : '\n' + eu.nome.split(' ')[0]}`;
       const msgFal = m => `Oi, ${m.nome.split(' ')[0]}! Sentimos sua falta na ${c.nome}. Está tudo bem? Estamos orando por você. 🙏 ${eu.nome.split(' ')[0]}`;
       corpo = `<p><button class="btn peq" id="ceVolta">← Todas as células</button></p><h2>${esc(c.nome)}</h2>
         <div class="resumo"><div class="card"><b>${r.mem.length}</b>membros</div><div class="card"><b>${r.media == null ? '—' : r.media + '%'}</b>presença (4 últimas)</div><div class="card"><b>${r.es.length}</b>encontros (10 sem.)</div><div class="card"><b>${r.vis}</b>visitantes (10 sem.)</div></div>
@@ -1225,7 +1227,9 @@
         <section class="card" style="margin-top:12px"><div class="linha-acoes" style="justify-content:space-between"><h3 style="margin:0">👥 Membros da célula (${r.mem.length})</h3><button class="btn pri peq" id="ceAdd">+ Adicionar membro</button></div>
           ${r.mem.length ? `<div class="lista" style="margin-top:10px">${r.mem.map(m => { const u4 = r.es.slice(0, 4), pct = u4.length ? Math.round(u4.filter(e => e.presentes.includes(m.id)).length * 100 / u4.length) : null, ult = r.es.find(e => e.presentes.includes(m.id));
             return `<div class="item" style="cursor:default"><span class="mini-foto" ${m.foto ? `data-foto="${esc(m.foto)}"` : ''}></span><span style="flex:1"><b>${esc(m.nome)}</b>${m.id === c.lider_id ? ' <span class="tag">líder</span>' : ''}${m.ativado ? '' : ' <span class="pill pend">convite pendente</span>'}<br><span class="mut">presença ${pct == null ? '—' : pct + '%'} · ${ult ? 'última vez ' + quando(ult.data + 'T12:00') : 'ainda sem presença'}</span></span>
-              ${m.telefone && m.id !== eu.id ? `<a class="btn zap peq" target="_blank" rel="noopener" href="${esc(zap(m.telefone, `Oi, ${m.nome.split(' ')[0]}! `))}">WhatsApp</a>` : ''}${membros.some(x => x.membro_id === m.id) ? `<button class="btn peq" data-medit="${m.id}">Editar</button>` : ''}${m.id !== c.lider_id ? `<button class="btn peq" data-tirar="${m.id}">Retirar</button>` : ''}</div>`; }).join('')}</div>` : '<p class="mut">Ninguém nesta célula ainda. Toque em "+ Adicionar membro".</p>'}</section>
+              ${m.telefone && m.id !== eu.id ? (() => { const tok = !m.ativado && (membros.find(x => x.membro_id === m.id) || {}).convite_token;
+                return tok ? `<a class="btn zap peq" target="_blank" rel="noopener" href="${esc(zap(m.telefone, msgConv(m, tok)))}">Enviar convite</a>`
+                  : `<a class="btn zap peq" target="_blank" rel="noopener" href="${esc(zap(m.telefone, `Oi, ${m.nome.split(' ')[0]}! `))}">WhatsApp</a>`; })() : ''}${membros.some(x => x.membro_id === m.id) ? `<button class="btn peq" data-medit="${m.id}">Editar</button>` : ''}${m.id !== c.lider_id ? `<button class="btn peq" data-tirar="${m.id}">Retirar</button>` : ''}</div>`; }).join('')}</div>` : '<p class="mut">Ninguém nesta célula ainda. Toque em "+ Adicionar membro".</p>'}</section>
         <section class="card" style="margin-top:12px"><div class="linha-acoes" style="justify-content:space-between"><h3 style="margin:0">📋 Encontros</h3>${c.lider_id === eu.id ? '<a class="btn pri peq" href="index.html#celqr">QR de presença</a>' : ''}</div><p class="mut" style="font-size:13px">Cada um marca a presença lendo o QR do líder no app (Minha célula → Marcar presença). O líder também pode marcar à mão.</p>
           ${r.es.length ? `<div class="lista">${r.es.map(e => `<div class="item" style="cursor:default"><span class="dot">${new Date(e.data + 'T12:00').getDate()}</span><span style="flex:1"><b>${new Date(e.data + 'T12:00').toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'short' })}</b><br><span class="mut">${e.presentes.length} presentes${(e.visitantes || []).length ? ' · ' + e.visitantes.length + ' visitante(s): ' + e.visitantes.map(v => esc(v.nome)).join(', ') : ''}</span></span><button class="btn peq" data-encd="${e.data}">✏️ Editar presença</button></div>`).join('')}</div>` : '<p class="mut">Nenhum encontro registrado ainda.</p>'}</section>
         ${formCel(c)}`;
@@ -2052,10 +2056,36 @@
   function alAcomp(id) {
     const a = (dshAL || []).find(x => x.id === id); if (!a) return;
     abrirModal(`<div class="dsh-jan"><h2><span class="dsh-al ${a.cat}"><span class="ic"><i class="tt-ic" data-i="${a.ic}" aria-hidden="true"></i></span></span>${a.t}</h2><p class="mut">${a.s}</p>
-      ${a.det.length ? `<div class="dsh-lt">${a.det.slice(0, 30).map(([q, t]) => `<div>${t}<small>${q}</small></div>`).join('')}</div>${a.det.length > 30 ? `<p class="mut">+${a.det.length - 30}</p>` : ''}` : ''}
+      ${a.det.length ? `<div class="dsh-lt">${a.det.slice(0, 30).map(([q, t, mid]) => `<div>${t}<small>${q}</small>${mid ? `<span class="dsh-nts" data-nts="${esc(mid)}"></span><span class="dsh-ntac"><button type="button" class="btn peq" data-ntnova="${esc(mid)}">Anotar</button></span>` : ''}</div>`).join('')}</div>${a.det.length > 30 ? `<p class="mut">+${a.det.length - 30}</p>` : ''}` : ''}
       <div class="linha-acoes" style="justify-content:flex-end;margin-top:14px"><button type="button" class="btn" data-fechar>Voltar</button><button type="button" class="btn sec" data-ciente2>Ciente</button>${a.bts.map(alBt).join('')}</div></div>`);
     const m = $('modalCorpo'); alAcoes(m);
     m.querySelector('[data-ciente2]').onclick = () => { fecharModal(); alOk(id); };
+    const mids = [...new Set(a.det.slice(0, 30).map(x => x[2]).filter(Boolean))];
+    if (mids.length) ntLigar(m, mids);
+  }
+  // 1.52: notas de acompanhamento por pessoa (SQL 40). Vê: quem escreveu, pastor da unidade, presidente e admin.
+  async function ntLigar(m, mids) {
+    const dt = x => new Date(x).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+    const carregar = async () => {
+      const { data, error } = await sb.rpc('acomp_notas_de', { p_membros: mids });
+      if (error) { m.querySelectorAll('[data-nts]').forEach(el => el.innerHTML = /acomp_notas/i.test(error.message) ? '<small>Rode o SQL 40 para usar as anotações.</small>' : ''); return; }
+      const por = new Map(); (data || []).forEach(n => { if (!por.has(n.membro_id)) por.set(n.membro_id, []); por.get(n.membro_id).push(n); });
+      m.querySelectorAll('[data-nts]').forEach(el => { const ns = por.get(el.dataset.nts) || [];
+        el.innerHTML = ns.map(n => `<span class="dsh-nt"><b>${dt(n.criado_em)} · ${esc(String(n.autor || '').split(' ')[0])}:</b> ${esc(n.texto)}${n.editado_em ? ' <em>(editada)</em>' : ''}${n.meu ? ` <button type="button" class="lk" data-nted="${n.id}">Editar</button> <button type="button" class="lk" data-ntdel="${n.id}">Excluir</button>` : ''}</span>`).join('');
+        ns.filter(n => n.meu).forEach(n => { el.querySelector(`[data-nted="${n.id}"]`).onclick = () => form(el.dataset.nts, n); el.querySelector(`[data-ntdel="${n.id}"]`).onclick = async () => {
+          if (!confirm('Excluir esta anotação?')) return; const { error: e } = await sb.rpc('acomp_nota_excluir', { p_id: n.id }); if (e) return alert(e.message); carregar(); }; }); });
+    };
+    const form = (mid, n) => { const ac = m.querySelector(`[data-ntnova="${mid}"]`).parentElement;
+      ac.innerHTML = `<span class="dsh-ntf"><textarea maxlength="500" placeholder="Ex.: liguei, está doente, volta semana que vem">${esc(n ? n.texto : '')}</textarea><span class="linha-acoes"><button type="button" class="btn peq pri" data-s>Salvar</button><button type="button" class="btn peq" data-c>Cancelar</button></span></span>`;
+      const ta = ac.querySelector('textarea'); ta.focus();
+      const volta = () => { ac.innerHTML = `<button type="button" class="btn peq" data-ntnova="${esc(mid)}">Anotar</button>`; ac.firstChild.onclick = () => form(mid); };
+      ac.querySelector('[data-c]').onclick = volta;
+      ac.querySelector('[data-s]').onclick = async () => { const t = ta.value.trim(); if (!t) return ta.focus();
+        const { error } = await sb.rpc('acomp_nota_salvar', { p_id: n ? n.id : null, p_membro: mid, p_texto: t });
+        if (error) return alert(/acomp_nota/i.test(error.message) ? 'Rode o SQL 40 no Supabase.' : error.message); volta(); carregar(); };
+    };
+    m.querySelectorAll('[data-ntnova]').forEach(b => b.onclick = () => form(b.dataset.ntnova));
+    carregar();
   }
   function alToast(a) {
     let z = $('dshToasts'); if (!z) { z = document.createElement('div'); z.id = 'dshToasts'; z.className = 'dsh-toasts'; document.body.appendChild(z); }
@@ -2163,18 +2193,18 @@
     // hoje
     if (vInf && ultHoje && comAlerta.length) A('cuidesp', 'hoje', 'alert', comAlerta.length + ' criança(s) com cuidado especial presente(s)', nomes(comAlerta, 'nome'), comAlerta.map(x => x.nome).join(), [B('Abrir leitor de QR', 'data-aba="sala"')], comAlerta.map(x => [esc(x.turma || 'Sem turma'), esc(x.nome)]));
     if (pedCel.length) A('pedcel', 'hoje', 'mail', pedCel.length === 1 ? `${esc(pedCel[0].membro)} quer entrar na célula` : pedCel.length + ' pedidos para entrar na célula', pedCel.map(p => esc(String(p.membro).split(' ')[0]) + ' → ' + esc(p.celula)).slice(0, 2).join(' · ') + (pedCel.length > 2 ? ' · +' + (pedCel.length - 2) : ''), pedCel.map(p => p.id).join(), [B('Responder', 'data-ir="[data-resp]"', 1)], pedCel.map(p => [esc(p.celula), esc(p.membro)]));
-    if (recem.length) A('recem', 'hoje', 'sprout', recem.length + ' pessoa(s) nova(s) chegando', nomes(recem, 'nome') + ' · faça o primeiro contato', recem.map(p => p.id).join(), [B('Ver', `data-et="${esc(recem[0].et.find(e => !e.feito).titulo)}"`)], recem.map(p => [diasDesde(p.criado) ? 'Chegou ontem' : 'Chegou hoje', esc(p.nome)]));
+    if (recem.length) A('recem', 'hoje', 'sprout', recem.length + ' pessoa(s) nova(s) chegando', nomes(recem, 'nome') + ' · faça o primeiro contato', recem.map(p => p.id).join(), [B('Ver', `data-et="${esc(recem[0].et.find(e => !e.feito).titulo)}"`)], recem.map(p => [diasDesde(p.criado) ? 'Chegou ontem' : 'Chegou hoje', esc(p.nome), p.id]));
     // 1.48: dia de célula → abrir o QR de presença
     const hzHoje = c => { const d = new Date().getDay(), hs = (c.horarios || []).length ? c.horarios : (c.dia_semana != null && c.hora ? [{ d: c.dia_semana, h: String(c.hora).slice(0, 5) }] : []); return hs.filter(h => h.d === d).map(h => h.h).sort()[0]; };
     if (lider) minhas.filter(c => hzHoje(c) && (encDe(c.id)[0] || {}).data !== dMenos(0)).forEach(c => A('hojecel_' + c.id, 'hoje', 'clipboard', `Encontro hoje às ${esc(hzHoje(c))}`, `${esc(c.nome)} · abra o QR de presença na hora do encontro`, dMenos(0), [B('Abrir QR de presença', 'data-href="index.html#celqr"', 1)]));
     if (lider) minhas.filter(c => semRel.includes(c) && !hzHoje(c)).forEach(c => A('pres_' + c.id, 'hoje', 'clipboard', `Presença da ${esc(c.nome)}`, 'Nenhum encontro lançado nos últimos 8 dias', (encDe(c.id)[0] || {}).data || '-', [B('Lançar presença', 'data-aba="celulas"', 1)]));
     if (pastoral) {
-      const par = []; pess.forEach(p => { const f = p.et.find(e => !e.feito); if (f && (diasDesde(p.criado) ?? 0) >= 2) par.push([esc(f.titulo), esc(p.nome) + ' · há ' + (diasDesde(p.criado) ?? 0) + ' dias']); });
+      const par = []; pess.forEach(p => { const f = p.et.find(e => !e.feito); if (f && (diasDesde(p.criado) ?? 0) >= 2) par.push([esc(f.titulo), esc(p.nome) + ' · há ' + (diasDesde(p.criado) ?? 0) + ' dias', p.id]); });
       if (integParados) A('integ', 'hoje', 'sprout', integParados + ' pessoa(s) parada(s) na Integração', 'Há 2 dias ou mais na mesma etapa', integParados, [B('Ver', 'data-ir="#dshInt"')], par);
       if (!lider && semRel.length) A('celsem', 'hoje', 'home', semRel.length + ' célula(s) sem encontro lançado', nomes(semRel, 'nome'), semRel.map(c => c.id).join(), [B('Ver células', 'data-aba="celulas"')], semRel.map(c => [encDe(c.id)[0] ? 'Último: ' + dataBR(encDe(c.id)[0].data) : 'Nenhum lançado', esc(c.nome)]));
-      if (ausentes.length) A('aus', 'hoje', 'trenddown', ausentes.length + ' faltaram 3 encontros seguidos', nomes(ausentes, 'nome'), ausentes.map(p => p.id).join(), [B('Ver lista', 'data-ir="#dshAus"')], ausentes.map(p => [esc(p.cel), esc(p.nome)]));
+      if (ausentes.length) A('aus', 'hoje', 'trenddown', ausentes.length + ' faltaram 3 encontros seguidos', nomes(ausentes, 'nome'), ausentes.map(p => p.id).join(), [B('Ver lista', 'data-ir="#dshAus"')], ausentes.map(p => [esc(p.cel), esc(p.nome), p.id]));
       if ((ora || []).length) A('ora', 'hoje', 'heart', (ora || []).length + ' pedido(s) de oração novo(s)', 'Aguardando a liderança', (ora || []).map(x => x.id).join(), [B('Ver', 'data-aba="oracao"')]);
-      if (discPar.length) A('disc', 'hoje', 'disc', discPar.length + ' discipulado(s) parado(s)', 'Sem encontro há 15 dias ou mais', discPar.map(x => x.discipulo).join(), [B('Ver', 'data-aba="discipulado"')], discPar.map(x => [x.ultimo ? 'Último: ' + dataBR(x.ultimo) : 'Sem encontro', esc(x.discipulo)]));
+      if (discPar.length) A('disc', 'hoje', 'disc', discPar.length + ' discipulado(s) parado(s)', 'Sem encontro há 15 dias ou mais', discPar.map(x => x.discipulo).join(), [B('Ver', 'data-aba="discipulado"')], discPar.map(x => [x.ultimo ? 'Último: ' + dataBR(x.ultimo) : 'Sem encontro', esc(x.discipulo), x.discipulo_id]));
       if (convites) A('conv', 'hoje', 'feather', convites + ' convite(s) não aceito(s)', 'Cadastrados há 2 dias ou mais sem entrar no app', convites, [B('Ver e reenviar', 'data-aba="membros"')]);
     }
     if (souAdmin && (errs || []).length) A('erros', 'hoje', 'pulse', (errs || []).length + ' erro(s) do app em aberto', 'Painel → Saúde', (errs || []).length, [B('Ver', 'data-aba="saude"')]);
