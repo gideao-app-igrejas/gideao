@@ -1038,10 +1038,10 @@
     app.innerHTML = `<div class="pg-topo"><a class="voltar" href="#inicio" aria-label="Voltar">${IC.volta}</a><span class="onde">Planos de leitura</span><span style="width:44px"></span></div>
       ${st ? `<section class="semanal">
         <div class="topo2"><div><p class="rot">SEU PLANO</p><p class="num">${esc(st.pl.titulo)}</p></div></div>
-        <div class="barra ouro" style="background:#2C3B52"><i style="width:${pct(st.feitos, st.n)}%"></i></div>
+        <div class="barra ouro semanal-barra"><i style="width:${pct(st.feitos, st.n)}%"></i></div>
         <p class="dica">Dia ${st.dia} de ${st.D} · ${st.feitos} de ${st.n} concluídas · término previsto em ${dataBR(st.fim)}</p>
       </section>
-      ${st.atrasados > st.porDia ? `<div class="card" style="margin-bottom:14px;border-color:#F3DFA6;background:#FFF8EA"><b>Você tem ${st.atrasados} leituras atrasadas.</b> Tudo bem! Continue de onde parou, ou recomece o plano a partir de hoje sem perder o que já leu.
+      ${st.atrasados > st.porDia ? `<div class="card aviso-atraso"><b>Você tem ${st.atrasados} leituras atrasadas.</b> Tudo bem! Continue de onde parou, ou recomece o plano a partir de hoje sem perder o que já leu.
         <div class="linha-acoes" style="margin-top:10px"><button class="btn peq" id="plRecomecar">Recomeçar a partir de hoje</button></div></div>` : ''}
       <div class="secao-t"><h2>${st.pend.length ? 'Para hoje' : 'Plano concluído! 🎉'}</h2></div>
       <div class="caminho" id="plHoje">${st.hoje.map(linhaItem).join('')}</div>

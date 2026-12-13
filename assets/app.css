@@ -1449,3 +1449,9 @@ html[data-tema="escuro"] .dsh-al.hoje .ic,html[data-tema="escuro"] .dsh-res .ch.
 .pq-topo b{display:block;font-size:16px}.pq-topo small{color:var(--mut);font-size:12.5px}
 .pq-ok,.pq-msg{text-align:center;padding:26px 18px}.pq-ok h1,.pq-msg h1{margin:8px 0 6px}
 .pq-ic{width:64px;height:64px;border-radius:50%;margin:0 auto;display:grid;place-items:center;background:#E8F7F1;color:var(--ok)}
+
+/* 1.49 */
+.aviso-atraso{margin-bottom:14px;border-color:#F3DFA6;background:#FFF8EA;color:#5A4410}
+html[data-tema="creme"] .aviso-atraso{background:#FBF0D6;border-color:#E6CF95}
+html[data-tema="escuro"] .aviso-atraso{background:#2A2414;border-color:#4A3F22;color:#F1E2B8}
+.semanal .barra.semanal-barra{background:rgba(255,255,255,.22)}
