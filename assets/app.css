@@ -1518,3 +1518,22 @@ html[data-tema="escuro"] .esc-ch.confirmado,html[data-tema="escuro"] .esc-st.con
 html[data-tema="escuro"] .esc-ch.pendente,html[data-tema="escuro"] .esc-st.pendente{background:#33280F;border-color:#5C4A1C;color:#F2C86B}
 html[data-tema="escuro"] .esc-ch.recusado,html[data-tema="escuro"] .esc-st.recusado{background:#3A1A1A;border-color:#6B2B2B;color:#F0A0A0}
 html[data-tema="escuro"] .esc-fn-t small.falta{color:#F59E6B}
+
+/* 1.54 · administradores da igreja (Igrejas → Editar) e indisponibilidade na escala */
+.ie-adm{margin:12px 0}
+.ie-adm-l{display:flex;flex-direction:column;gap:6px;margin-bottom:8px}
+.ie-adm-i{align-items:center;padding:8px 10px;border:1px solid var(--lin);border-radius:10px}
+.ie-adm-i .pill{margin-left:4px}
+.ie-adm-ok{margin:8px 0;border-color:var(--ok)}
+.ie-adm-n>summary{list-style:none;display:inline-flex}
+.ie-adm-n>summary::-webkit-details-marker{display:none}
+.ie-adm-n[open]>summary{display:none}
+.esc-ch.ind{box-shadow:inset 0 0 0 2px #E0A100}
+.esc-ch small{font-size:11px;font-weight:700;opacity:.85}
+.ind-card{margin-top:14px}
+.ind-it{padding:8px 0;border-bottom:1px solid var(--lin)}
+.ind-it:last-of-type{border-bottom:0}
+.ind-av{margin:6px 0 0;font-size:13px}
+.ind-f{align-items:end;margin-top:10px}
+#indNovo{margin-top:8px}
+html[data-tema="escuro"] .esc-ch.ind{box-shadow:inset 0 0 0 2px #B8860B}

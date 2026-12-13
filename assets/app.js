@@ -1197,7 +1197,7 @@
   // ---------------- vida da igreja: recados (com aviso de novo), agenda, oração e testemunhos ----------------
   let souAniversariante = false, nParabens = 0;
   let recados = null, recadosLidos = new Set(), agendaIg = null, minhaCel = null, meusPassos = null, meuDisc = null, meusPedidos = [], meuPerfil = null;
-  var minhasEsc = [], escResp = false, refazPainel = null; // 1.53 · escala de serviço
+  var minhasEsc = [], escResp = false, refazPainel = null, minhasInd = null; // 1.53 · escala de serviço · 1.54 indisponibilidade
   async function carregarIgrejaVida() {
     const [r, l, a, ce, ps, dc] = await Promise.all([
       sb.from('recados').select('*').order('publicar_em', { ascending: false }).limit(50),
@@ -1207,8 +1207,9 @@
       sb.rpc('integracao_situacao', { p_membro: membro.id }),
       sb.rpc('meu_discipulado')
     ]);
-    const [pv, pf, me, er] = await Promise.all([sb.rpc('vinculo_pedidos_lista'), sb.rpc('meu_perfil'), sb.rpc('minhas_escalas'), sb.rpc('esc_entra')]);
+    const [pv, pf, me, er, mi] = await Promise.all([sb.rpc('vinculo_pedidos_lista'), sb.rpc('meu_perfil'), sb.rpc('minhas_escalas'), sb.rpc('esc_entra'), sb.rpc('minhas_indisp')]);
     if (!me.error) minhasEsc = me.data || [];
+    minhasInd = mi.error ? null : mi.data;
     if (!er.error) { const r0 = escResp; escResp = er.data === true; if (r0 !== escResp && refazPainel) refazPainel(); }
     if (!pv.error) meusPedidos = (pv.data || []).filter(x => x.e_comigo && x.status === 'pendente');
     if (!pf.error) meuPerfil = (pf.data || [])[0] || null;
@@ -1276,7 +1277,7 @@
     const v = (id, ok) => { const el = $(id); if (el) el.classList.toggle('oculto', !ok); };
     v('mtCel', !!minhaCel); if (minhaCel && $('mtCelN')) $('mtCelN').textContent = minhaCel.sou_lider ? 'Minha célula (líder)' : 'Minha célula';
     v('mtDisc', !!meuDisc);
-    v('mtEsc', !!((minhasEsc || []).length || escResp));
+    v('mtEsc', !!((minhasEsc || []).length || escResp || (minhasInd && (minhasInd.dep || (minhasInd.itens || []).length))));
     v('mtPassos', !!(meusPassos && meusPassos.length && meusPassos.some(x => !x.feito)));
     v('mtSala', !!soEquipeInfantil());
   }
@@ -1522,8 +1523,9 @@
   async function escalasTela() {
     const T = 'Minhas escalas';
     if (!app.querySelector('.esc-lista')) app.innerHTML = topoIg(T) + '<p class="mut">Carregando…</p>';
-    const { data, error } = await sb.rpc('minhas_escalas');
+    const [{ data, error }, mi] = await Promise.all([sb.rpc('minhas_escalas'), sb.rpc('minhas_indisp')]);
     if (location.hash !== '#escalas') return;
+    minhasInd = mi.error ? null : mi.data;
     if (error) { app.innerHTML = topoIg(T) + '<h1>📋 Minhas escalas</h1><p class="mut">A escala ainda não está disponível na sua igreja.</p>'; return; }
     minhasEsc = data || []; pintarMenuIg();
     const ST = { pendente: ['⏳', 'Falta confirmar', 'pendente'], confirmado: ['✓', 'Confirmado', 'confirmado'], recusado: ['✗', 'Você avisou que não pode', 'recusado'] };
@@ -1537,7 +1539,8 @@
     app.innerHTML = topoIg(T) + `<h1>📋 Minhas escalas</h1>
       <p class="mut">${minhasEsc.length ? (pend ? `${pend === 1 ? '1 escala espera' : pend + ' escalas esperam'} a sua resposta.` : 'Tudo respondido. Obrigado por servir!') : 'Você não está em nenhuma escala por enquanto.'}</p>
       ${escResp ? '<p><a class="btn peq" href="admin.html?aba=escala">Montar a escala do meu departamento</a></p>' : ''}
-      <div class="esc-lista">${minhasEsc.map(card).join('')}</div>`;
+      <div class="esc-lista">${minhasEsc.map(card).join('')}</div>${indHtml()}`;
+    indLigar();
     const responder = async (b, sim) => { let mot = null;
       if (!sim) { mot = prompt('Tudo bem! Quer dizer o motivo para o responsável? (opcional)'); if (mot === null) return; }
       b.disabled = true;
@@ -1546,6 +1549,39 @@
       escalasTela(); };
     app.querySelectorAll('[data-esim]').forEach(b => b.onclick = () => responder(b, true));
     app.querySelectorAll('[data-enao]').forEach(b => b.onclick = () => responder(b, false));
+  }
+  // 1.54 · "Não posso servir nestas datas": só o membro vê o motivo; o responsável vê "indisponível"
+  const diaCurto = d => new Date(d + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' });
+  let indEdit = null;
+  function indHtml() {
+    if (!minhasInd || !(minhasInd.dep || minhasEsc.length || (minhasInd.itens || []).length)) return '';
+    const its = minhasInd.itens || [], e = indEdit && indEdit !== 'novo' ? its.find(x => x.id === indEdit) : null, h = hojeISO();
+    const form = indEdit ? `<form id="indF" class="grade ind-f"><div><label for="indDe">De</label><input id="indDe" type="date" required min="${h}" value="${esc(e ? e.de : '')}"></div>
+        <div><label for="indAte">Até</label><input id="indAte" type="date" min="${h}" value="${esc(e ? e.ate : '')}"></div>
+        <div style="grid-column:1/-1"><label for="indMot">Motivo (só você vê, opcional)</label><input id="indMot" maxlength="100" value="${esc(e ? e.motivo || '' : '')}" placeholder="Ex.: viagem, plantão"></div>
+        <div class="linha-acoes" style="grid-column:1/-1"><button class="btn pri peq">Salvar</button><button type="button" class="btn peq" id="indCanc">Cancelar</button></div></form>` : '';
+    const per = x => x.de === x.ate ? esc(diaCurto(x.de)) : esc(diaCurto(x.de)) + ' até ' + esc(diaCurto(x.ate));
+    return `<section class="card ind-card"><h2 style="margin-top:0">📅 Datas em que não posso servir</h2>
+      <p class="mut" style="margin-top:0">Marque viagens, plantões e outros dias. Quem monta a escala vê só que você está indisponível. O motivo fica só com você.</p>
+      ${its.map(x => `<div class="ind-it"><div class="linha-acoes" style="align-items:center"><span style="flex:1"><b>${per(x)}</b>${x.motivo ? ` <span class="mut">· ${esc(x.motivo)}</span>` : ''}</span>
+        <button type="button" class="btn peq" data-inded="${x.id}">Editar</button><button type="button" class="btn peq perigo" data-inddel="${x.id}">Excluir</button></div>
+        ${(x.escalas || []).length ? `<p class="aviso-atraso ind-av">⚠️ Você já está escalado(a) nessas datas: ${x.escalas.map(esc).join('; ')}. Use “Não posso” na escala acima para avisar o responsável.</p>` : ''}</div>`).join('')
+        || (indEdit ? '' : '<p class="mut">Nenhuma data marcada.</p>')}
+      ${form || '<button type="button" class="btn peq" id="indNovo">+ Marcar datas</button>'}</section>`;
+  }
+  function indLigar() {
+    const q = s => app.querySelectorAll(s);
+    if ($('indNovo')) $('indNovo').onclick = () => { indEdit = 'novo'; escalasTela(); };
+    if ($('indCanc')) $('indCanc').onclick = () => { indEdit = null; escalasTela(); };
+    q('[data-inded]').forEach(b => b.onclick = () => { indEdit = b.dataset.inded; escalasTela(); });
+    q('[data-inddel]').forEach(b => b.onclick = async () => { if (!confirm('Excluir estas datas?')) return;
+      const { error } = await sb.rpc('indisp_excluir', { p_id: b.dataset.inddel }); if (error) return alert(error.message);
+      if (indEdit === b.dataset.inddel) indEdit = null; escalasTela(); });
+    if ($('indDe')) { $('indDe').onchange = () => { if (!$('indAte').value || $('indAte').value < $('indDe').value) $('indAte').value = $('indDe').value; }; }
+    if ($('indF')) $('indF').onsubmit = async ev => { ev.preventDefault(); const bt = ev.target.querySelector('button'); bt.disabled = true;
+      const { error } = await sb.rpc('indisp_salvar', { p_id: indEdit === 'novo' ? null : indEdit, p_de: $('indDe').value, p_ate: $('indAte').value || $('indDe').value, p_motivo: $('indMot').value });
+      if (error) { bt.disabled = false; return alert('Não foi possível salvar: ' + error.message); }
+      indEdit = null; escalasTela(); };
   }
   async function agendaTela() {
     if (agendaIg === null) await carregarIgrejaVida();

@@ -728,9 +728,11 @@
           <div><label for="ieP">Plano</label><input id="ieP" maxlength="40" value="${esc(r.plano)}" placeholder="Ex.: básico, completo"></div><div><label for="ieV">Vencimento</label><input id="ieV" type="date" value="${r.vencimento || ''}"></div></div>
         <p class="mut" style="font-size:13px">Suspensa ou cancelada: ninguém da igreja acessa a área da igreja até você reativar. Teste e ativa funcionam normalmente.</p>
         <label>Recursos ligados para esta igreja</label><div class="perms">${MODULOS.map(([k, t]) => `<label class="perm"><input type="checkbox" value="${k}" ${(r.recursos_off || []).includes(k) ? '' : 'checked'}><span><b>${esc(t)}</b></span></label>`).join('')}</div>
+        <div id="ieAdm" class="ie-adm"><p class="mut">Carregando administradores…</p></div>
         <div class="grade"><div><label for="ieR">Responsável (contrato)</label><input id="ieR" maxlength="120" value="${esc(r.responsavel)}"></div><div><label for="ieT">WhatsApp do responsável</label><input id="ieT" inputmode="tel" value="${esc(r.responsavel_tel ? telefoneFormatado(r.responsavel_tel) : '')}"></div></div>
         <label for="ieO">Observações internas (só você vê)</label><textarea id="ieO" maxlength="2000" style="min-height:70px">${esc(r.obs_plataforma)}</textarea>
         <p class="erro" id="ieErro"></p><div class="linha-acoes"><button class="btn pri" id="ieSalvar">Salvar</button><button class="btn" data-fechar>Cancelar</button></div>`);
+      admIgreja(r);
       $('ieSalvar').onclick = async () => {
         const off = [...document.querySelectorAll('#modalCorpo .perm input')].filter(x => !x.checked).map(x => x.value), sit = $('ieS').value;
         if (['suspensa', 'cancelada'].includes(sit) && sit !== r.situacao && !confirm(`Deixar ${r.nome} como ${sit}? Os membros perdem o acesso à área da igreja.`)) return;
@@ -748,6 +750,39 @@
     };
   }
 
+
+  // 1.54 · administradores da igreja (dono da plataforma convida e reenvia o link)
+  async function admIgreja(r) {
+    const box = $('ieAdm'); if (!box) return;
+    const { data, error } = await sb.rpc('super_admins', { p_igreja: r.id });
+    if (!$('ieAdm')) return;
+    if (error) { box.innerHTML = `<p class="erro">Administradores: ${esc(error.message)}. Rode o 42_super_admins.sql.</p>`; return; }
+    const msg = (nome, link) => `Olá, ${nome.split(' ')[0]}! 🙏 Você foi convidado(a) para ser administrador(a) da ${r.nome} no Gideão. Acesse pelo link abaixo, confirme seu nome e crie sua senha:\n${link}`;
+    box.innerHTML = `<label>Administradores da igreja</label>
+      <div class="ie-adm-l">${(data || []).map(a => `<div class="linha-acoes ie-adm-i"><span style="flex:1"><b>${esc(a.nome)}</b> <span class="mut">${esc(a.telefone ? telefoneFormatado(a.telefone) : 'sem WhatsApp')}</span>
+        ${a.ativado ? '<span class="pill ok">com acesso</span>' : '<span class="pill pend">convite pendente</span>'}</span>${!a.ativado && a.telefone ? `<button type="button" class="btn peq" data-iareenv="${a.id}">Reenviar convite</button>` : ''}</div>`).join('') || '<p class="mut">Nenhum administrador.</p>'}</div>
+      <div id="ieAdmLink"></div>
+      <details class="ie-adm-n"><summary class="btn peq">+ Convidar administrador</summary>
+        <div class="grade" style="align-items:end;margin-top:8px"><div><label for="iaN">Nome</label><input id="iaN" maxlength="120"></div><div><label for="iaT">WhatsApp</label><input id="iaT" inputmode="tel" placeholder="(21) 99999-9999"></div>
+        <div><button type="button" class="btn pri" id="iaOk" style="width:100%">Convidar</button></div></div>
+        <p class="mut" style="font-size:13px;margin:6px 0 0">Se o número já estiver cadastrado nesta igreja, a pessoa passa a ser administradora.</p><p class="erro" id="iaErro"></p></details>`;
+    const mostrar = (nome, tel, tok) => { const link = linkConvite(tok);
+      $('ieAdmLink').innerHTML = `<div class="card ie-adm-ok"><p style="margin:0 0 6px">Link de primeiro acesso de <b>${esc(nome)}</b>:</p><input readonly value="${esc(link)}" onclick="this.select()">
+        <div class="linha-acoes" style="margin-top:8px"><a class="btn zap peq" target="_blank" rel="noopener" href="${esc(zap(tel, msg(nome, link)))}">Enviar no WhatsApp</a><button type="button" class="btn peq" id="iaCp">Copiar link</button></div></div>`;
+      $('iaCp').onclick = async () => { try { await navigator.clipboard.writeText(link); alertaRapido('Link copiado ✓'); } catch (e) {} }; };
+    box.querySelectorAll('[data-iareenv]').forEach(b => b.onclick = async () => { const a = data.find(x => x.id === b.dataset.iareenv);
+      if (!confirm(`Gerar um novo link para ${a.nome}? O link anterior deixa de funcionar.`)) return;
+      b.disabled = true; const { data: tok, error: er } = await sb.rpc('super_novo_convite', { p_membro: a.id }); b.disabled = false;
+      if (er) return alert(er.message); mostrar(a.nome, a.telefone, tok); });
+    $('iaOk').onclick = async () => { const nome = $('iaN').value.trim(), tel = telefoneLimpo($('iaT').value);
+      if (nome.length < 2) return ($('iaErro').textContent = 'Informe o nome.');
+      if (!tel) return ($('iaErro').textContent = 'Telefone inválido. Use DDD + número.');
+      $('iaOk').disabled = true; const { data: tok, error: er } = await sb.rpc('super_convidar_admin', { p_igreja: r.id, p_nome: nome, p_tel: tel });
+      if (!$('iaOk')) return; $('iaOk').disabled = false;
+      if (er) return ($('iaErro').textContent = er.message);
+      await admIgreja(r); telaIgrejas();
+      if (tok) mostrar(nome, tel, tok); else alertaRapido(nome + ' agora é administrador(a) ✓'); };
+  }
 
   // ---------- 📣 Recados: para a igreja toda (admin / permissão "avisos") ou para os liderados (líder) ----------
   const dataHora = iso => new Date(iso).toLocaleString('pt-BR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -936,7 +971,11 @@
     const diaTxt = iso => { const d = new Date(iso); return DIAS_S[d.getDay()].slice(0, 3) + ' ' + d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' · ' + hm(iso); };
     const ocupado = (mid, ev) => { const t = new Date(ev.inicio).getTime();
       return D.itens.some(i => i.membro_id === mid && i.status !== 'recusado' && Math.abs(new Date((D.eventos.find(e => e.id === i.evento_id) || {}).inicio).getTime() - t) < 3 * 36e5); };
-    const chip = (i, pos) => `<span class="esc-ch ${i.status}" title="${ST_ESC[i.status][1]}${i.motivo ? ': ' + esc(i.motivo) : ''}">${ST_ESC[i.status][0]} ${esc(i.nome)}${pos ? `<button type="button" class="esc-x" data-itdel="${i.id}" aria-label="Tirar da escala">×</button>` : ''}</span>`;
+    // 1.54: a pessoa marcou que não pode servir nesse dia (só a data; o motivo é dela)
+    const diaLocal = iso => { const d = new Date(iso), p2 = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); };
+    const indisp = (mid, ev) => { if (!ev) return false; const d = diaLocal(ev.inicio); return (D.indisp || []).some(x => x.membro_id === mid && x.de <= d && d <= x.ate); };
+    const chip = (i, pos) => { const ind = i.status !== 'recusado' && indisp(i.membro_id, D.eventos.find(e => e.id === i.evento_id));
+      return `<span class="esc-ch ${i.status}${ind ? ' ind' : ''}" title="${ST_ESC[i.status][1]}${i.motivo ? ': ' + esc(i.motivo) : ''}${ind ? ' · marcou que não pode nesta data' : ''}">${ST_ESC[i.status][0]} ${esc(i.nome)}${ind ? ' <small>indisponível</small>' : ''}${pos ? `<button type="button" class="esc-x" data-itdel="${i.id}" aria-label="Tirar da escala">×</button>` : ''}</span>`; };
     const tit = MESES_N[escMes.getMonth()] + ' de ' + escMes.getFullYear();
 
     const htmlMes = () => {
@@ -949,7 +988,7 @@
           return `<div class="esc-dep"><b>${esc(d.nome)}</b>${d.funcoes.map(f => {
             const its = D.itens.filter(i => i.evento_id === e.id && i.funcao_id === f.id), ok = its.filter(i => i.status !== 'recusado').length;
             const opts = d.posso && futuro ? d.membros.filter(m => !its.some(i => i.membro_id === m.id && i.status !== 'recusado'))
-              .map(m => `<option value="${m.id}">${esc(m.nome)}${ocupado(m.id, e) ? ' (já escalado neste horário)' : ''}</option>`).join('') : '';
+              .map(m => `<option value="${m.id}">${esc(m.nome)}${indisp(m.id, e) ? ' (indisponível nesta data)' : ocupado(m.id, e) ? ' (já escalado neste horário)' : ''}</option>`).join('') : '';
             return `<div class="esc-fn"><span class="esc-fn-t">${esc(f.nome)} <small class="${ok < f.vagas ? 'falta' : ''}">${ok}/${f.vagas}</small></span><span class="esc-ps">${its.map(i => chip(i, d.posso && futuro)).join('')}
               ${d.posso && futuro ? `<select class="esc-add" data-ev="${e.id}" data-fn="${f.id}" aria-label="Escalar em ${esc(f.nome)}"><option value="">+ escalar…</option>${opts}</select>` : ''}</span></div>`; }).join('')}</div>`;
         }).join('');
@@ -960,7 +999,7 @@
       return `<div class="linha-acoes esc-nav"><button class="btn peq" data-mes="-1" aria-label="Mês anterior">‹</button><b class="esc-mes">${tit}</b><button class="btn peq" data-mes="1" aria-label="Próximo mês">›</button>
         ${ativos.length > 1 ? `<select id="escFDep" aria-label="Departamento"><option value="">Todos os departamentos</option>${ativos.map(d => `<option value="${d.id}" ${escDep === d.id ? 'selected' : ''}>${esc(d.nome)}</option>`).join('')}</select>` : ''}
         <span style="flex:1"></span><button class="btn peq" id="escGerar">Gerar cultos do mês</button><button class="btn peq" id="escCopiar">Copiar do mês anterior</button><button class="btn pri peq" id="escNovo">+ Culto avulso</button></div>
-        <p class="mut esc-leg">⏳ falta confirmar · ✓ confirmou · ✗ não pode (passe o mouse para ver o motivo)</p>
+        <p class="mut esc-leg">⏳ falta confirmar · ✓ confirmou · ✗ não pode (passe o mouse para ver o motivo) · <b>indisponível</b> = a pessoa marcou que não pode nesta data</p>
         ${D.eventos.length ? D.eventos.map(evHtml).join('') : `<div class="card"><p class="mut" style="margin:0">Nenhum culto em ${tit}. ${D.fixos.some(f => f.ativo) ? 'Clique em "Gerar cultos do mês".' : 'Cadastre os cultos fixos (aba Cultos fixos) ou crie um culto avulso.'}</p></div>`}`;
     };
 
@@ -1013,7 +1052,10 @@
     q('.esc-add').forEach(sel => sel.onchange = async () => { if (!sel.value) return; sel.disabled = true;
       const { data, error } = await sb.rpc('esc_por', { p_evento: sel.dataset.ev, p_funcao: sel.dataset.fn, p_membro: sel.value });
       if (error) { sel.disabled = false; sel.value = ''; return alert(error.message); }
-      if (data && (data.conflitos || []).length) alert('⚠️ Atenção: esta pessoa também está escalada em:\n\n' + data.conflitos.join('\n') + '\n\nA escala foi salva. Se for um problema, tire uma das duas.');
+      const av = [];
+      if (data && data.indisponivel) av.push('Esta pessoa marcou que não pode servir nesta data.');
+      if (data && (data.conflitos || []).length) av.push('Esta pessoa também está escalada em:\n' + data.conflitos.join('\n'));
+      if (av.length) alert('⚠️ Atenção:\n\n' + av.join('\n\n') + '\n\nA escala foi salva. Se for um problema, tire a pessoa.');
       recarregar(null, data && data.lotado ? 'Escalado ✓ (passou do número de vagas)' : 'Escalado ✓ · a pessoa recebe aviso para confirmar'); });
     q('[data-itdel]').forEach(b => b.onclick = async () => { if (!confirm('Tirar esta pessoa da escala? Ela recebe aviso.')) return;
       recarregar((await sb.rpc('esc_tirar', { p_item: b.dataset.itdel })).error); });
