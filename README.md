@@ -33,3 +33,4 @@ Links entre páginas: `[[Abraão]]` ou `[[Monte Ararate|Ararate]]`. Links para p
 
 ## Senha esquecida
 Painel → membro → **Nova senha** gera uma senha temporária (Edge Function `admin-redefinir-senha`, que usa a service role só no servidor). O usuário troca depois em **Conta → Trocar senha**.
+Versão 1.52
