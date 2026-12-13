@@ -169,13 +169,15 @@
       return null;
     };
     const botaoPainel = () => { const ba = $('btAdmin'), fs = membro.funcoes || [], pf = membro.perfis || [];
-      const gest = membro.papel !== 'membro' || pf.includes('pastor') || pf.includes('presidente') || (membro.perms || []).some(k => !['sala_kids', 'central', 'estacionamento', 'cuidado_pastoral'].includes(k));
+      const g0 = membro.papel !== 'membro' || pf.includes('pastor') || pf.includes('presidente') || (membro.perms || []).some(k => !['sala_kids', 'central', 'estacionamento', 'cuidado_pastoral'].includes(k)), gest = g0 || escResp;
       const cul = fs.some(k => ['midia', 'estacionamento', 'kids'].includes(k));
       ba.classList.toggle('oculto', !gest && !cul);
       // 1.44 · rótulo pelos perfis somados (ex.: Líder/Kids)
       const rot = [pf.includes('presidente') && (membro.nomePres || 'Presidente'), pf.includes('lider') && 'Líder', pf.includes('pastor') && 'Pastor', (pf.includes('kids') || fs.includes('kids')) && 'Kids', (pf.includes('midia') || fs.includes('midia')) && 'Mídia',
         fs.includes('estacionamento') && !fs.includes('midia') && 'Estacionamento'].filter(Boolean).join('/');
-      ba.textContent = ba.title = membro.papel === 'admin' || pf.includes('admin') ? 'Painel' : rot || (membro.papel === 'lider' ? 'Líder' : gest ? 'Painel' : 'Avisar mídia'); };
+      ba.textContent = ba.title = membro.papel === 'admin' || pf.includes('admin') ? 'Painel' : rot || (membro.papel === 'lider' ? 'Líder' : g0 ? 'Painel' : cul ? 'Avisar mídia' : 'Escala');
+      ba.href = !g0 && !cul && escResp ? 'admin.html?aba=escala' : 'admin.html'; };
+    refazPainel = botaoPainel;
     lerAcessoApp().then(a => { pintarMenuIg(); botaoPainel();
       if (a && BS.vigiarAcesso) BS.vigiarAcesso(a, async () => { await lerAcessoApp(); pintarMenuIg(); botaoPainel(); if (location.hash === '#sala') rota(); }); });
     if (m.papel === 'lider' && !LS.get('bs-tut-lider', 0)) setTimeout(tutorialLider, 1200);
@@ -497,6 +499,7 @@
     else if (h === 'testemunhos') testemunhosTela();
     else if (h === 'celula') celulaTela();
     else if (h === 'celqr') celQrTela();
+    else if (h === 'escalas') escalasTela();
     else if (h === 'presenca') presencaQrTela();
     else if (h === 'passos') passosTela();
     else if (h === 'discipulado') discipuladoTela();
@@ -1194,6 +1197,7 @@
   // ---------------- vida da igreja: recados (com aviso de novo), agenda, oração e testemunhos ----------------
   let souAniversariante = false, nParabens = 0;
   let recados = null, recadosLidos = new Set(), agendaIg = null, minhaCel = null, meusPassos = null, meuDisc = null, meusPedidos = [], meuPerfil = null;
+  var minhasEsc = [], escResp = false, refazPainel = null; // 1.53 · escala de serviço
   async function carregarIgrejaVida() {
     const [r, l, a, ce, ps, dc] = await Promise.all([
       sb.from('recados').select('*').order('publicar_em', { ascending: false }).limit(50),
@@ -1203,7 +1207,9 @@
       sb.rpc('integracao_situacao', { p_membro: membro.id }),
       sb.rpc('meu_discipulado')
     ]);
-    const [pv, pf] = await Promise.all([sb.rpc('vinculo_pedidos_lista'), sb.rpc('meu_perfil')]);
+    const [pv, pf, me, er] = await Promise.all([sb.rpc('vinculo_pedidos_lista'), sb.rpc('meu_perfil'), sb.rpc('minhas_escalas'), sb.rpc('esc_entra')]);
+    if (!me.error) minhasEsc = me.data || [];
+    if (!er.error) { const r0 = escResp; escResp = er.data === true; if (r0 !== escResp && refazPainel) refazPainel(); }
     if (!pv.error) meusPedidos = (pv.data || []).filter(x => x.e_comigo && x.status === 'pendente');
     if (!pf.error) meuPerfil = (pf.data || [])[0] || null;
     const hj = new Date(); souAniversariante = !!(meuPerfil && meuPerfil.aniv_dia === hj.getDate() && meuPerfil.aniv_mes === hj.getMonth() + 1);
@@ -1270,8 +1276,16 @@
     const v = (id, ok) => { const el = $(id); if (el) el.classList.toggle('oculto', !ok); };
     v('mtCel', !!minhaCel); if (minhaCel && $('mtCelN')) $('mtCelN').textContent = minhaCel.sou_lider ? 'Minha célula (líder)' : 'Minha célula';
     v('mtDisc', !!meuDisc);
+    v('mtEsc', !!((minhasEsc || []).length || escResp));
     v('mtPassos', !!(meusPassos && meusPassos.length && meusPassos.some(x => !x.feito)));
     v('mtSala', !!soEquipeInfantil());
+  }
+  // 1.53 · escala: o que falta confirmar (ou o próximo serviço em até 3 dias)
+  function cartaoEsc() {
+    const pend = (minhasEsc || []).filter(x => x.status === 'pendente' && new Date(x.inicio) > Date.now());
+    const prox = (minhasEsc || []).filter(x => x.status === 'confirmado' && new Date(x.inicio) > Date.now() && new Date(x.inicio) - Date.now() < 3 * 864e5);
+    const x = pend[0] || prox[0]; if (!x) return '';
+    return `<a class="aviso-ev" href="#escalas"><span class="ar-ico">📋</span><span><small>${pend.length ? (pend.length > 1 ? pend.length + ' escalas para confirmar' : 'Escala para confirmar') : 'Você serve em breve'}</small><b>${esc(x.departamento)} · ${esc(x.funcao)}</b><small>${esc(x.evento)} · ${esc(quandoEv(new Date(x.inicio)))}</small></span>${IC.seta}</a>`;
   }
   function pintarIgrejaVida() {
     pintarMenuIg();
@@ -1282,7 +1296,7 @@
     const r = naoLidos()[0], evs = proximos(8), ev = evs[0], sem = evs.filter(x => x.d - Date.now() < 7 * 864e5);
     const cartaoAniv = souAniversariante ? `<a class="card" href="#alertas" style="display:block;margin:0 0 12px;text-decoration:none;color:inherit;border:2px solid var(--ouro)"><b style="font-size:18px">🎂 Feliz aniversário, ${esc(membro.nome.split(' ')[0])}!</b>
       <p style="margin:6px 0 0">“O SENHOR te abençoe, e te guarde” (Números 6:24).${nParabens ? ` <b>Você recebeu ${nParabens} mensage${nParabens > 1 ? 'ns' : 'm'} de parabéns 💌</b>` : ''}</p></a>` : '';
-    box.innerHTML = cartaoAniv + cartaoPedidos() + cartaoTermos() + (r ? `<a class="aviso-recado" href="#recados"><span class="ar-ico">📣</span><span><small>${n > 1 ? n + ' recados novos' : 'Recado novo'} · ${esc(r.autor_nome)}</small><b>${esc(r.titulo)}</b></span>${IC.seta}</a>` : '')
+    box.innerHTML = cartaoAniv + cartaoEsc() + cartaoPedidos() + cartaoTermos() + (r ? `<a class="aviso-recado" href="#recados"><span class="ar-ico">📣</span><span><small>${n > 1 ? n + ' recados novos' : 'Recado novo'} · ${esc(r.autor_nome)}</small><b>${esc(r.titulo)}</b></span>${IC.seta}</a>` : '')
       + (ev ? `<a class="aviso-ev" href="#agenda"><span class="ar-ico">📅</span><span><small>${sem.length > 1 ? sem.length + ' programações nos próximos 7 dias · ' : ''}${esc(quandoEv(ev.d))}</small><b>${esc(ev.a.titulo)}</b>${ev.a.local ? `<small>${esc(ev.a.local)}</small>` : ''}
           ${sem.slice(1, 3).map(x => `<small class="ev-prox">• ${esc(quandoEv(x.d))} · ${esc(x.a.titulo)}</small>`).join('')}${sem.length > 3 ? `<small class="ev-prox">e mais ${sem.length - 3}…</small>` : ''}</span>${IC.seta}</a>` : '');
     ligarPedidos(box); ligarTermos();
@@ -1504,6 +1518,35 @@
     $('xLido').onclick = async () => { await marcar('topico', 'x:' + v, !f); textoPlanoTela(v); };
   }
 
+  // 1.53 · Minhas escalas: o membro confirma ou avisa que não pode
+  async function escalasTela() {
+    const T = 'Minhas escalas';
+    if (!app.querySelector('.esc-lista')) app.innerHTML = topoIg(T) + '<p class="mut">Carregando…</p>';
+    const { data, error } = await sb.rpc('minhas_escalas');
+    if (location.hash !== '#escalas') return;
+    if (error) { app.innerHTML = topoIg(T) + '<h1>📋 Minhas escalas</h1><p class="mut">A escala ainda não está disponível na sua igreja.</p>'; return; }
+    minhasEsc = data || []; pintarMenuIg();
+    const ST = { pendente: ['⏳', 'Falta confirmar', 'pendente'], confirmado: ['✓', 'Confirmado', 'confirmado'], recusado: ['✗', 'Você avisou que não pode', 'recusado'] };
+    const agora = new Date(), pend = minhasEsc.filter(x => x.status === 'pendente' && new Date(x.inicio) > agora).length;
+    const card = x => { const d = new Date(x.inicio), s = ST[x.status] || ST.pendente, passou = d < agora;
+      return `<div class="card esc-it ${s[2]}${passou ? ' passou' : ''}"><div class="esc-top"><span class="dot">${d.getDate()}</span><span style="flex:1"><b>${esc(x.departamento)} · ${esc(x.funcao)}</b><br><span class="mut">${esc(x.evento)} · ${esc(quandoEv(d))}</span></span><span class="esc-st ${s[2]}">${s[0]} ${s[1]}</span></div>
+        ${x.status === 'recusado' && x.motivo ? `<p class="mut esc-p">Motivo: ${esc(x.motivo)}</p>` : ''}
+        ${(x.equipe || []).length ? `<p class="mut esc-p">Com você: ${x.equipe.map(esc).join(', ')}</p>` : ''}
+        ${x.responsavel ? `<p class="mut esc-p">Responsável: ${esc(x.responsavel)}</p>` : ''}
+        ${passou ? '' : `<div class="linha-acoes" style="margin-top:10px">${x.status !== 'confirmado' ? `<button type="button" class="btn pri peq" data-esim="${x.id}">${x.status === 'recusado' ? 'Posso sim' : 'Confirmo'}</button>` : ''}${x.status !== 'recusado' ? `<button type="button" class="btn peq" data-enao="${x.id}">${x.status === 'confirmado' ? 'Não vou mais poder' : 'Não posso'}</button>` : ''}</div>`}</div>`; };
+    app.innerHTML = topoIg(T) + `<h1>📋 Minhas escalas</h1>
+      <p class="mut">${minhasEsc.length ? (pend ? `${pend === 1 ? '1 escala espera' : pend + ' escalas esperam'} a sua resposta.` : 'Tudo respondido. Obrigado por servir!') : 'Você não está em nenhuma escala por enquanto.'}</p>
+      ${escResp ? '<p><a class="btn peq" href="admin.html?aba=escala">Montar a escala do meu departamento</a></p>' : ''}
+      <div class="esc-lista">${minhasEsc.map(card).join('')}</div>`;
+    const responder = async (b, sim) => { let mot = null;
+      if (!sim) { mot = prompt('Tudo bem! Quer dizer o motivo para o responsável? (opcional)'); if (mot === null) return; }
+      b.disabled = true;
+      const { error: er } = await sb.rpc('esc_responder', { p_item: b.dataset[sim ? 'esim' : 'enao'], p_sim: sim, p_motivo: mot });
+      if (er) { b.disabled = false; return alert('Não foi possível responder: ' + er.message); }
+      escalasTela(); };
+    app.querySelectorAll('[data-esim]').forEach(b => b.onclick = () => responder(b, true));
+    app.querySelectorAll('[data-enao]').forEach(b => b.onclick = () => responder(b, false));
+  }
   async function agendaTela() {
     if (agendaIg === null) await carregarIgrejaVida();
     const ps = proximos(35);

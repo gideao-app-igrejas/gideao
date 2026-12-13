@@ -35,7 +35,7 @@
     ['celulas', 'Todas as células', 'Criar células, escolher líderes e acompanhar todas (o líder de célula já cuida da sua sem precisar disto).', true], ['discipulado', 'Todo o discipulado e a integração', 'Formar duplas de discipulado, ver todas e definir as etapas da integração (cada líder já cuida dos seus).', true],
     ['eventos', 'Eventos e inscrições', 'Criar formulários de inscrição por link (Encontro com Deus, conferências…), ver inscritos, crachás e check-in.', true], ['eventos_caixa', 'Caixa dos eventos', 'Pagamentos, parcelas e despesas.'],
     ['eventos_saude', 'Saúde nos eventos', 'Ver fichas médicas e alergias dos inscritos.', true], ['infantil', 'Ministério Infantil', 'Crianças, turmas, cronograma dos cultos e check-in pelo QR (Modo sala).', true], ['biblioteca', 'Biblioteca', 'Organizar os links de pregações, livros e estudos da igreja.', true], ['checkin', 'Check-in', 'Recepção dos eventos.'],
-    ['departamentos', 'Departamentos', 'Cronogramas e escalas.'], ['financeiro', 'Financeiro', 'Entradas e saídas da igreja.'], ['relatorios', 'Relatórios', 'Números e acompanhamento.']
+    ['departamentos', 'Departamentos e escala', 'Departamentos, cultos fixos e escala de serviço.'], ['financeiro', 'Financeiro', 'Entradas e saídas da igreja.'], ['relatorios', 'Relatórios', 'Números e acompanhamento.']
   ];
   const nomeModulo = k => (MODULOS.find(m => m[0] === k) || [k, k])[1];
   // funções no culto: valem para qualquer perfil (membro, líder, admin)
@@ -54,7 +54,8 @@
     ['Cuidado', [['cuidado_pastoral', '💛 Cuidado pastoral', 'Recebe os pedidos protegidos e os 🆘 (cifrados). Vale só com esta marcação, até para o admin.']]],
     ['Culto', [['sala_kids', 'Sala do Kids (leitor de QR)', 'Entrada, saída e chamar responsável.'], ['infantil', 'Gestão do Infantil', 'Crianças, turmas e cronograma.'], ['central', 'Central ao vivo', 'Ver os avisos na tela da mídia.'], ['estacionamento', '🚗 Estacionamento', 'Avisar a mídia e buscar placa.']]],
     ['Eventos', [['eventos', 'Eventos e inscrições', ''], ['checkin', 'Check-in dos eventos', ''], ['eventos_caixa', 'Caixa dos eventos', ''], ['eventos_saude', 'Saúde nos eventos', 'Fichas médicas.']]],
-    ['Em breve', [['departamentos', 'Departamentos', 'Cronogramas e escalas.'], ['financeiro', 'Financeiro', 'Entradas e saídas.'], ['relatorios', 'Relatórios', 'Números e acompanhamento.']]]];
+    ['Escala', [['departamentos', 'Departamentos e escala', 'Departamentos, cultos fixos e escala de serviço (na unidade dela).']]],
+    ['Em breve', [['financeiro', 'Financeiro', 'Entradas e saídas.'], ['relatorios', 'Relatórios', 'Números e acompanhamento.']]]];
   const PADRAO = { pastor: ['membros', 'discipulado', 'oracao', 'testemunhos', 'cuidado_pastoral', 'avisos'], presidente: ['membros', 'celulas', 'discipulado', 'oracao', 'testemunhos', 'cuidado_pastoral', 'avisos'], kids: ['sala_kids'], midia: ['central'] };
   // 1.44 · rótulo do topo a partir dos perfis (ex.: Líder/Kids)
   const rotuloPerfis = () => [PF.has('presidente') && nomePres, PF.has('lider') && 'Líder', PF.has('pastor') && 'Pastor', (PF.has('kids') || funcoes.has('kids')) && 'Kids',
@@ -900,6 +901,169 @@
       recarregar((await sb.from('membro_cargos').insert({ cargo_id: sel.dataset.cgsel, membro_id: sel.value, igreja_id: eu.igreja_id })).error); });
   }
 
+  // ---------- 📋 Departamentos e escala de serviço (1.53 · 41_escalas.sql) ----------
+  // Quem entra: admin, permissão "departamentos" (na unidade dela) e o responsável de um departamento (só o dele)
+  let escPode = false, escSub = 'mes', escMes = null, escDep = null;
+  async function lerEscPode() {
+    escPode = false; if (recursosOff.includes('departamentos')) return;
+    if (souAdmin || perms.has('departamentos')) { escPode = true; return; }
+    try { const { data } = await sb.rpc('esc_entra'); escPode = data === true; } catch (e) {}
+  }
+  const DIAS_S = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+  const MESES_N = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  const isoMes = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-01';
+  const ST_ESC = { pendente: ['⏳', 'Falta confirmar'], confirmado: ['✓', 'Confirmou'], recusado: ['✗', 'Não pode'] };
+  async function telaEscala() {
+    const box = $('escalaAdm'); if (!box) return;
+    if (!escMes) { const h = new Date(); escMes = new Date(h.getFullYear(), h.getMonth(), 1); }
+    if (!box.innerHTML) box.innerHTML = '<h1>📋 Escala</h1><p class="mut">Carregando…</p>';
+    const [dl, dd, pp] = await Promise.all([sb.rpc('dep_lista'), sb.rpc('esc_dados', { p_mes: isoMes(escMes) }), sb.rpc('esc_pessoas')]);
+    if (!$('escalaAdm')) return;
+    const er = dl.error || dd.error;
+    if (er) { box.innerHTML = `<h1>📋 Escala</h1><p class="erro">Não foi possível carregar: ${esc(er.message)}. Rode o 41_escalas.sql no Supabase.</p>`; return; }
+    if (!dd.data) { box.innerHTML = '<h1>📋 Escala</h1><p class="mut">Você não tem acesso à escala.</p>'; return; }
+    const deps = dl.data || [], D = dd.data, pessoas = pp.data || [], ativos = deps.filter(d => d.ativo);
+    const geral = souAdmin || pode('departamentos');
+    if (escDep === null) { const meus = ativos.filter(d => d.posso); escDep = !geral && meus.length === 1 ? meus[0].id : ''; }
+    if (!geral && escSub === 'fixos' && !D.fixos.length) escSub = 'mes';
+    const multi = unidades.length > 1;
+    const pillU = u => u && multi ? ` <span class="pill">${esc(nomeUnid(u))}</span>` : '';
+    const selUnid = (id, val) => multi ? `<div><label for="${id}">Unidade</label><select id="${id}"><option value="">Igreja toda</option>${unidades.filter(u => u.ativo !== false || u.id === val)
+      .map(u => `<option value="${u.id}" ${u.id === val ? 'selected' : ''}>${esc(u.nome)}</option>`).join('')}</select></div>` : '';
+    const selPessoa = (id, val) => `<select id="${id}"><option value="">Ninguém</option>${pessoas.map(p => `<option value="${p.id}" ${p.id === val ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select>`;
+    const uPadrao = () => souAdmin ? '' : unidGestor() || '';
+    const hm = iso => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    const diaTxt = iso => { const d = new Date(iso); return DIAS_S[d.getDay()].slice(0, 3) + ' ' + d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' · ' + hm(iso); };
+    const ocupado = (mid, ev) => { const t = new Date(ev.inicio).getTime();
+      return D.itens.some(i => i.membro_id === mid && i.status !== 'recusado' && Math.abs(new Date((D.eventos.find(e => e.id === i.evento_id) || {}).inicio).getTime() - t) < 3 * 36e5); };
+    const chip = (i, pos) => `<span class="esc-ch ${i.status}" title="${ST_ESC[i.status][1]}${i.motivo ? ': ' + esc(i.motivo) : ''}">${ST_ESC[i.status][0]} ${esc(i.nome)}${pos ? `<button type="button" class="esc-x" data-itdel="${i.id}" aria-label="Tirar da escala">×</button>` : ''}</span>`;
+    const tit = MESES_N[escMes.getMonth()] + ' de ' + escMes.getFullYear();
+
+    const htmlMes = () => {
+      const vis = ativos.filter(d => !escDep || d.id === escDep), agora = new Date();
+      const evHtml = e => {
+        const futuro = new Date(e.inicio) > agora;
+        const corpo = vis.map(d => {
+          if (!d.funcoes.length) return '';
+          const tem = D.itens.some(i => i.evento_id === e.id && i.departamento_id === d.id); if (!d.posso && !tem) return '';
+          return `<div class="esc-dep"><b>${esc(d.nome)}</b>${d.funcoes.map(f => {
+            const its = D.itens.filter(i => i.evento_id === e.id && i.funcao_id === f.id), ok = its.filter(i => i.status !== 'recusado').length;
+            const opts = d.posso && futuro ? d.membros.filter(m => !its.some(i => i.membro_id === m.id && i.status !== 'recusado'))
+              .map(m => `<option value="${m.id}">${esc(m.nome)}${ocupado(m.id, e) ? ' (já escalado neste horário)' : ''}</option>`).join('') : '';
+            return `<div class="esc-fn"><span class="esc-fn-t">${esc(f.nome)} <small class="${ok < f.vagas ? 'falta' : ''}">${ok}/${f.vagas}</small></span><span class="esc-ps">${its.map(i => chip(i, d.posso && futuro)).join('')}
+              ${d.posso && futuro ? `<select class="esc-add" data-ev="${e.id}" data-fn="${f.id}" aria-label="Escalar em ${esc(f.nome)}"><option value="">+ escalar…</option>${opts}</select>` : ''}</span></div>`; }).join('')}</div>`;
+        }).join('');
+        return `<section class="card esc-ev${futuro ? '' : ' passou'}"><div class="linha-acoes" style="align-items:center"><h2 style="margin:0;flex:1">${esc(diaTxt(e.inicio))} — ${esc(e.nome)}${pillU(e.unidade_id)}</h2>
+          ${e.editar ? `<button class="btn peq" data-eved="${e.id}">Editar</button><button class="btn peq perigo" data-evdel="${e.id}">Excluir</button>` : ''}</div>
+          ${corpo || `<p class="mut" style="margin:8px 0 0">${ativos.some(d => d.funcoes.length) ? 'Ninguém escalado.' : 'Cadastre os departamentos e as funções na aba Departamentos.'}</p>`}</section>`;
+      };
+      return `<div class="linha-acoes esc-nav"><button class="btn peq" data-mes="-1" aria-label="Mês anterior">‹</button><b class="esc-mes">${tit}</b><button class="btn peq" data-mes="1" aria-label="Próximo mês">›</button>
+        ${ativos.length > 1 ? `<select id="escFDep" aria-label="Departamento"><option value="">Todos os departamentos</option>${ativos.map(d => `<option value="${d.id}" ${escDep === d.id ? 'selected' : ''}>${esc(d.nome)}</option>`).join('')}</select>` : ''}
+        <span style="flex:1"></span><button class="btn peq" id="escGerar">Gerar cultos do mês</button><button class="btn peq" id="escCopiar">Copiar do mês anterior</button><button class="btn pri peq" id="escNovo">+ Culto avulso</button></div>
+        <p class="mut esc-leg">⏳ falta confirmar · ✓ confirmou · ✗ não pode (passe o mouse para ver o motivo)</p>
+        ${D.eventos.length ? D.eventos.map(evHtml).join('') : `<div class="card"><p class="mut" style="margin:0">Nenhum culto em ${tit}. ${D.fixos.some(f => f.ativo) ? 'Clique em "Gerar cultos do mês".' : 'Cadastre os cultos fixos (aba Cultos fixos) ou crie um culto avulso.'}</p></div>`}`;
+    };
+
+    const htmlDeps = () => `${geral ? `<form class="card grade" id="fDep" style="align-items:end;margin-bottom:12px"><div><label for="dpN">Novo departamento</label><input id="dpN" maxlength="60" placeholder="Ex.: Louvor, Mídia, Recepção"></div>
+        ${selUnid('dpU', uPadrao())}<div><label for="dpR">Responsável</label>${selPessoa('dpR', '')}</div><div><button class="btn pri" style="width:100%">Criar</button></div></form>` : ''}
+      ${deps.length ? deps.map(d => `<section class="card" style="margin-bottom:12px${d.ativo ? '' : ';opacity:.6'}"><div class="linha-acoes" style="align-items:center"><h2 style="margin:0;flex:1">${esc(d.nome)} <span class="pill">${d.membros.length}</span>${d.ativo ? '' : ' <span class="pill">desativado</span>'}${pillU(d.unidade_id)}</h2>
+          ${d.editar ? `<button class="btn peq" data-dped="${d.id}">Editar</button><button class="btn peq perigo" data-dpdel="${d.id}">Excluir</button>` : ''}</div>
+        <p class="mut" style="margin:6px 0 0">Responsável: ${d.responsavel ? esc(d.responsavel) : 'ninguém'}</p>
+        <h3 class="esc-h3">Funções</h3><div class="linha-acoes">${d.funcoes.map(f => `<span class="pill">${esc(f.nome)} · ${f.vagas} vaga${f.vagas > 1 ? 's' : ''}${d.posso ? `<button type="button" class="esc-x" data-fned="${f.id}" data-dep="${d.id}" aria-label="Editar função">✎</button><button type="button" class="esc-x" data-fndel="${f.id}" aria-label="Excluir função">×</button>` : ''}</span>`).join('') || '<span class="mut">Nenhuma função ainda.</span>'}</div>
+        ${d.posso ? `<form class="grade esc-fadd" data-fnadd="${d.id}"><div><input name="n" maxlength="40" placeholder="Nova função (ex.: Vocal, Câmera)" aria-label="Nova função"></div><div><input name="v" type="number" min="1" max="20" value="1" aria-label="Vagas" title="Quantas pessoas por culto"></div><div><button class="btn peq">Adicionar função</button></div></form>` : ''}
+        <h3 class="esc-h3">Pessoas</h3><div class="linha-acoes">${d.membros.map(m => `<span class="pill">${esc(m.nome)}${d.posso ? `<button type="button" class="esc-x" data-dmdel="${m.id}" data-dep="${d.id}" aria-label="Tirar do departamento">×</button>` : ''}</span>`).join('') || '<span class="mut">Ninguém ainda.</span>'}</div>
+        ${d.posso ? `<div class="grade" style="margin-top:8px"><div><select data-dmadd="${d.id}" aria-label="Adicionar pessoa"><option value="">➕ Adicionar pessoa…</option>${pessoas.filter(p => !d.membros.some(m => m.id === p.id)).map(p => `<option value="${p.id}">${esc(p.nome)}</option>`).join('')}</select></div></div>` : ''}
+      </section>`).join('') : '<div class="card"><p class="mut" style="margin:0">Nenhum departamento cadastrado.</p></div>'}`;
+
+    const htmlFixos = () => `<p class="mut">Os cultos que se repetem toda semana. Na Escala do mês, "Gerar cultos do mês" cria as datas a partir daqui.</p>
+      ${geral ? `<form class="card grade" id="fFixo" style="align-items:end;margin-bottom:12px"><div><label for="fxN">Culto</label><input id="fxN" maxlength="60" placeholder="Ex.: Culto da família"></div>
+        <div><label for="fxD">Dia</label><select id="fxD">${DIAS_S.map((t, i) => `<option value="${i}">${t}</option>`).join('')}</select></div><div><label for="fxH">Hora</label><input id="fxH" type="time" value="19:00"></div>${selUnid('fxU', uPadrao())}<div><button class="btn pri" style="width:100%">Adicionar</button></div></form>` : ''}
+      <div class="card">${D.fixos.length ? D.fixos.map(f => `<div class="linha-acoes esc-fx${f.ativo ? '' : ' off'}"><span style="flex:1"><b>${DIAS_S[f.dia]} · ${f.hora}</b> — ${esc(f.nome)}${pillU(f.unidade_id)}${f.ativo ? '' : ' <span class="pill">pausado</span>'}</span>
+        ${f.editar ? `<button class="btn peq" data-fxed="${f.id}">Editar</button><button class="btn peq" data-fxat="${f.id}">${f.ativo ? 'Pausar' : 'Ativar'}</button><button class="btn peq perigo" data-fxdel="${f.id}">Excluir</button>` : ''}</div>`).join('') : '<p class="mut" style="margin:0">Nenhum culto fixo cadastrado.</p>'}</div>`;
+
+    const sub = (k, t) => `<button class="btn ${escSub === k ? 'pri' : ''}" data-esub="${k}">${t}</button>`;
+    box.innerHTML = `<h1>📋 Escala de serviço</h1><div class="linha-acoes" style="margin-bottom:12px">${sub('mes', 'Escala do mês')}${sub('deps', 'Departamentos')}${geral || D.fixos.length ? sub('fixos', 'Cultos fixos') : ''}</div>
+      ${escSub === 'deps' ? htmlDeps() : escSub === 'fixos' ? htmlFixos() : htmlMes()}`;
+
+    const recarregar = async (error, ok) => { if (error) return alert(error.message); if (ok) alertaRapido(ok); telaEscala(); };
+    const q = s => box.querySelectorAll(s);
+    q('[data-esub]').forEach(b => b.onclick = () => { escSub = b.dataset.esub; telaEscala(); });
+    // ---- escala do mês
+    q('[data-mes]').forEach(b => b.onclick = () => { escMes = new Date(escMes.getFullYear(), escMes.getMonth() + +b.dataset.mes, 1); telaEscala(); });
+    if ($('escFDep')) $('escFDep').onchange = () => { escDep = $('escFDep').value; telaEscala(); };
+    if ($('escGerar')) $('escGerar').onclick = async () => { const { data, error } = await sb.rpc('esc_gerar_mes', { p_mes: isoMes(escMes) });
+      recarregar(error, data ? `${data} culto(s) criado(s)` : 'Nenhum culto novo (já existem ou não há cultos fixos ativos)'); };
+    if ($('escCopiar')) $('escCopiar').onclick = async () => { const ant = new Date(escMes.getFullYear(), escMes.getMonth() - 1, 1);
+      if (!confirm(`Copiar a escala de ${MESES_N[ant.getMonth()]} para ${tit}?\n\nOs cultos fixos de ${MESES_N[escMes.getMonth()]} são criados e cada pessoa vai para o mesmo culto na mesma semana (ex.: 2º domingo). Quem já está escalado continua. Todos recebem aviso para confirmar.`)) return;
+      const { data, error } = await sb.rpc('esc_copiar_mes', { p_de: isoMes(ant), p_para: isoMes(escMes) });
+      recarregar(error, data ? `${data} escalação(ões) copiada(s)` : 'Nada para copiar do mês anterior'); };
+    const formEvento = e => { const d = e ? new Date(e.inicio) : null, p2 = n => String(n).padStart(2, '0');
+      abrirModal(`<h2>${e ? 'Editar culto' : 'Culto avulso'}</h2><form id="fEv" class="grade" style="align-items:end"><div style="grid-column:1/-1"><label for="evN">Nome</label><input id="evN" maxlength="60" required value="${esc(e ? e.nome : '')}" placeholder="Ex.: Santa ceia, Vigília"></div>
+        <div><label for="evD">Data</label><input id="evD" type="date" required value="${d ? d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) : ''}"></div><div><label for="evH">Hora</label><input id="evH" type="time" required value="${d ? p2(d.getHours()) + ':' + p2(d.getMinutes()) : '19:00'}"></div>
+        ${selUnid('evU', e ? e.unidade_id || '' : uPadrao())}<div class="linha-acoes" style="grid-column:1/-1"><button class="btn pri">Salvar</button><button type="button" class="btn" data-fechar>Cancelar</button></div></form>
+        ${e && D.itens.some(i => i.evento_id === e.id) ? '<p class="mut" style="margin:10px 0 0">Se mudar a data ou a hora, quem está escalado recebe aviso.</p>' : ''}`);
+      $('fEv').onsubmit = async ev => { ev.preventDefault();
+        const { error } = await sb.rpc('esc_evento_salvar', { p_id: e ? e.id : null, p_nome: $('evN').value.trim(), p_inicio: $('evD').value + 'T' + $('evH').value + ':00', p_unidade: $('evU') ? $('evU').value || null : null });
+        if (error) return alert(error.message); fecharModal(); recarregar(null, 'Culto salvo ✓'); }; };
+    if ($('escNovo')) $('escNovo').onclick = () => formEvento(null);
+    q('[data-eved]').forEach(b => b.onclick = () => formEvento(D.eventos.find(e => e.id === b.dataset.eved)));
+    q('[data-evdel]').forEach(b => b.onclick = async () => { const e = D.eventos.find(x => x.id === b.dataset.evdel), n = D.itens.filter(i => i.evento_id === e.id && i.status !== 'recusado').length;
+      if (!confirm(`Excluir "${e.nome}" (${diaTxt(e.inicio)}) da escala?${n ? `\n\n${n} pessoa(s) escalada(s) recebem aviso de que foi cancelado.` : ''}`)) return;
+      recarregar((await sb.rpc('esc_evento_excluir', { p_id: e.id })).error); });
+    q('.esc-add').forEach(sel => sel.onchange = async () => { if (!sel.value) return; sel.disabled = true;
+      const { data, error } = await sb.rpc('esc_por', { p_evento: sel.dataset.ev, p_funcao: sel.dataset.fn, p_membro: sel.value });
+      if (error) { sel.disabled = false; sel.value = ''; return alert(error.message); }
+      if (data && (data.conflitos || []).length) alert('⚠️ Atenção: esta pessoa também está escalada em:\n\n' + data.conflitos.join('\n') + '\n\nA escala foi salva. Se for um problema, tire uma das duas.');
+      recarregar(null, data && data.lotado ? 'Escalado ✓ (passou do número de vagas)' : 'Escalado ✓ · a pessoa recebe aviso para confirmar'); });
+    q('[data-itdel]').forEach(b => b.onclick = async () => { if (!confirm('Tirar esta pessoa da escala? Ela recebe aviso.')) return;
+      recarregar((await sb.rpc('esc_tirar', { p_item: b.dataset.itdel })).error); });
+    // ---- departamentos
+    if ($('fDep')) $('fDep').onsubmit = async e => { e.preventDefault(); const n = $('dpN').value.trim(); if (n.length < 2) return alert('Digite o nome do departamento.');
+      const { error } = await sb.rpc('dep_salvar', { p_id: null, p_nome: n, p_unidade: $('dpU') ? $('dpU').value || null : null, p_responsavel: $('dpR').value || null, p_ativo: true });
+      recarregar(error, 'Departamento criado ✓ · agora cadastre as funções e as pessoas'); };
+    q('[data-dped]').forEach(b => b.onclick = () => { const d = deps.find(x => x.id === b.dataset.dped);
+      abrirModal(`<h2>Editar departamento</h2><form id="fDepEd" class="grade" style="align-items:end"><div><label for="deN">Nome</label><input id="deN" maxlength="60" required value="${esc(d.nome)}"></div>
+        ${selUnid('deU', d.unidade_id || '')}<div><label for="deR">Responsável</label>${selPessoa('deR', d.responsavel_id || '')}</div>
+        <label class="perm" style="grid-column:1/-1;margin:0"><input type="checkbox" id="deA" ${d.ativo ? 'checked' : ''}> Ativo (aparece na escala)</label>
+        <div class="linha-acoes" style="grid-column:1/-1"><button class="btn pri">Salvar</button><button type="button" class="btn" data-fechar>Cancelar</button></div></form>
+        <p class="mut" style="margin:10px 0 0">O responsável monta a escala só deste departamento. Ele recebe aviso.</p>`);
+      $('fDepEd').onsubmit = async e => { e.preventDefault();
+        const { error } = await sb.rpc('dep_salvar', { p_id: d.id, p_nome: $('deN').value.trim(), p_unidade: $('deU') ? $('deU').value || null : d.unidade_id, p_responsavel: $('deR').value || null, p_ativo: $('deA').checked });
+        if (error) return alert(error.message); fecharModal(); recarregar(null, 'Departamento salvo ✓'); }; });
+    q('[data-dpdel]').forEach(b => b.onclick = async () => { const d = deps.find(x => x.id === b.dataset.dpdel);
+      if (!confirm(`Excluir o departamento "${d.nome}"?\n\nAs funções, as pessoas dele e todas as escalas dele (passadas e futuras) são apagadas. Se só quiser parar de usar, edite e desmarque "Ativo".`)) return;
+      recarregar((await sb.rpc('dep_excluir', { p_id: d.id })).error, 'Departamento excluído'); });
+    q('[data-fnadd]').forEach(f => f.onsubmit = async e => { e.preventDefault(); const n = f.n.value.trim(); if (!n) return;
+      recarregar((await sb.rpc('dep_funcao_salvar', { p_id: null, p_dep: f.dataset.fnadd, p_nome: n, p_vagas: +f.v.value || 1 })).error); });
+    q('[data-fned]').forEach(b => b.onclick = async () => { const d = deps.find(x => x.id === b.dataset.dep), f = d.funcoes.find(x => x.id === b.dataset.fned);
+      const n = prompt('Nome da função:', f.nome); if (n === null || !n.trim()) return;
+      const v = prompt('Quantas pessoas por culto? (1 a 20)', f.vagas); if (v === null) return;
+      recarregar((await sb.rpc('dep_funcao_salvar', { p_id: f.id, p_dep: d.id, p_nome: n.trim(), p_vagas: +v || 1 })).error); });
+    q('[data-fndel]').forEach(b => b.onclick = async () => { if (!confirm('Excluir esta função? As escalas dela (passadas e futuras) são apagadas.')) return;
+      recarregar((await sb.rpc('dep_funcao_excluir', { p_id: b.dataset.fndel })).error); });
+    q('[data-dmadd]').forEach(sel => sel.onchange = async () => { if (!sel.value) return;
+      recarregar((await sb.rpc('dep_membro', { p_dep: sel.dataset.dmadd, p_membro: sel.value, p_entrar: true })).error); });
+    q('[data-dmdel]').forEach(b => b.onclick = async () => { if (!confirm('Tirar esta pessoa do departamento? Ela sai também das escalas futuras dele.')) return;
+      recarregar((await sb.rpc('dep_membro', { p_dep: b.dataset.dep, p_membro: b.dataset.dmdel, p_entrar: false })).error); });
+    // ---- cultos fixos
+    if ($('fFixo')) $('fFixo').onsubmit = async e => { e.preventDefault(); const n = $('fxN').value.trim(); if (n.length < 2 || !$('fxH').value) return alert('Preencha o nome e a hora.');
+      const { error } = await sb.rpc('esc_fixo_salvar', { p_id: null, p_nome: n, p_unidade: $('fxU') ? $('fxU').value || null : null, p_dia: +$('fxD').value, p_hora: $('fxH').value, p_ativo: true });
+      recarregar(error, 'Culto fixo salvo ✓'); };
+    const salvarFixo = (f, mud) => sb.rpc('esc_fixo_salvar', { p_id: f.id, p_nome: mud.nome ?? f.nome, p_unidade: mud.unidade !== undefined ? mud.unidade : f.unidade_id, p_dia: mud.dia ?? f.dia, p_hora: mud.hora ?? f.hora, p_ativo: mud.ativo ?? f.ativo });
+    q('[data-fxat]').forEach(b => b.onclick = async () => { const f = D.fixos.find(x => x.id === b.dataset.fxat); recarregar((await salvarFixo(f, { ativo: !f.ativo })).error); });
+    q('[data-fxed]').forEach(b => b.onclick = () => { const f = D.fixos.find(x => x.id === b.dataset.fxed);
+      abrirModal(`<h2>Editar culto fixo</h2><form id="fFxEd" class="grade" style="align-items:end"><div style="grid-column:1/-1"><label for="feN">Culto</label><input id="feN" maxlength="60" required value="${esc(f.nome)}"></div>
+        <div><label for="feD">Dia</label><select id="feD">${DIAS_S.map((t, i) => `<option value="${i}" ${i === f.dia ? 'selected' : ''}>${t}</option>`).join('')}</select></div><div><label for="feH">Hora</label><input id="feH" type="time" required value="${f.hora}"></div>
+        ${selUnid('feU', f.unidade_id || '')}<div class="linha-acoes" style="grid-column:1/-1"><button class="btn pri">Salvar</button><button type="button" class="btn" data-fechar>Cancelar</button></div></form>
+        <p class="mut" style="margin:10px 0 0">Vale para os próximos meses gerados. Os cultos já criados não mudam (edite cada um na Escala do mês).</p>`);
+      $('fFxEd').onsubmit = async e => { e.preventDefault();
+        const { error } = await salvarFixo(f, { nome: $('feN').value.trim(), dia: +$('feD').value, hora: $('feH').value, unidade: $('feU') ? $('feU').value || null : f.unidade_id });
+        if (error) return alert(error.message); fecharModal(); recarregar(null, 'Culto fixo salvo ✓'); }; });
+    q('[data-fxdel]').forEach(b => b.onclick = async () => { const f = D.fixos.find(x => x.id === b.dataset.fxdel);
+      if (!confirm(`Excluir o culto fixo "${f.nome}"? Os cultos já criados na escala continuam.`)) return;
+      recarregar((await sb.rpc('esc_fixo_excluir', { p_id: f.id })).error); });
+  }
+
   // ---------- 📺 Central ao vivo (Mídia) ----------
   let centralCanal = null, centralPoll = null, centralSom = true, centralVistos = new Set(), centralRelogio = null;
   function pararCentral() { try { if (centralCanal) sb.removeChannel(centralCanal); } catch (e) {} centralCanal = null; clearInterval(centralPoll); clearInterval(centralRelogio); }
@@ -1458,12 +1622,13 @@
     await lerAcesso(m); eu = m;
     const { data: ig } = await sb.from('igrejas').select('*').eq('id', m.igreja_id).maybeSingle();
     if (ig) { nomeIgreja = ig.nome; BS.marcaIgreja(ig.nome); if (ig.cor) BS.aplicarCorIgreja(ig.cor); if (ig.vinculo_modo) igrejaModo = ig.vinculo_modo; igCfg = ig; recursosOff = ig.recursos_off || []; }
+    await lerEscPode();
     titulos();
     if (souAdmin) { const { data: sa } = await sb.from('superadmins').select('user_id').eq('user_id', session.user.id).maybeSingle(); souSuper = !!sa; }
     await carregarTudo(); render();
     // perfil ou permissão mudou no Painel: remonta o menu sem sair e entrar
     if (acessoIni && BS.vigiarAcesso) BS.vigiarAcesso(acessoIni, async () => {
-      await lerAcesso(eu); titulos();
+      await lerAcesso(eu); await lerEscPode(); titulos();
       if (souAdmin && !souSuper) { const { data: sa } = await sb.from('superadmins').select('user_id').eq('user_id', session.user.id).maybeSingle(); souSuper = !!sa; }
       await carregarTudo(); render(); });
   }
@@ -1510,7 +1675,7 @@
     if (souAdmin) return `${voltar}<div class="linha-acoes abas-adm" style="margin-bottom:8px">
       ${g('Principal', `${bt('inicio', 'Início')}${lk('index.html', 'Estudo e Bíblia', 'biblia')}${podeCentral() ? bt('central', 'Central') : ''}${bt('avisar', 'Avisar a mídia')}${cuidLk}${bt('membros', 'Membros')}${bt('recados', 'Recados')}${bt('cargos', 'Cargos')}`)}
       ${g('Pastoreio', `${off('celulas') ? '' : bt('celulas', 'Células')}${off('discipulado') ? '' : bt('discipulado', 'Discipulado')}${off('integracao') ? '' : bt('integracao', 'Integração')}${bt('oracao', 'Oração')}${bt('testemunhos', 'Testemunhos')}`)}
-      ${g('Operação', `${bt('inscricoes', 'Inscrições')}${off('infantil') ? '' : bt('infantil', 'Infantil') + bt('sala', 'Leitor de QR')}${bt('biblioteca', 'Biblioteca')}${bt('agenda', 'Agenda')}${bt('placa', 'Buscar placa')}`)}
+      ${g('Operação', `${bt('inscricoes', 'Inscrições')}${off('infantil') ? '' : bt('infantil', 'Infantil') + bt('sala', 'Leitor de QR')}${off('departamentos') ? '' : bt('escala', 'Escala')}${bt('biblioteca', 'Biblioteca')}${bt('agenda', 'Agenda')}${bt('placa', 'Buscar placa')}`)}
       ${g('Administração', bt('igreja', 'Igreja') + bt('planos', 'Planos') + bt('saude', 'Saúde'))}
       ${g('Plataforma', souSuper ? bt('erros', 'Erros') + bt('igrejas', 'Igrejas') + bt('planosApp', 'Planos do app') + bt('conteudo', 'Conteúdo') : '')}</div>`;
     const pri = `${bt('inicio', 'Início')}${lk('index.html', 'Estudo e Bíblia', 'biblia')}${podeAvisar() && !vKids ? bt('avisar', 'Avisar a mídia') : ''}${pastor ? '' : cuidLk}${eu.restrito ? '' : bt('recados', 'Recados')}`;
@@ -1520,7 +1685,7 @@
     const kid = vKids ? `${bt('sala', 'Leitor de QR')}${podeAvisar() ? bt('avisar', 'Chamar responsável') : ''}${kLid ? bt('infantil', 'Crianças, turmas e cronograma') : ''}` : '';
     const mid = vMid ? `${bt('central', 'Central ao vivo')}${bt('placa', 'Buscar placa')}` : vEst ? `${bt('placa', 'Buscar placa')}${bt('avisar', 'Avisar a mídia')}` : '';
     const op = `${!eu.restrito && pode('membros') ? bt('membros', 'Membros') : ''}${!eu.restrito && pode('celulas') ? bt('celulas', 'Todas as células') : ''}${!eu.restrito && pode('discipulado') ? bt('discipulado', 'Discipulado') + bt('integracao', 'Integração') : ''}${!eu.restrito && (pode('avisos') || pode('membros')) ? bt('cargos', 'Cargos') : ''}
-      ${pode('eventos') || pode('checkin') || (!eu.restrito && pode('membros')) ? bt('inscricoes', 'Inscrições') : ''}${pode('infantil') ? bt('infantil', 'Infantil') : ''}${podeSala() ? bt('sala', 'Leitor de QR') : ''}${pode('agenda') ? bt('agenda', 'Agenda') : ''}${pode('biblioteca') ? bt('biblioteca', 'Biblioteca') : ''}${pode('oracao') ? bt('oracao', 'Oração') : ''}${pode('testemunhos') ? bt('testemunhos', 'Testemunhos') : ''}`;
+      ${pode('eventos') || pode('checkin') || (!eu.restrito && pode('membros')) ? bt('inscricoes', 'Inscrições') : ''}${pode('infantil') ? bt('infantil', 'Infantil') : ''}${podeSala() ? bt('sala', 'Leitor de QR') : ''}${escPode ? bt('escala', 'Escala') : ''}${pode('agenda') ? bt('agenda', 'Agenda') : ''}${pode('biblioteca') ? bt('biblioteca', 'Biblioteca') : ''}${pode('oracao') ? bt('oracao', 'Oração') : ''}${pode('testemunhos') ? bt('testemunhos', 'Testemunhos') : ''}`;
     return `${voltar}<div class="linha-acoes abas-adm" style="margin-bottom:8px">${g('Principal', pri)}${g('Líder', lid)}${g(pres ? nomePres : 'Pastor', pas, pres ? 'igreja toda' : pastor ? nomeUnid(unidGestor()) || 'igreja toda' : '')}${g(kLid ? 'Ministério Infantil' : 'Kids', kid)}${g(vMid ? 'Mídia' : 'Estacionamento', mid)}${g('Operação', op)}</div>`;
   }
   // abas com histórico: o botão voltar (da tela e do celular) volta para a aba anterior
@@ -1560,6 +1725,7 @@
     if (aba === 'planos') return tela('planosAdm', telaPlanos);
     if (aba === 'recados') return tela('recadosAdm', telaRecados);
     if (aba === 'agenda') return tela('agendaAdm', telaAgenda);
+    if (aba === 'escala' && escPode) return tela('escalaAdm', telaEscala);
     if (aba === 'oracao') return tela('oracaoAdm', telaOracao);
     if (aba === 'testemunhos') return tela('testAdm', telaTestemunhos);
     if (aba === 'igreja') { igEdit = null; app.innerHTML = abas() + '<div id="igrejaAdm"></div>'; ligarAbas(); telaIgreja(); return; }
@@ -2125,7 +2291,7 @@
     const vInf = !recursosOff.includes('infantil') && (souAdmin || perms.has('infantil') || funcoes.has('kids'));
     const vMid = podeCentral(), kEmb = vInf && pode('infantil'); // 1.44: Líder do Kids / admin veem o Painel do Kids no Início
     const hj = hojeISO(), ontem = new Date(Date.now() - 864e5).toISOString(), agoraD = new Date();
-    const [cels, pes, encs, integ, ora, peds, disc, ag, env, errs, cuid, sU, sP, cav, anis, tst] = await Promise.all([
+    const [cels, pes, encs, integ, ora, peds, disc, ag, env, errs, cuid, sU, sP, cav, anis, tst, escA] = await Promise.all([
       pastoral && !recursosOff.includes('celulas') ? dSeg(sb.from('celulas').select('id,nome,lider_id,horarios,dia_semana,hora').eq('ativo', true)) : null,
       pastoral ? dSeg(sb.rpc('membros_para_celula')) : null,
       pastoral && !recursosOff.includes('celulas') ? dSeg(sb.from('celula_encontros').select('celula_id,data,presentes').gte('data', dMenos(70)).order('data', { ascending: false })) : null,
@@ -2141,7 +2307,8 @@
       vInf ? dSeg(sb.from('infantil_sessoes').select('*').gt('data', hj).order('data').order('hora').limit(3)) : null,
       vInf || vMid ? dSeg(sb.from('central_avisos').select('*').gte('criado_em', ontem).order('criado_em', { ascending: false })) : null,
       pastoral ? dSeg(sb.rpc('aniversariantes')) : null,
-      pode('testemunhos') ? dSeg(sb.from('testemunhos').select('id,nome,titulo').eq('status', 'pendente').order('criado_em', { ascending: false }).limit(20)) : null]);
+      pode('testemunhos') ? dSeg(sb.from('testemunhos').select('id,nome,titulo').eq('status', 'pendente').order('criado_em', { ascending: false }).limit(20)) : null,
+      escPode ? dSeg(sb.rpc('esc_alertas')) : null]);
     const infL = sU && sU[0] ? await dSeg(sb.rpc('infantil_lista', { p_sessao: sU[0].id })) : null;
     if (!$(box.id)) return; // saiu da tela enquanto carregava
 
@@ -2214,6 +2381,17 @@
     const cem = CL.filter(c => { const u = encDe(c.id)[0], m = memDe(c.id).length; return u && m >= 3 && u.data >= dMenos(7) && (u.presentes || []).length >= m; });
     if (cem.length) A('cem', 'cel', 'sparkles', cem.length === 1 ? `${esc(cem[0].nome)} teve 100% de presença` : cem.length + ' células com 100% de presença', 'No encontro desta semana', cem.map(c => c.id + (encDe(c.id)[0] || {}).data).join(), [B('Ver células', 'data-aba="celulas"')], cem.map(c => [dataBR(encDe(c.id)[0].data), esc(c.nome)]));
     if ((tst || []).length) A('test', 'cel', 'sparkles', (tst || []).length === 1 ? 'Testemunho novo para publicar' : (tst || []).length + ' testemunhos novos para publicar', nomes(tst, 'nome'), (tst || []).map(x => x.id).join(), [B('Ler', 'data-aba="testemunhos"', 1)], (tst || []).map(x => [esc(nm(x.nome)), esc(x.titulo || '')]));
+    // 1.53 · escala de serviço: recusas, vagas abertas e quem não confirmou (próximos 7 dias)
+    if (escA && escA.length) {
+      const q = x => new Date(x.inicio).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }) + ' ' + hora(x.inicio), eb = [B('Abrir escala', 'data-aba="escala"', 1)];
+      const rec = escA.filter(x => x.tipo === 'recusa'), vag = escA.filter(x => x.tipo === 'vaga'), pen = escA.filter(x => x.tipo === 'pend');
+      if (rec.length) A('escrec', 'urg', 'alert', rec.length === 1 ? `${esc(String(rec[0].nome).split(' ')[0])} não pode servir` : rec.length + ' recusas na escala', `${esc(rec[0].dep)} · ${esc(rec[0].evento)} · ${q(rec[0])}`, rec.map(x => x.id).join(), eb,
+        rec.map(x => [q(x), `${esc(x.dep)} · ${esc(x.funcao)} · ${esc(x.nome)}${x.motivo ? ' (' + esc(x.motivo) + ')' : ''}`]));
+      if (vag.length) A('escvag', 'hoje', 'clipboard', vag.length === 1 ? 'Vaga aberta na escala' : vag.length + ' vagas abertas na escala', `${esc(vag[0].dep)} · ${esc(vag[0].funcao)} · ${q(vag[0])}`, vag.map(x => x.id + x.faltam).join(), eb,
+        vag.map(x => [q(x), `${esc(x.dep)} · ${esc(x.funcao)} · falta${x.faltam > 1 ? 'm ' + x.faltam : ' 1'} · ${esc(x.evento)}`]));
+      if (pen.length) A('escpen', 'hoje', 'clipboard', pen.length === 1 ? `${esc(String(pen[0].nome).split(' ')[0])} ainda não confirmou` : pen.length + ' pessoas ainda não confirmaram', 'Escalados para as próximas 48 h', pen.map(x => x.id).join(), eb,
+        pen.map(x => [q(x), `${esc(x.nome)} · ${esc(x.dep)} · ${esc(x.funcao)}`]));
+    }
     dshAL = AL; alNovos();
     if (so) { if ($('dshAlc')) alPintar(); return; }
     const agoraHtml = alHtml(AL);

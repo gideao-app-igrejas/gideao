@@ -1476,3 +1476,45 @@ html[data-tema="escuro"] .freq tr.freq-alerta td{background:#3A1E1E}
 .dsh-ntac{margin-top:6px}
 .dsh-ntf textarea{width:100%;min-height:64px;margin-bottom:6px}
 html[data-tema="escuro"] .dsh-nt{background:rgba(255,255,255,.04)}
+/* 1.53 · escala de serviço (Painel → Escala e app → Minhas escalas) */
+.esc-nav{align-items:center;margin-bottom:6px}
+.esc-mes{min-width:150px;text-align:center;text-transform:capitalize}
+.esc-nav select{max-width:230px;width:auto}
+.esc-leg{font-size:12px;margin:0 0 12px}
+.esc-ev{margin-bottom:12px}
+.esc-ev.passou{opacity:.65}
+.esc-dep{margin-top:12px;padding-top:10px;border-top:1px solid var(--lin)}
+.esc-dep>b{display:block;margin-bottom:6px;color:var(--az2)}
+.esc-fn{display:flex;gap:10px;align-items:flex-start;padding:5px 0;flex-wrap:wrap}
+.esc-fn-t{min-width:130px;font-weight:600;font-size:14px;padding-top:4px}
+.esc-fn-t small{font-weight:600;color:var(--ok);margin-left:4px}
+.esc-fn-t small.falta{color:#C2410C}
+.esc-ps{display:flex;gap:6px;flex-wrap:wrap;align-items:center;flex:1}
+.esc-ch{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:999px;font-size:13px;border:1px solid var(--lin);background:var(--sf2,var(--card))}
+.esc-ch.confirmado{background:#E7F6EF;border-color:#9FD9C1;color:#0F6B4D}
+.esc-ch.pendente{background:#FFF7E6;border-color:#F5D58A;color:#8A5A00}
+.esc-ch.recusado{background:#FDECEC;border-color:#F3B4B4;color:#A12C2C;text-decoration:line-through}
+.esc-x{background:none;border:0;padding:0 2px;margin-left:2px;font-size:15px;line-height:1;cursor:pointer;color:inherit;opacity:.7}
+.esc-x:hover{opacity:1}
+.esc-add{width:auto;min-width:150px;max-width:260px;padding:4px 8px;min-height:30px;font-size:13px}
+.esc-h3{margin:14px 0 6px;font-size:15px}
+.esc-fadd{align-items:end;margin-top:8px;grid-template-columns:minmax(0,2fr) 90px auto}
+.esc-fx{align-items:center;padding:8px 0;border-bottom:1px solid var(--lin)}
+.esc-fx:last-child{border-bottom:0}
+.esc-fx.off{opacity:.6}
+.esc-it{margin-bottom:10px}
+.esc-it.pendente{border-left:4px solid #E0A100}
+.esc-it.confirmado{border-left:4px solid var(--ok)}
+.esc-it.recusado{border-left:4px solid #C0392B}
+.esc-it.passou{opacity:.6}
+.esc-top{display:flex;gap:10px;align-items:flex-start}
+.esc-st{font-size:12px;font-weight:700;white-space:nowrap;padding:3px 8px;border-radius:999px}
+.esc-st.pendente{background:#FFF7E6;color:#8A5A00}
+.esc-st.confirmado{background:#E7F6EF;color:#0F6B4D}
+.esc-st.recusado{background:#FDECEC;color:#A12C2C}
+.esc-p{margin:8px 0 0;font-size:14px}
+@media(max-width:600px){.esc-fn-t{min-width:100%}.esc-fadd{grid-template-columns:1fr 80px}.esc-st{white-space:normal}}
+html[data-tema="escuro"] .esc-ch.confirmado,html[data-tema="escuro"] .esc-st.confirmado{background:#173325;border-color:#235C43;color:#7FD8B2}
+html[data-tema="escuro"] .esc-ch.pendente,html[data-tema="escuro"] .esc-st.pendente{background:#33280F;border-color:#5C4A1C;color:#F2C86B}
+html[data-tema="escuro"] .esc-ch.recusado,html[data-tema="escuro"] .esc-st.recusado{background:#3A1A1A;border-color:#6B2B2B;color:#F0A0A0}
+html[data-tema="escuro"] .esc-fn-t small.falta{color:#F59E6B}
