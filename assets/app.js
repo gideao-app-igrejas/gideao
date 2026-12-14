@@ -7,21 +7,23 @@
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
   };
   // Fila offline: o que não conseguiu ir para o servidor fica guardado e vai quando a internet voltar
-  const enfileirar = op => { const f = LS.get('bs-fila', []); f.push(op); LS.set('bs-fila', f.slice(-500)); avisoFila(); };
+  const minhaFila = () => LS.get('bs-fila', []).filter(o => o.u === uid); // 1.62: a fila guarda de quem é cada item
+  const enfileirar = op => { const f = LS.get('bs-fila', []); f.push({ ...op, u: uid }); LS.set('bs-fila', f.slice(-500)); avisoFila(); };
   // Faixa discreta: mostra quantas alterações ainda não foram para a nuvem
   function avisoFila() {
-    const n = LS.get('bs-fila', []).length; let el = document.getElementById('avisoFila');
+    const n = minhaFila().length; let el = document.getElementById('avisoFila');
     if (!n) { if (el) el.remove(); return; }
     if (!el) { el = document.createElement('div'); el.id = 'avisoFila'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
     el.textContent = `⏳ ${n} ${n === 1 ? 'alteração aguardando' : 'alterações aguardando'} internet` + (navigator.onLine ? ' · tentando enviar…' : '');
   }
   window.addEventListener('offline', avisoFila);
-  setInterval(() => { if (navigator.onLine && LS.get('bs-fila', []).length) enviarFila(); }, 60000);
+  setInterval(() => { if (navigator.onLine && minhaFila().length) enviarFila(); }, 60000);
   async function enviarFila() {
     if (!navigator.onLine || !uid || !membro) return;
     const f = LS.get('bs-fila', []); if (!f.length) return;
     const resto = [];
     for (const op of f) {
+      if (op.u !== uid) { resto.push(op); continue; } // 1.62: item de outra conta fica guardado para ela
       let r = null;
       try {
         if (op.k === 'prog') r = op.feito ? await sb.from('progresso').upsert({ user_id: uid, igreja_id: membro.igreja_id, tipo: op.tipo, item: op.item, atualizado_em: op.em })
@@ -136,8 +138,18 @@
     entrar(session.user);
   }
 
+  // 1.62: a memória do navegador é de uma conta só. Se outra conta entrar, apaga o que é pessoal (progresso, notas, diário, pedidos…)
+  const LS_PESSOAL = ['bs-prog', 'bs-marc', 'bs-notasv', 'bs-meu-plano', 'bs-planos', 'bs-diario', 'bs-cuid', 'bs-celula', 'bs-igreja', 'bs-recados', 'bs-agenda', 'bs-bib-salvos', 'bs-dias', 'bs-ultima', 'bs-push'];
+  function trocarDonoLocal() {
+    let dono = null; try { dono = localStorage.getItem('bs-dono'); } catch (e) {}
+    if (dono === uid) return;
+    LS.set('bs-fila', LS.get('bs-fila', []).map(o => o.u ? o : { ...o, u: dono || uid })); // itens antigos sem dono: de quem estava antes
+    if (dono) try { LS_PESSOAL.forEach(k => localStorage.removeItem(k)); } catch (e) {}
+    try { localStorage.setItem('bs-dono', uid); } catch (e) {}
+  }
   async function entrar(user) {
     uid = user.id;
+    trocarDonoLocal(); // 1.62
     let { data: m, error } = await sb.from('membros').select('id,igreja_id,nome,papel,foto,permissoes').eq('user_id', uid).maybeSingle();
     if (error && /foto|permissoes|column/i.test(error.message || '')) ({ data: m, error } = await sb.from('membros').select('id,igreja_id,nome,papel').eq('user_id', uid).maybeSingle());
     if (m) m = { id: m.id, igreja_id: m.igreja_id, nome: m.nome, papel: m.papel, foto: m.foto || null, permissoes: m.permissoes || [] };
@@ -197,10 +209,10 @@
     }
     sb.rpc('registrar_acesso').then(() => {}, () => {});
     const conj = t => t === 'topico' ? lidos : t === 'cap' ? capsLidos : semanasFeitas;
-    const { data: prog, error: eProg } = await sb.from('progresso').select('tipo,item,atualizado_em');
+    const { data: prog, error: eProg } = await sb.from('progresso').select('tipo,item,atualizado_em').eq('user_id', uid); // 1.62: admin/líder também enxergam o progresso dos outros pelo RLS
     if (eProg) LS.get('bs-prog', []).forEach(([t, i]) => conj(t).add(i));
     else { (prog || []).forEach(r => { conj(r.tipo).add(r.item); if (r.atualizado_em) diasLeitura.add(diaLocal(new Date(r.atualizado_em))); }); salvarProgLocal(); }
-    LS.get('bs-fila', []).filter(o => o.k === 'prog').forEach(o => o.feito ? conj(o.tipo).add(o.item) : conj(o.tipo).delete(o.item));
+    minhaFila().filter(o => o.k === 'prog').forEach(o => o.feito ? conj(o.tipo).add(o.item) : conj(o.tipo).delete(o.item));
     const [rPlano, rPlanos] = await Promise.all([
       sb.from('planos_usuario').select('plano,dias,inicio').eq('user_id', uid).maybeSingle(),
       sb.from('planos').select('id,titulo,descricao,itens,dias').eq('publicado', true).order('criado_em')
@@ -208,14 +220,14 @@
     if (rPlano.error) meuPlano = LS.get('bs-meu-plano', null); else { meuPlano = rPlano.data || null; LS.set('bs-meu-plano', meuPlano); }
     if (rPlanos.error) planosIgreja = LS.get('bs-planos', []); else { planosIgreja = rPlanos.data || []; LS.set('bs-planos', planosIgreja); }
     const [rMarc, rNotasV] = await Promise.all([
-      sb.from('marcacoes').select('*'),
-      sb.from('anotacoes').select('chave,texto').like('chave', 'verso:%')
+      sb.from('marcacoes').select('*').eq('user_id', uid),
+      sb.from('anotacoes').select('chave,texto').eq('user_id', uid).like('chave', 'verso:%')
     ]);
     if (rMarc.error) LS.get('bs-marc', []).forEach(m => marcas.set(m.ref, m)); else { (rMarc.data || []).forEach(m => marcas.set(m.ref, m)); LS.set('bs-marc', [...marcas.values()]); }
     if (rNotasV.error) LS.get('bs-notasv', []).forEach(([k, t]) => notasV.set(k, t)); else { (rNotasV.data || []).forEach(n => n.texto && notasV.set(n.chave, n.texto)); LS.set('bs-notasv', [...notasV]); }
-    LS.get('bs-fila', []).forEach(o => { if (o.k === 'marc') { if (temMarca(o)) marcas.set(o.ref, { ref: o.ref, favorito: !!o.favorito, cor: o.cor || null, etiqueta: o.etiqueta || null, atualizado_em: o.em }); else marcas.delete(o.ref); }
+    minhaFila().forEach(o => { if (o.k === 'marc') { if (temMarca(o)) marcas.set(o.ref, { ref: o.ref, favorito: !!o.favorito, cor: o.cor || null, etiqueta: o.etiqueta || null, atualizado_em: o.em }); else marcas.delete(o.ref); }
       if (o.k === 'nota' && o.chave.startsWith('verso:')) { if (o.texto) notasV.set(o.chave, o.texto); else notasV.delete(o.chave); } });
-    const filaPlano = LS.get('bs-fila', []).filter(o => o.k === 'plano').pop();
+    const filaPlano = minhaFila().filter(o => o.k === 'plano').pop();
     if (filaPlano) meuPlano = filaPlano.parar ? null : { plano: filaPlano.plano, dias: filaPlano.dias, inicio: filaPlano.inicio };
     avisoFila(); enviarFila();
     if (window.BS_BIBLIA) {
@@ -800,10 +812,10 @@
   // ---------------- meu diário: anotações do culto e diário de oração (privado, tabela anotacoes) ----------------
   let diario = null, abaDiario = 'culto';
   async function carregarDiario() {
-    const [a, b] = await Promise.all(['culto:%', 'oracao:%'].map(k => sb.from('anotacoes').select('chave,texto,atualizado_em').like('chave', k)));
+    const [a, b] = await Promise.all(['culto:%', 'oracao:%'].map(k => sb.from('anotacoes').select('chave,texto,atualizado_em').eq('user_id', uid).like('chave', k)));
     if (a.error || b.error) return LS.get('bs-diario', {});
     const m = {}; [...a.data, ...b.data].forEach(r => { if (r.texto) try { m[r.chave] = JSON.parse(r.texto); } catch (e) {} });
-    LS.get('bs-fila', []).forEach(o => { if (o.k === 'nota' && /^(culto|oracao):/.test(o.chave)) { if (o.texto) try { m[o.chave] = JSON.parse(o.texto); } catch (e) {} else delete m[o.chave]; } });
+    minhaFila().forEach(o => { if (o.k === 'nota' && /^(culto|oracao):/.test(o.chave)) { if (o.texto) try { m[o.chave] = JSON.parse(o.texto); } catch (e) {} else delete m[o.chave]; } });
     LS.set('bs-diario', m); return m;
   }
   async function salvarDiario(chave, obj) {
@@ -932,7 +944,7 @@
     };
     const nota = $('nota'), est = $('notaEstado');
     nota.disabled = true; est.textContent = 'Carregando…';
-    const { data, error: eNota } = await sb.from('anotacoes').select('texto').eq('chave', 'pagina:' + sl).maybeSingle();
+    const { data, error: eNota } = await sb.from('anotacoes').select('texto').eq('user_id', uid).eq('chave', 'pagina:' + sl).maybeSingle();
     if (location.hash !== '#p-' + sl) return;
     nota.value = eNota ? LS.get('bs-nota:pagina:' + sl, '') : (data ? data.texto : ''); nota.disabled = false; est.textContent = '';
     autosave(nota, 'pagina:' + sl, est);
