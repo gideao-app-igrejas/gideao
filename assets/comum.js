@@ -10,7 +10,7 @@
     removeItem: k => { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch (e) {} }
   };
   // ---------- log de erros: vai para a igreja da pessoa e para a plataforma ----------
-  const VERSAO = '1.63';
+  const VERSAO = '1.64';
   const origemErro = () => /admin\.html/.test(location.pathname) ? 'painel' : 'app';
   const errosEnviados = new Map(); let errosSessao = 0;
   function registrarErro(origem, mensagem, detalhe) {
@@ -469,7 +469,7 @@
     '🏢': 'building', '🏫': 'school', '🎂': 'cake', '✨': 'sparkles', '⚡': 'zap', '⭐': 'star', '🌳': 'tree', '⚠': 'alert', '🏷': 'tag', '🖍': 'highlighter', '📍': 'pin', '📌': 'pushpin',
     '📤': 'share', '⚖': 'scale', '▶': 'play', '📷': 'camera', '🆕': 'userplus', '🎉': 'party', '🖼': 'image', '🗑': 'trash', '🔎': 'search', '📎': 'clip', '🎬': 'film', '🧵': 'list',
     '💡': 'bulb', '✝': 'cross', '🔴': 'dot', '🔊': 'volume', '🎵': 'music', '⚙': 'gear', '🪪': 'idcard', '🧊': 'snow', '🚫': 'ban', '🖨': 'printer', '🖥': 'monitor', '🕘': 'clock',
-    '🔄': 'refresh', '📡': 'radio', '💰': 'wallet', '💳': 'wallet', '💊': 'pill', '🎒': 'backpack', '🍽': 'utensils', '🌙': 'moon', '🌅': 'sunrise', '☀': 'sun' };
+    '🔄': 'refresh', '📡': 'radio', '💰': 'wallet', '💳': 'wallet', '💊': 'pill', '🎒': 'backpack', '🍽': 'utensils', '🌙': 'moon', '🌅': 'sunrise', '☀': 'sun', '🔁': 'repeat', '⬇': 'download', '🛡': 'shield', '📞': 'phonecall', '🙌': 'praise', '👋': 'hand' };
   const SO_COM_FE0F = { '▶': 1 };   // ▶ sem o seletor de emoji é só a setinha de texto: fica
   const FORA = 'script,style,textarea,select,option,input,svg,canvas,code,pre,[contenteditable],.sent-chips,.sino,#btMenu';
   function trocar(t) {
