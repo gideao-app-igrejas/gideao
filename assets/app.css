@@ -1704,3 +1704,15 @@ html[data-tema="escuro"] .dsh-aviso button{color:var(--az)}
 html[data-tema="escuro"] .dsh-tg,html[data-tema="escuro"] .dsh-tab em{background:#3A1A1F;color:#F08A8A}
 html[data-tema="escuro"] .dsh-falt h3{color:#F08A8A}
 @media(max-width:800px){.dsh-busca{min-width:0;flex:1}.dsh-busca kbd{display:none}.dsh-hd h1{font-size:22px}.dsh-hd .t{min-width:100%}.dsh-aviso{bottom:84px}}
+/* 1.59 · Início mais organizado: KPIs na largura toda, cartões alinhados, agenda compacta; anotações com ícones */
+.dsh-hd+.dsh-kpis{margin-bottom:16px}
+.dsh-kpi .r{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}.dsh-kpi.com-anel .r,.dsh-kpi.com-anel>b{padding-right:52px}
+.dsh-ks .dsh-t{white-space:normal;overflow:visible;text-overflow:clip;max-width:none;text-align:left;line-height:1.35}
+.dsh-ring{width:42px;height:42px;top:14px;right:14px}.dsh-ring i{width:31px;height:31px}
+.dsh-kpi .dsh-spark{top:44px;width:80px}
+.dsh-grid{align-items:stretch}
+.dsh-agd .dsh-li{padding:7px 0}.dsh-agd .dsh-dia{width:42px;min-width:42px;padding:5px 0}.dsh-agd .dsh-dia b{font-size:16px}.dsh-agd .dsh-dia small{font-size:9.5px}
+.dsh-agd .t b{font-size:14.5px}.dsh-agd .t small{font-size:12.5px}
+.dsh-sem2>div{justify-content:flex-start}
+.ac-chip .tt-ic,.ac-tl b .tt-ic,.ac-priv .tt-ic{width:15px;height:15px;margin:0 6px 0 0;vertical-align:-2px}
+.ac-chip.on .tt-ic{--tt-c:#fff}

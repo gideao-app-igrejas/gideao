@@ -1714,7 +1714,8 @@
   // ---------- 1.57 · 🧭 Acompanhamento: liderados + ficha (termômetro, próximo passo, presença, caminhada, linha do tempo, anotações) ----------
   let acD = null, acSel = null, acAba = 'geral', acFil = 'todos', acLid = '', acQ = '', acCache = new Map(), acPre = null, acEdit = null;
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-acp]'); if (b) { acSel = b.dataset.acp; acAba = 'geral'; acD = null; } const f = e.target.closest && e.target.closest('[data-acfil]'); if (f) { acFil = f.dataset.acfil; acSel = null; acD = null; } }, true);
-  const AC_T = { nota: ['📝', 'Anotação'], ligacao: ['📞', 'Ligação'], visita: ['🏠', 'Visita'], conversa: ['☕', 'Conversa'], oracao: ['🙏', 'Oração'] };
+  const AC_T = { nota: ['pencil', 'Anotação'], ligacao: ['phone', 'Ligação'], visita: ['home', 'Visita'], conversa: ['msg', 'Conversa'], oracao: ['heart', 'Oração'] }; // 1.59: ícones SVG (tt-ic)
+  const acTi = k => `<i class="tt-ic" data-i="${(AC_T[k] || AC_T.nota)[0]}" aria-hidden="true"></i>`;
   const AC_COR = ['#2457D6', '#7C4DFF', '#0E9F8E', '#E46F2A', '#C2407A', '#3C8D2F', '#5B6B8C', '#B8860B', '#1747B9'];
   const acIni = n => String(n || '?').trim().split(/\s+/).map(x => x[0]).slice(0, 2).join('').toUpperCase();
   const acCor = id => AC_COR[parseInt(String(id).replace(/\D/g, '').slice(-4) || '0', 10) % AC_COR.length];
@@ -1834,7 +1835,7 @@
   }
   function acLinha(F) {
     const ev = [];
-    (F.notas || []).forEach(n => ev.push([n.criado_em, 'az', `${AC_T[n.tipo] ? AC_T[n.tipo][1] : 'Anotação'}: ${n.texto.length > 120 ? n.texto.slice(0, 120) + '…' : n.texto}`, 'por ' + (n.meu ? 'você' : n.autor || '—')]));
+    (F.notas || []).forEach(n => ev.push([n.criado_em, 'az', `${AC_T[n.tipo] ? AC_T[n.tipo][1] : 'Anotação'}: ${n.texto.length > 120 ? n.texto.slice(0, 120) + '…' : n.texto}`, 'por você']));
     (F.hist || []).forEach(h => ev.push([h.em, 'mut', h.texto, '']));
     (F.pres || []).forEach(x => ev.push([x.data + 'T20:00:00', x.p ? 'ok' : 'rd', x.p ? 'Presente na célula' : 'Faltou à célula', '']));
     (F.escalas || []).forEach(x => ev.push([x.inicio, 'at', `Vai servir: ${x.dep} · ${x.funcao}`, x.quando]));
@@ -1846,12 +1847,12 @@
     const retDias = n && n.retomar_em ? Math.max(0, Math.round((new Date(n.retomar_em + 'T12:00:00') - new Date(hojeISO() + 'T12:00:00')) / 864e5)) : pre.ret || 0;
     const ops = [[0, 'Não lembrar'], [3, 'Em 3 dias'], [7, 'Em 7 dias'], [15, 'Em 15 dias'], [30, 'Em 30 dias']]; if (!ops.some(o => o[0] === retDias)) ops.push([retDias, `Em ${retDias} dias`]);
     return `<div class="ac-bx full"><h3>${n ? 'Editar anotação' : 'Nova anotação'}</h3><form id="acNF" class="ac-nf">
-        <div class="ac-chips">${Object.entries(AC_T).map(([key, [ic, t]]) => `<button type="button" class="ac-chip ${tipo === key ? 'on' : ''}" data-actp="${key}">${ic} ${t}</button>`).join('')}</div>
+        <div class="ac-chips">${Object.entries(AC_T).map(([key, [ic, t]]) => `<button type="button" class="ac-chip ${tipo === key ? 'on' : ''}" data-actp="${key}">${acTi(key)}${t}</button>`).join('')}</div>
         <textarea id="acTx" maxlength="500" placeholder="Como foi? O que combinaram?">${esc(n ? n.texto : pre.texto || '')}</textarea>
         <div class="linha-acoes" style="align-items:center"><label for="acRet" style="margin:0">Me lembrar de retomar</label><select id="acRet" style="width:auto">${ops.map(([d, t]) => `<option value="${d}" ${d === retDias ? 'selected' : ''}>${t}</option>`).join('')}</select>
           <span style="flex:1"></span>${n ? '<button type="button" class="btn peq" id="acNCanc">Cancelar</button>' : ''}<button class="btn pri peq">Salvar</button></div>
-        <p class="ac-priv">👁️ Quem vê: você, o pastor da unidade, o ${esc(nomePres || 'pastor presidente')} e o administrador. Só você edita ou exclui. O lembrete é só seu.</p></form></div>
-      <div class="ac-bx full"><h3>Anotações</h3>${F.notas.length ? `<ul class="ac-tl">${F.notas.map(x => `<li class="az"><b>${AC_T[x.tipo] ? AC_T[x.tipo][0] + ' ' + AC_T[x.tipo][1] : 'Anotação'}</b> · ${esc(x.texto)}
+        <p class="ac-priv"><i class="tt-ic" data-i="lock" aria-hidden="true"></i>Só você vê, edita e exclui as suas anotações. Nem o pastor nem o administrador leem.</p></form></div>
+      <div class="ac-bx full"><h3>Anotações</h3>${F.notas.length ? `<ul class="ac-tl">${F.notas.map(x => `<li class="az"><b>${acTi(x.tipo)}${AC_T[x.tipo] ? AC_T[x.tipo][1] : 'Anotação'}</b> · ${esc(x.texto)}
         <small>${esc(quando(x.criado_em))} · por ${x.meu ? 'você' : esc(x.autor || '—')}${x.editado_em ? ' · editada' : ''}${x.retomar_em ? ' · retomar em ' + acDM(x.retomar_em) : ''}</small>
         ${x.meu ? `<span class="linha-acoes" style="margin-top:4px"><button type="button" class="btn peq" data-acned="${x.id}">Editar</button><button type="button" class="btn peq perigo" data-acndel="${x.id}">Excluir</button></span>` : ''}</li>`).join('')}</ul>` : '<p class="mut">Nenhuma anotação ainda.</p>'}</div>`;
   }
@@ -2723,7 +2724,7 @@
     const cad8 = sem8(n => M.filter(r => { const x = diasDesde(r.criado_em) ?? 999; return x >= 7 * n && x < 7 * n + 7; }).length);
     const presW = cs => sem8(n => E.filter(e => cs.some(c => c.id === e.celula_id) && e.data > dMenos(7 * n + 7) && e.data <= dMenos(7 * n)).reduce((t, e) => t + (e.presentes || []).length, 0));
     const vt = (a, b, txt) => `<span class="dsh-t ${a > b ? 'up' : a < b ? 'dn' : 'nt'}">${a > b ? '▲ ' : a < b ? '▼ ' : '= '}${txt}</span>`;
-    const kpi = (r, v, s, o = {}) => `<button type="button" class="card dsh-kpi" ${o.tab ? `data-dtab="${o.tab}"` : 'disabled'}><span class="r">${r}</span><b>${v}</b><span class="dsh-ks">${s}</span>${o.anel != null ? `<span class="dsh-ring" style="--v:${o.anel}"><i></i></span>` : o.sp || ''}</button>`;
+    const kpi = (r, v, s, o = {}) => `<button type="button" class="card dsh-kpi ${o.anel != null ? 'com-anel' : ''}" ${o.tab ? `data-dtab="${o.tab}"` : 'disabled'}><span class="r">${r}</span><b>${v}</b><span class="dsh-ks">${s}</span>${o.anel != null ? `<span class="dsh-ring" style="--v:${o.anel}"><i></i></span>` : o.sp || ''}</button>`;
     const pctA = M.length ? Math.round(ativ.length * 100 / M.length) : 0, pctE = ativ.length ? Math.round(estudaram * 100 / ativ.length) : null;
     const kNovos = kpi('Novos em 30 dias', novos30, vt(nS(0, 7), nS(7, 14), nS(0, 7) + ' esta semana'), { tab: 'pessoas', sp: alSpark(cad8) });
     const kEst = (t) => kpi('Estudaram na semana', pctE == null ? '—' : pctE + '%', `<span class="dsh-t nt">${estudaram} de ${ativ.length} usaram o app</span>`, { tab: t });
@@ -2803,8 +2804,8 @@
 
     // ---- 7) agenda, Infantil, Central, saúde
     const prox = dProximos(ag);
-    const agHtml = `<section class="card dsh-c"><h3>📅 Próximos 7 dias ${pode('agenda') ? '<a href="#" data-aba="agenda">Agenda</a>' : ''}</h3>${prox.length ? `<div class="dsh-ls">${prox.slice(0, 5).map(x => { const dt = new Date(x.d + 'T12:00');
-      return `<div class="dsh-li"><span class="dsh-dia ${x.d === hj ? 'hj' : ''}"><b>${dt.getDate()}</b><small>${x.d === hj ? 'hoje' : DSEM[dt.getDay()]}</small></span><span class="t"><b>${esc(x.a.titulo)}</b><small>${esc(x.h)}${x.a.local ? ' · ' + esc(x.a.local) : ''}</small></span></div>`; }).join('')}</div>` : dshVz('Nada na agenda nos próximos 7 dias.')}</section>`;
+    const agHtml = `<section class="card dsh-c"><h3>📅 Próximos 7 dias ${pode('agenda') ? '<a href="#" data-aba="agenda">Agenda</a>' : ''}</h3>${prox.length ? `<div class="dsh-ls dsh-agd">${prox.slice(0, 4).map(x => { const dt = new Date(x.d + 'T12:00');
+      return `<div class="dsh-li"><span class="dsh-dia ${x.d === hj ? 'hj' : ''}"><b>${dt.getDate()}</b><small>${x.d === hj ? 'hoje' : DSEM[dt.getDay()]}</small></span><span class="t"><b>${esc(x.a.titulo)}</b><small>${esc(x.h)}${x.a.local ? ' · ' + esc(x.a.local) : ''}</small></span></div>`; }).join('')}</div>${prox.length > 4 ? `<p class="mut dsh-nota">+${prox.length - 4} na semana${pode('agenda') ? ' · <a href="#" data-aba="agenda">ver todos</a>' : ''}</p>` : ''}` : dshVz('Nada na agenda nos próximos 7 dias.')}</section>`;
     const salas = {}; L.filter(x => x.status !== 'reservado').forEach(x => { const k = x.turma || 'Sem turma'; (salas[k] ||= [0, 0]); salas[k][0]++; if (x.status === 'presente') salas[k][1]++; });
     const infHtml = vInf && !kEmb ? `<section class="card dsh-c full"><h3>🧸 Infantil</h3>
       ${sU && sU[0] ? `<p class="mut dsh-sub">${ultHoje ? 'Culto de hoje' : 'Último culto'}: ${dataBR(sU[0].data)} · ${String(sU[0].hora || '').slice(0, 5)} · ${esc(sU[0].titulo)}</p>
@@ -2837,7 +2838,8 @@
     box.innerHTML = `<div class="dsh-hd"><div class="t"><h1>${hr < 5 ? 'Boa noite' : hr < 12 ? 'Bom dia' : hr < 18 ? 'Boa tarde' : 'Boa noite'}, ${esc(eu.nome.split(' ')[0])}</h1><p class="mut">${esc(hoje.charAt(0).toUpperCase() + hoje.slice(1))} · ${esc(papelTxt)}${nomeIgreja ? ' · ' + esc(nomeIgreja) : ''}</p></div>
         <button type="button" class="dsh-busca" data-cmd><i class="tt-ic" data-i="search" aria-hidden="true"></i><span>Buscar pessoa, tela ou ação…</span><kbd>Ctrl K</kbd></button>
         ${novo.length ? `<div class="dsh-novo"><button type="button" class="btn pri" data-novo aria-haspopup="true"><i class="tt-ic" data-i="plus" aria-hidden="true"></i>Novo</button><div class="dsh-menu" id="dshMenu" role="menu">${novo.map(o => `<button type="button" role="menuitem" ${dshAttr(o)}><i class="tt-ic" data-i="${o.ic}" aria-hidden="true"></i>${esc(o.t)}</button>`).join('')}</div></div>` : ''}</div>
-      <div class="dsh-lay"><div class="dsh-main"><button type="button" class="dsh-res" id="dshRes">${alResumo()}</button>${kpis ? `<div class="dsh-kpis">${kpis}</div>` : ''}${dshTabs.length > 1 ? '<div class="dsh-tabs" id="dshTabs" role="tablist"></div>' : ''}<div id="dshPainel"></div></div>${agoraHtml}</div>`;
+      ${kpis ? `<div class="dsh-kpis">${kpis}</div>` : ''}
+      <div class="dsh-lay"><div class="dsh-main"><button type="button" class="dsh-res" id="dshRes">${alResumo()}</button>${dshTabs.length > 1 ? '<div class="dsh-tabs" id="dshTabs" role="tablist"></div>' : ''}<div id="dshPainel"></div></div>${agoraHtml}</div>`;
     const hd = box.querySelector('.dsh-hd'); alAcoes(hd);
     hd.querySelectorAll('[data-dadd]').forEach(b => b.onclick = () => { $('dshMenu').classList.remove('on'); dshAddPessoa(); });
     hd.querySelector('[data-cmd]').onclick = cmdAbre;
