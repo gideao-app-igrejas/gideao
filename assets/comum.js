@@ -10,7 +10,7 @@
     removeItem: k => { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch (e) {} }
   };
   // ---------- log de erros: vai para a igreja da pessoa e para a plataforma ----------
-  const VERSAO = '1.56';
+  const VERSAO = '1.57';
   const origemErro = () => /admin\.html/.test(location.pathname) ? 'painel' : 'app';
   const errosEnviados = new Map(); let errosSessao = 0;
   function registrarErro(origem, mensagem, detalhe) {
@@ -398,6 +398,23 @@
     document.addEventListener('keydown', e => { if (e.key === 'Escape') fechar(); });
     document.addEventListener('click', e => { if (B.classList.contains('menu-aberto') && e.target.closest('.menutopo a, .abas-adm [data-aba], .abas-adm a, .topo a.ic')) setTimeout(fechar, 0); });
     window.addEventListener('resize', () => { if (comp()) fechar(); });
+  })();
+
+  // 1.57 · atalho de tema no topo (claro → creme → escuro), o mesmo que em Conta → Aparência
+  (function botaoTema() {
+    const topo = document.querySelector('.topo'); if (!topo || document.getElementById('btTema')) return;
+    const ORD = ['claro', 'creme', 'escuro'], NOME = { claro: 'claro', creme: 'creme', escuro: 'escuro' };
+    const SVG = { claro: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+      creme: '<path d="M6 3h11a3 3 0 0 1 0 6h-1v9a3 3 0 0 1-3 3H6"/><path d="M6 3a3 3 0 0 0 0 6h10M10 13h3M10 16h3"/>',
+      escuro: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>' };
+    const b = document.createElement('button'); b.id = 'btTema'; b.type = 'button'; b.className = 'bt-tema';
+    const atual = () => { const t = document.documentElement.dataset.tema; return ORD.includes(t) ? t : 'claro'; };
+    const pintar = () => { const t = atual(), prox = ORD[(ORD.indexOf(t) + 1) % ORD.length];
+      b.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SVG[t]}</svg><span class="bt-tema-t">Tema ${NOME[t]}</span>`;
+      b.title = `Tema ${NOME[t]} · toque para o ${NOME[prox]}`; b.setAttribute('aria-label', b.title); };
+    b.onclick = () => { mudarTema(ORD[(ORD.indexOf(atual()) + 1) % ORD.length]); pintar();
+      document.querySelectorAll('#cfTema [data-tema]').forEach(x => x.classList.toggle('pri', x.dataset.tema === atual())); };
+    topo.insertBefore(b, document.getElementById('fMenos') || document.getElementById('btSair') || null); pintar();
   })();
 
   // 1.36 · ao entrar, todos (admin, líder, equipes e membros) caem no Início do painel; "Estudo e Bíblia" continua no menu

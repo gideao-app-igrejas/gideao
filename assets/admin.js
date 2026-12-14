@@ -1711,6 +1711,166 @@
 
   let recursosOff = [], igCfg = {};
   const pode = k => !recursosOff.includes(k) && (souAdmin || perms.has(k));
+  // ---------- 1.57 · 🧭 Acompanhamento: liderados + ficha (termômetro, próximo passo, presença, caminhada, linha do tempo, anotações) ----------
+  let acD = null, acSel = null, acAba = 'geral', acFil = 'todos', acLid = '', acQ = '', acCache = new Map(), acPre = null, acEdit = null;
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-acp]'); if (b) { acSel = b.dataset.acp; acAba = 'geral'; acD = null; } const f = e.target.closest && e.target.closest('[data-acfil]'); if (f) { acFil = f.dataset.acfil; acSel = null; acD = null; } }, true);
+  const AC_T = { nota: ['📝', 'Anotação'], ligacao: ['📞', 'Ligação'], visita: ['🏠', 'Visita'], conversa: ['☕', 'Conversa'], oracao: ['🙏', 'Oração'] };
+  const AC_COR = ['#2457D6', '#7C4DFF', '#0E9F8E', '#E46F2A', '#C2407A', '#3C8D2F', '#5B6B8C', '#B8860B', '#1747B9'];
+  const acIni = n => String(n || '?').trim().split(/\s+/).map(x => x[0]).slice(0, 2).join('').toUpperCase();
+  const acCor = id => AC_COR[parseInt(String(id).replace(/\D/g, '').slice(-4) || '0', 10) % AC_COR.length];
+  const acNiver = p => { if (!p.aniv_dia || !p.aniv_mes) return null; const h = new Date(); h.setHours(0, 0, 0, 0);
+    let d = new Date(h.getFullYear(), p.aniv_mes - 1, p.aniv_dia); if (d < h) d = new Date(h.getFullYear() + 1, p.aniv_mes - 1, p.aniv_dia); return Math.round((d - h) / 864e5); };
+  const acDM = iso => new Date(iso + (String(iso).length === 10 ? 'T12:00:00' : '')).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+  function acCalc(p) {
+    const pr = p.pres || [], tot = pr.filter(x => x.p).length; let seg = 0; for (let i = pr.length - 1; i >= 0 && !pr[i].p; i--) seg++;
+    const desde = diasDesde(p.criado_em) ?? 0, dC = p.contato ? diasDesde(p.contato) : null, semC = dC === null ? desde : dC;
+    const dA = p.ativado ? diasDesde(p.ultimo_acesso) : null, novo = desde <= 45, niv = acNiver(p), ret = p.retomar && p.retomar <= hojeISO();
+    let s = 100 - seg * 14 - Math.max(0, pr.length - tot - seg) * 5 - (semC > 30 ? 20 : semC > 14 ? 8 : 0) - (!p.ativado || dA === null || dA > 14 ? 10 : 0);
+    s = Math.max(5, Math.min(100, s));
+    const tags = [];
+    if (ret) tags.push('Retomar contato'); if (seg >= 2) tags.push(`Faltou ${seg} seguidas`);
+    if (semC > 30) tags.push(dC === null ? 'Nenhum contato anotado' : `Sem contato há ${dC} dias`);
+    if (niv !== null && niv <= 7) tags.push(niv === 0 ? 'Aniversário hoje 🎂' : niv === 1 ? 'Aniversário amanhã' : `Aniversário em ${niv} dias`);
+    if (novo) tags.push('Novo'); if (!p.celula) tags.push('Sem célula'); if (!p.ativado) tags.push('Não ativou o app');
+    if (!tags.length && pr.length >= 4 && tot === pr.length) tags.push('Firme');
+    return { s, nv: s < 50 ? 'rd' : s < 75 ? 'at' : 'ok', seg, tot, semC, dC, dA, novo, niv, ret, tags };
+  }
+  const AC_FIL = { todos: ['Todos', () => true], aten: ['Precisam de atenção', c => c.nv !== 'ok'], contato: ['Sem contato 30+ dias', c => c.semC > 30],
+    retomar: ['Retomar contato', c => c.ret], niver: ['Aniversários', c => c.niv !== null && c.niv <= 30], novos: ['Novos', c => c.novo] };
+  function acSug(p, c, F) {
+    const nm = esc(p.nome.split(' ')[0]);
+    if (c.ret) return ['⏰', 'Retomar o contato', `Você marcou para retomar com ${nm} em ${acDM(p.retomar)}.`, 'ligacao', 'Retomei o contato.'];
+    if (c.seg >= 3) return ['📞', 'Ligue esta semana', `${nm} faltou ${c.seg} encontros seguidos. Uma ligação curta mostra que faz falta.`, 'ligacao', ''];
+    if (c.semC > 45) return ['🏠', 'Marque uma visita', `${c.dC === null ? 'Nenhum contato anotado ainda' : 'Sem contato há ' + c.dC + ' dias'}. Uma visita costuma reabrir a conversa.`, 'visita', ''];
+    if (c.niv !== null && c.niv <= 7) return ['🎂', 'Prepare o parabéns', `Aniversário ${c.niv === 0 ? 'hoje' : c.niv === 1 ? 'amanhã' : 'em ' + c.niv + ' dias'}. Que tal uma mensagem ou um recado da célula?`, 'conversa', 'Mandei parabéns.'];
+    if (!p.ativado) return ['📲', 'Convide para o app', `${nm} ainda não ativou o acesso. Reenvie o convite em Membros e ajude no primeiro acesso.`, 'conversa', 'Ajudei no acesso ao app.'];
+    if (!p.celula) return ['👥', 'Convide para uma célula', 'Ainda não está em nenhuma célula. Apresente uma perto de casa.', 'conversa', ''];
+    if (c.novo && !p.disc) return ['🌱', 'Comece o discipulado', 'Chegou há pouco e ainda não tem discipulador. Indique alguém ou assuma você.', 'conversa', ''];
+    if (F && F.deps && F.deps.length && (p.pres || []).length >= 6 && c.tot === p.pres.length) return ['⭐', 'Pense em liderança', 'Presença total e já serve. Pode ser auxiliar de célula.', 'conversa', ''];
+    return ['🙏', 'Ore e mande uma palavra', 'Está bem. Uma mensagem de incentivo mantém o vínculo.', 'oracao', 'Orei por ' + p.nome.split(' ')[0] + '.'];
+  }
+  async function telaAcomp(recarregar) {
+    const box = $('acompAdm'); if (!box) return;
+    if (!acD || recarregar) {
+      if (recarregar) acCache.clear();
+      if (!box.children.length) { if (acD) acPintar(); else box.innerHTML = '<p class="mut">Carregando…</p>'; }
+      const { data, error } = await sb.rpc('acomp_lista'); if (!$('acompAdm')) return;
+      if (error) { box.innerHTML = `<h1>🧭 Acompanhamento</h1><p class="erro">${/acomp_lista/.test(error.message) ? 'Rode o arquivo supabase/46_acompanhamento.sql no Supabase.' : esc(error.message)}</p>`; return; }
+      acD = data; acD.pessoas.forEach(p => { p.c = acCalc(p); });
+    }
+    if (acSel && !acD.pessoas.some(p => p.id === acSel)) acSel = null;
+    acPintar();
+  }
+  function acPintar() {
+    const box = $('acompAdm'); if (!box) return;
+    const P = acD.pessoas, lids = [...new Map(P.filter(p => p.lider_id).map(p => [p.lider_id, p.lider])).entries()].sort((a, b) => String(a[1]).localeCompare(b[1]));
+    const base = P.filter(p => !acLid || (acLid === '-' ? !p.lider_id : p.lider_id === acLid));
+    const q = BS.norm ? BS.norm(acQ) : acQ.toLowerCase(), nq = s => BS.norm ? BS.norm(s) : String(s).toLowerCase();
+    const L = base.filter(p => AC_FIL[acFil][1](p.c) && (!q || nq(p.nome).includes(q))).sort((a, b) => a.c.s - b.c.s || a.nome.localeCompare(b.nome));
+    const pr4 = base.map(p => (p.pres || []).slice(-4)).filter(x => x.length), presM = pr4.length ? Math.round(pr4.flat().filter(x => x.p).length * 100 / pr4.flat().length) : null;
+    const k = [['rd', base.filter(p => p.c.nv !== 'ok').length, 'precisam de atenção', 'aten'], ['at', base.filter(p => p.c.semC > 30).length, 'sem contato há 30+ dias', 'contato'],
+      ['ok', presM === null ? '—' : presM + '%', 'presença nas últimas 4 semanas', 'todos'], ['', base.filter(p => p.c.niv !== null && p.c.niv <= 30).length, 'aniversários nos próximos 30 dias', 'niver']];
+    const fils = Object.entries(AC_FIL).filter(([key]) => key !== 'retomar' || base.some(p => p.c.ret));
+    box.innerHTML = `<div class="ac-top"><h1>🧭 Acompanhamento</h1><p class="mut">${base.length} ${base.length === 1 ? 'pessoa' : 'pessoas'} sob o seu cuidado · quem mais precisa aparece primeiro</p></div>
+      <div class="ac-kpis">${k.map(([c, v, t, f]) => `<button type="button" class="ac-kpi ${c} ${acFil === f && f !== 'todos' ? 'on' : ''}" data-acf="${f}"><b>${v}</b><small>${t}</small></button>`).join('')}</div>
+      <div class="ac-lay"><aside class="ac-lista card">
+        ${acD.amplo && lids.length ? `<select id="acLid" aria-label="Líder"><option value="">Todos os líderes</option>${lids.map(([id, n]) => `<option value="${id}" ${acLid === id ? 'selected' : ''}>${esc(n)}</option>`).join('')}<option value="-" ${acLid === '-' ? 'selected' : ''}>Sem líder</option></select>` : ''}
+        <input id="acQ" class="ac-busca" placeholder="Buscar pelo nome…" value="${esc(acQ)}" autocomplete="off">
+        <div class="ac-chips">${fils.map(([key, [t]]) => `<button type="button" class="ac-chip ${acFil === key ? 'on' : ''}" data-acf="${key}">${t}</button>`).join('')}</div>
+        <div id="acPes">${L.map(p => `<button type="button" class="ac-pes ${acSel === p.id ? 'on' : ''}" data-acsel="${p.id}"><span class="ac-av" style="background:${acCor(p.id)}">${acIni(p.nome)}<i class="${p.c.nv}"></i></span>
+          <span class="ac-tx"><b>${esc(p.nome)}</b><small>${esc(p.c.tags[0] || 'Tudo em dia')}</small></span>${(p.pres || []).length ? `<span class="ac-mini" aria-hidden="true">${p.pres.map(x => `<i class="${x.p ? 'p' : 'f'}"></i>`).join('')}</span>` : ''}</button>`).join('')
+          || `<p class="mut ac-vazio">${P.length ? 'Ninguém neste filtro 🙌' : 'Ninguém sob o seu cuidado ainda. O administrador define os liderados (campo "Líder responsável") e as células.'}</p>`}</div></aside>
+        <section class="ac-ficha card ${acSel ? 'abre' : ''}" id="acFicha"></section></div>`;
+    box.querySelectorAll('[data-acf]').forEach(b => b.onclick = () => { acFil = acFil === b.dataset.acf && b.classList.contains('ac-kpi') ? 'todos' : b.dataset.acf; acPintar(); });
+    box.querySelectorAll('[data-acsel]').forEach(b => b.onclick = () => { acSel = b.dataset.acsel; acAba = 'geral'; acPre = null; acEdit = null; acPintar(); });
+    if ($('acLid')) $('acLid').onchange = e => { acLid = e.target.value; acPintar(); };
+    $('acQ').oninput = e => { acQ = e.target.value; const pos = e.target.selectionStart; acPintar(); const i = $('acQ'); i.focus(); i.setSelectionRange(pos, pos); };
+    acFicha();
+  }
+  async function acFicha() {
+    const el = $('acFicha'); if (!el) return;
+    if (!acSel) { el.innerHTML = '<div class="ac-vazio">Escolha uma pessoa para ver o acompanhamento.</div>'; return; }
+    const p = acD.pessoas.find(x => x.id === acSel); if (!p) return;
+    let F = acCache.get(acSel);
+    if (!F) { el.innerHTML = '<p class="mut ac-vazio">Carregando…</p>';
+      const { data, error } = await sb.rpc('acomp_ficha', { p_membro: acSel });
+      if (error) { el.innerHTML = `<p class="erro" style="padding:16px">${esc(error.message)}</p>`; return; }
+      F = data; acCache.set(acSel, F); if (acSel !== p.id || !$('acFicha')) return; }
+    const c = p.c, s = acSug(p, c, F), fp = F.pessoa, nm1 = p.nome.split(' ')[0];
+    const T = { geral: 'Visão geral', linha: 'Linha do tempo', notas: `Anotações (${F.notas.length})` };
+    el.innerHTML = `<div class="ac-fh"><button type="button" class="btn ac-volta" id="acVolta">← Voltar</button><span class="ac-av g" style="background:${acCor(p.id)}">${acIni(p.nome)}</span>
+      <div class="ac-fn"><h2>${esc(p.nome)}</h2><small>${fp.idade ? fp.idade + ' anos · ' : ''}cadastrado ${esc(quando(fp.criado_em))}${fp.celula ? ' · ' + esc(fp.celula) : ''}${fp.lider ? ' · líder: ' + esc(fp.lider) : ''}</small>
+        <div class="ac-tags">${c.tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div></div>
+      <div class="linha-acoes ac-acoes">${fp.telefone ? `<a class="btn zap peq" target="_blank" rel="noopener" href="${esc(zap(fp.telefone, `Oi, ${nm1}! `))}">WhatsApp</a>` : ''}
+        <button type="button" class="btn peq" data-acaba="notas">Anotar</button>${fp.ativado ? '<button type="button" class="btn peq" id="acRec">Recado</button>' : ''}<button type="button" class="btn peq" id="acLemb">Lembrar</button></div></div>
+      <div class="ac-tabs">${Object.entries(T).map(([key, v]) => `<button type="button" class="ac-tab ${acAba === key ? 'on' : ''}" data-acaba="${key}">${v}</button>`).join('')}</div>
+      <div class="ac-corpo">${acAba === 'geral' ? acGeral(p, c, s, F) : acAba === 'linha' ? acLinha(F) : acNotas(p, F)}</div>`;
+    el.querySelectorAll('[data-acaba]').forEach(b => b.onclick = () => { acAba = b.dataset.acaba; if (acAba !== 'notas') { acPre = null; acEdit = null; } acFicha(); });
+    $('acVolta').onclick = () => { acSel = null; acPintar(); };
+    if ($('acRec')) $('acRec').onclick = () => irRecado({ pessoa: p.id });
+    $('acLemb').onclick = () => { acAba = 'notas'; acEdit = null; acPre = { tipo: 'nota', texto: '', ret: 7 }; acFicha(); };
+    if ($('acFeito')) $('acFeito').onclick = () => { acAba = 'notas'; acEdit = null; acPre = { tipo: s[3], texto: s[4], ret: 0 }; acFicha(); };
+    if (acAba === 'notas') acNotasLigar(p, F);
+  }
+  function acGeral(p, c, s, F) {
+    const fp = F.pessoa, pr = F.pres || [], cor = { ok: 'var(--ok)', at: '#D98A00', rd: '#D13B3B' }, L = F.leitura;
+    const et = F.etapas || [], at = et.findIndex(x => !x.feito), dt = k => `<i class="ac-d ${k}"></i>`;
+    return `<div class="ac-sug"><span class="ic">${s[0]}</span><div><b>Próximo passo: ${s[1]}</b><br><small>${s[2]}</small></div><button type="button" class="btn pri peq" id="acFeito">Feito</button></div>
+      <div class="ac-bx"><h3>Termômetro de cuidado</h3><div class="ac-termo"><div class="ac-gauge" style="--v:${c.s};--c:${cor[c.nv]}"><span>${c.s}</span></div>
+        <ul class="ac-mot"><li>${pr.length ? (c.seg ? `${dt('rd')}${c.seg} falta(s) seguida(s)` : dt('ok') + 'Veio no último encontro') : dt('') + 'Sem célula ou sem encontros'}</li>
+        <li>${dt(c.semC > 30 ? 'at' : 'ok')}${c.dC === null ? 'Nenhum contato anotado' : 'Último contato: ' + esc(quando(p.contato))}</li>
+        <li>${!fp.ativado ? dt('') + 'Ainda não ativou o app' : dt(c.dA === null || c.dA > 14 ? 'at' : 'ok') + 'Abriu o app ' + esc(quando(fp.ultimo_acesso))}</li></ul></div></div>
+      <div class="ac-bx"><h3>Presença na célula <span>${pr.length ? pr.filter(x => x.p).length + '/' + pr.length : ''}</span></h3>${pr.length ? `<div class="ac-freq">${pr.map(x => `<div class="${x.p ? 'p' : 'f'}" title="${x.p ? 'presente' : 'faltou'}"><span></span>${acDM(x.data)}</div>`).join('')}</div>` : '<p class="mut" style="margin:0">Sem encontros registrados na célula dela.</p>'}</div>
+      ${et.length ? `<div class="ac-bx full"><h3>Caminhada <span>${et.filter(x => x.feito).length}/${et.length}</span></h3><div class="ac-passos">${et.map((x, i) => `<div class="ac-pas ${x.feito ? 'ok' : i === at ? 'at' : ''}"><b>${x.feito ? '✓' : i + 1}</b>${esc(x.titulo)}</div>`).join('')}</div></div>` : ''}
+      <div class="ac-bx"><h3>Servindo e discipulado</h3><dl class="ac-kv"><dt>Departamentos</dt><dd>${F.deps.length ? F.deps.map(esc).join(', ') : 'Ainda não serve'}</dd>
+        <dt>Próximas escalas</dt><dd>${F.escalas.length ? F.escalas.map(x => `${esc(x.quando)} · ${esc(x.dep)} (${x.troca ? 'troca pedida' : x.status === 'confirmado' ? 'confirmou' : x.status === 'recusado' ? 'não pode' : 'falta confirmar'})`).join('<br>') : '—'}</dd>
+        <dt>Discipulador</dt><dd>${F.disc ? `${esc(F.disc.discipulador)}${F.disc.encontros ? ' · ' + F.disc.encontros + ' encontro(s)' : ''}` : 'Não tem'}</dd>${F.discipula ? `<dt>Discipula</dt><dd>${F.discipula} pessoa(s)</dd>` : ''}</dl></div>
+      <div class="ac-bx"><h3>Pessoal</h3><dl class="ac-kv"><dt>Aniversário</dt><dd>${fp.aniv_dia ? String(fp.aniv_dia).padStart(2, '0') + '/' + String(fp.aniv_mes).padStart(2, '0') : '—'}</dd>
+        <dt>Filhos no Kids</dt><dd>${F.filhos.length ? F.filhos.map(x => esc(x.nome) + (x.idade != null ? ` (${x.idade})` : '')).join(', ') : '—'}</dd>
+        <dt>WhatsApp</dt><dd>${fp.telefone ? esc(telefoneFormatado(fp.telefone)) : 'Não tem'}</dd>
+        <dt>Leitura no app</dt><dd>${L ? `${L.topicos} tópico(s) · ${L.semanas} semana(s)${L.ultima ? ' · ' + esc(quando(L.ultima)) : ''}` : '—'}</dd></dl></div>
+      <div class="ac-bx full"><h3>Cuidado e oração</h3><p style="margin:0 0 8px">${F.pedidos ? `🙏 <b>${F.pedidos} pedido(s) protegido(s)</b> em aberto que você acompanha. <a href="index.html#cuidado">Abrir</a>` : 'Nenhum pedido protegido em aberto com você.'}</p>
+        <p class="ac-priv">🔒 O conteúdo dos pedidos protegidos e as notas pessoais da pessoa não aparecem aqui.</p></div>`;
+  }
+  function acLinha(F) {
+    const ev = [];
+    (F.notas || []).forEach(n => ev.push([n.criado_em, 'az', `${AC_T[n.tipo] ? AC_T[n.tipo][1] : 'Anotação'}: ${n.texto.length > 120 ? n.texto.slice(0, 120) + '…' : n.texto}`, 'por ' + (n.meu ? 'você' : n.autor || '—')]));
+    (F.hist || []).forEach(h => ev.push([h.em, 'mut', h.texto, '']));
+    (F.pres || []).forEach(x => ev.push([x.data + 'T20:00:00', x.p ? 'ok' : 'rd', x.p ? 'Presente na célula' : 'Faltou à célula', '']));
+    (F.escalas || []).forEach(x => ev.push([x.inicio, 'at', `Vai servir: ${x.dep} · ${x.funcao}`, x.quando]));
+    ev.sort((a, b) => new Date(b[0]) - new Date(a[0]));
+    return `<div class="ac-bx full"><h3>Tudo o que aconteceu</h3>${ev.length ? `<ul class="ac-tl">${ev.slice(0, 60).map(([d, c, t, s]) => `<li class="${c}"><b>${esc(t)}</b><small>${esc(quando(d))}${s ? ' · ' + esc(s) : ''}</small></li>`).join('')}</ul>` : '<p class="mut">Nada ainda.</p>'}</div>`;
+  }
+  function acNotas(p, F) {
+    const n = acEdit ? F.notas.find(x => x.id === acEdit) : null, pre = acPre || {}, tipo = n ? n.tipo : pre.tipo || 'conversa';
+    const retDias = n && n.retomar_em ? Math.max(0, Math.round((new Date(n.retomar_em + 'T12:00:00') - new Date(hojeISO() + 'T12:00:00')) / 864e5)) : pre.ret || 0;
+    const ops = [[0, 'Não lembrar'], [3, 'Em 3 dias'], [7, 'Em 7 dias'], [15, 'Em 15 dias'], [30, 'Em 30 dias']]; if (!ops.some(o => o[0] === retDias)) ops.push([retDias, `Em ${retDias} dias`]);
+    return `<div class="ac-bx full"><h3>${n ? 'Editar anotação' : 'Nova anotação'}</h3><form id="acNF" class="ac-nf">
+        <div class="ac-chips">${Object.entries(AC_T).map(([key, [ic, t]]) => `<button type="button" class="ac-chip ${tipo === key ? 'on' : ''}" data-actp="${key}">${ic} ${t}</button>`).join('')}</div>
+        <textarea id="acTx" maxlength="500" placeholder="Como foi? O que combinaram?">${esc(n ? n.texto : pre.texto || '')}</textarea>
+        <div class="linha-acoes" style="align-items:center"><label for="acRet" style="margin:0">Me lembrar de retomar</label><select id="acRet" style="width:auto">${ops.map(([d, t]) => `<option value="${d}" ${d === retDias ? 'selected' : ''}>${t}</option>`).join('')}</select>
+          <span style="flex:1"></span>${n ? '<button type="button" class="btn peq" id="acNCanc">Cancelar</button>' : ''}<button class="btn pri peq">Salvar</button></div>
+        <p class="ac-priv">👁️ Quem vê: você, o pastor da unidade, o ${esc(nomePres || 'pastor presidente')} e o administrador. Só você edita ou exclui. O lembrete é só seu.</p></form></div>
+      <div class="ac-bx full"><h3>Anotações</h3>${F.notas.length ? `<ul class="ac-tl">${F.notas.map(x => `<li class="az"><b>${AC_T[x.tipo] ? AC_T[x.tipo][0] + ' ' + AC_T[x.tipo][1] : 'Anotação'}</b> · ${esc(x.texto)}
+        <small>${esc(quando(x.criado_em))} · por ${x.meu ? 'você' : esc(x.autor || '—')}${x.editado_em ? ' · editada' : ''}${x.retomar_em ? ' · retomar em ' + acDM(x.retomar_em) : ''}</small>
+        ${x.meu ? `<span class="linha-acoes" style="margin-top:4px"><button type="button" class="btn peq" data-acned="${x.id}">Editar</button><button type="button" class="btn peq perigo" data-acndel="${x.id}">Excluir</button></span>` : ''}</li>`).join('')}</ul>` : '<p class="mut">Nenhuma anotação ainda.</p>'}</div>`;
+  }
+  function acNotasLigar(p, F) {
+    const el = $('acFicha'); let tipo = (el.querySelector('[data-actp].on') || {}).dataset?.actp || 'conversa';
+    el.querySelectorAll('[data-actp]').forEach(b => b.onclick = () => { tipo = b.dataset.actp; el.querySelectorAll('[data-actp]').forEach(x => x.classList.toggle('on', x === b)); });
+    const depois = async () => { acCache.delete(p.id); acPre = null; acEdit = null; await telaAcomp(true); };
+    if ($('acNCanc')) $('acNCanc').onclick = () => { acEdit = null; acFicha(); };
+    el.querySelectorAll('[data-acned]').forEach(b => b.onclick = () => { acEdit = b.dataset.acned; acPre = null; acFicha(); });
+    el.querySelectorAll('[data-acndel]').forEach(b => b.onclick = async () => { if (!confirm('Excluir esta anotação?')) return;
+      const { error } = await sb.rpc('acomp_nota_excluir', { p_id: b.dataset.acndel }); if (error) return alert(error.message); alertaRapido('Anotação excluída'); depois(); });
+    $('acNF').onsubmit = async ev => { ev.preventDefault(); const bt = ev.target.querySelector('button.pri'), t = $('acTx').value.trim(); if (!t) return $('acTx').focus();
+      const d = +$('acRet').value, ret = d ? (() => { const x = new Date(); x.setDate(x.getDate() + d); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); })() : null;
+      bt.disabled = true;
+      const { error } = await sb.rpc('acomp_nota_salvar', { p_id: acEdit, p_membro: p.id, p_texto: t, p_tipo: tipo, p_retomar: ret });
+      if (error) { bt.disabled = false; return alert('Não foi possível salvar: ' + error.message); }
+      alertaRapido(ret ? 'Anotação salva · lembrete em ' + acDM(ret) : 'Anotação salva'); depois(); };
+  }
+
   // menu somado: cada perfil acrescenta o seu grupo; o que vier por permissão vai para Operação
   function abas() {
     const usado = new Set();
@@ -1723,13 +1883,13 @@
     const pres = PF.has('presidente') && !souAdmin, pastor = (PF.has('pastor') || pres) && !souAdmin, cuidLk = lk('index.html#cuidado', pastor ? 'Cuidado pastoral' : 'Pedidos protegidos', 'cuidado');
     if (souAdmin) return `${voltar}<div class="linha-acoes abas-adm" style="margin-bottom:8px">
       ${g('Principal', `${bt('inicio', 'Início')}${lk('index.html', 'Estudo e Bíblia', 'biblia')}${podeCentral() ? bt('central', 'Central') : ''}${bt('avisar', 'Avisar a mídia')}${cuidLk}${bt('membros', 'Membros')}${bt('recados', 'Recados')}${bt('cargos', 'Cargos')}`)}
-      ${g('Pastoreio', `${off('celulas') ? '' : bt('celulas', 'Células')}${off('discipulado') ? '' : bt('discipulado', 'Discipulado')}${off('integracao') ? '' : bt('integracao', 'Integração')}${bt('oracao', 'Oração')}${bt('testemunhos', 'Testemunhos')}`)}
+      ${g('Pastoreio', `${bt('acomp', 'Acompanhamento')}${off('celulas') ? '' : bt('celulas', 'Células')}${off('discipulado') ? '' : bt('discipulado', 'Discipulado')}${off('integracao') ? '' : bt('integracao', 'Integração')}${bt('oracao', 'Oração')}${bt('testemunhos', 'Testemunhos')}`)}
       ${g('Operação', `${bt('inscricoes', 'Inscrições')}${off('infantil') ? '' : bt('infantil', 'Infantil') + bt('sala', 'Leitor de QR')}${off('departamentos') ? '' : bt('escala', 'Escala')}${bt('biblioteca', 'Biblioteca')}${bt('agenda', 'Agenda')}${bt('placa', 'Buscar placa')}`)}
       ${g('Administração', bt('igreja', 'Igreja') + bt('planos', 'Planos') + bt('saude', 'Saúde'))}
       ${g('Plataforma', souSuper ? bt('erros', 'Erros') + bt('igrejas', 'Igrejas') + bt('planosApp', 'Planos do app') + bt('conteudo', 'Conteúdo') : '')}</div>`;
     const pri = `${bt('inicio', 'Início')}${lk('index.html', 'Estudo e Bíblia', 'biblia')}${podeAvisar() && !vKids ? bt('avisar', 'Avisar a mídia') : ''}${pastor ? '' : cuidLk}${eu.restrito ? '' : bt('recados', 'Recados')}`;
-    const lid = PF.has('lider') ? `${off('celulas') ? '' : bt('celulas', 'Minha célula')}${bt('membros', pode('membros') ? 'Membros' : 'Meus liderados')}${off('discipulado') ? '' : bt('discipulado', 'Discipulado')}${off('integracao') ? '' : bt('integracao', 'Integração')}` : '';
-    const pas = pastor ? `${bt('membros', pres ? 'Membros' : 'Membros da unidade')}${cuidLk}${off('celulas') ? '' : bt('celulas', pres ? 'Células' : 'Células da unidade')}${off('discipulado') ? '' : bt('discipulado', 'Discipulado')}${off('integracao') ? '' : bt('integracao', 'Integração')}` : '';
+    const lid = PF.has('lider') ? `${bt('acomp', 'Acompanhamento')}${off('celulas') ? '' : bt('celulas', 'Minha célula')}${bt('membros', pode('membros') ? 'Membros' : 'Meus liderados')}${off('discipulado') ? '' : bt('discipulado', 'Discipulado')}${off('integracao') ? '' : bt('integracao', 'Integração')}` : '';
+    const pas = pastor ? `${bt('acomp', 'Acompanhamento')}${bt('membros', pres ? 'Membros' : 'Membros da unidade')}${cuidLk}${off('celulas') ? '' : bt('celulas', pres ? 'Células' : 'Células da unidade')}${off('discipulado') ? '' : bt('discipulado', 'Discipulado')}${off('integracao') ? '' : bt('integracao', 'Integração')}` : '';
     const kLid = vKids && pode('infantil'); // Líder do Kids = perfil Kids + Gestão do Infantil
     const kid = vKids ? `${bt('sala', 'Leitor de QR')}${podeAvisar() ? bt('avisar', 'Chamar responsável') : ''}${kLid ? bt('infantil', 'Crianças, turmas e cronograma') : ''}` : '';
     const mid = vMid ? `${bt('central', 'Central ao vivo')}${bt('placa', 'Buscar placa')}` : vEst ? `${bt('placa', 'Buscar placa')}${bt('avisar', 'Avisar a mídia')}` : '';
@@ -1765,8 +1925,9 @@
     if (aba === 'placa' && podePlaca()) return tela('placaAdm', telaPlaca);
     if (aba === 'inicio') return tela('inicioAdm', eu.restrito ? telaInicioKids : telaInicio);
     if (aba === 'cargos' && !eu.restrito && (souAdmin || pode('avisos') || pode('membros'))) return tela('cargosAdm', telaCargos);
-    const livres = eu.restrito ? ['agenda', 'oracao', 'testemunhos', 'inscricoes', 'biblioteca', 'infantil'] : ['membros', 'recados', 'celulas', 'discipulado', 'integracao', 'agenda', 'oracao', 'testemunhos', 'inscricoes', 'biblioteca', 'infantil'];
+    const livres = eu.restrito ? ['agenda', 'oracao', 'testemunhos', 'inscricoes', 'biblioteca', 'infantil'] : ['membros', 'acomp', 'recados', 'celulas', 'discipulado', 'integracao', 'agenda', 'oracao', 'testemunhos', 'inscricoes', 'biblioteca', 'infantil'];
     if (!souAdmin && !livres.includes(aba)) { aba = eu.restrito ? 'inicio' : 'membros'; if (eu.restrito) return render(); }
+    if (aba === 'acomp' && (souAdmin || PF.has('lider') || PF.has('pastor') || PF.has('presidente'))) return tela('acompAdm', () => telaAcomp(true)); // 1.57
     if (aba === 'discipulado') return tela('discAdm', telaDiscipulado);
     if (aba === 'integracao') return tela('integAdm', telaIntegracao);
     if (aba === 'celulas') return tela('celulasAdm', telaCelulas);
@@ -2340,7 +2501,7 @@
     const vInf = !recursosOff.includes('infantil') && (souAdmin || perms.has('infantil') || funcoes.has('kids'));
     const vMid = podeCentral(), kEmb = vInf && pode('infantil'); // 1.44: Líder do Kids / admin veem o Painel do Kids no Início
     const hj = hojeISO(), ontem = new Date(Date.now() - 864e5).toISOString(), agoraD = new Date();
-    const [cels, pes, encs, integ, ora, peds, disc, ag, env, errs, cuid, sU, sP, cav, anis, tst, escA] = await Promise.all([
+    const [cels, pes, encs, integ, ora, peds, disc, ag, env, errs, cuid, sU, sP, cav, anis, tst, escA, acR] = await Promise.all([
       pastoral && !recursosOff.includes('celulas') ? dSeg(sb.from('celulas').select('id,nome,lider_id,horarios,dia_semana,hora').eq('ativo', true)) : null,
       pastoral ? dSeg(sb.rpc('membros_para_celula')) : null,
       pastoral && !recursosOff.includes('celulas') ? dSeg(sb.from('celula_encontros').select('celula_id,data,presentes').gte('data', dMenos(70)).order('data', { ascending: false })) : null,
@@ -2357,7 +2518,8 @@
       vInf || vMid ? dSeg(sb.from('central_avisos').select('*').gte('criado_em', ontem).order('criado_em', { ascending: false })) : null,
       pastoral ? dSeg(sb.rpc('aniversariantes')) : null,
       pode('testemunhos') ? dSeg(sb.from('testemunhos').select('id,nome,titulo').eq('status', 'pendente').order('criado_em', { ascending: false }).limit(20)) : null,
-      escPode ? dSeg(sb.rpc('esc_alertas')) : null]);
+      escPode ? dSeg(sb.rpc('esc_alertas')) : null,
+      pastoral && (souAdmin || PF.has('lider') || PF.has('pastor') || PF.has('presidente')) ? dSeg(sb.rpc('acomp_retomar')) : null]);
     const infL = sU && sU[0] ? await dSeg(sb.rpc('infantil_lista', { p_sessao: sU[0].id })) : null;
     if (!$(box.id)) return; // saiu da tela enquanto carregava
 
@@ -2444,6 +2606,9 @@
       if (trc.length) A('esctrc', 'hoje', 'clipboard', trc.length === 1 ? `${esc(String(trc[0].nome).split(' ')[0])} pediu troca` : trc.length + ' trocas sem ninguém assumir', 'Ninguém assumiu ainda · próximas 48 h', trc.map(x => x.id).join(), eb,
         trc.map(x => [q(x), `${esc(x.nome)} · ${esc(x.dep)} · ${esc(x.funcao)}`]));
     }
+    // 1.57 · "me lembrar de retomar" (anotações do Acompanhamento) que venceram
+    if (acR && acR.length) A('acret', 'hoje', 'clock', acR.length === 1 ? `Retomar contato com ${esc(String(acR[0].nome).split(' ')[0])}` : acR.length + ' contatos para retomar', 'Você marcou um lembrete no Acompanhamento', acR.map(x => x.membro_id + x.retomar_em).join(),
+      [B('Abrir acompanhamento', acR.length === 1 ? `data-aba="acomp" data-acp="${acR[0].membro_id}"` : 'data-aba="acomp" data-acfil="retomar"', 1)], acR.map(x => [new Date(x.retomar_em + 'T12:00:00').toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }), esc(x.nome), x.membro_id]));
     dshAL = AL; alNovos();
     if (so) { if ($('dshAlc')) alPintar(); return; }
     const agoraHtml = alHtml(AL);
