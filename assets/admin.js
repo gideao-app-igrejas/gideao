@@ -760,7 +760,7 @@
     const msg = (nome, link) => `Olá, ${nome.split(' ')[0]}! 🙏 Você foi convidado(a) para ser administrador(a) da ${r.nome} no Gideão. Acesse pelo link abaixo, confirme seu nome e crie sua senha:\n${link}`;
     box.innerHTML = `<label>Administradores da igreja</label>
       <div class="ie-adm-l">${(data || []).map(a => `<div class="linha-acoes ie-adm-i"><span style="flex:1"><b>${esc(a.nome)}</b> <span class="mut">${esc(a.telefone ? telefoneFormatado(a.telefone) : 'sem WhatsApp')}</span>
-        ${a.ativado ? '<span class="pill ok">com acesso</span>' : '<span class="pill pend">convite pendente</span>'}</span>${!a.ativado && a.telefone ? `<button type="button" class="btn peq" data-iareenv="${a.id}">Reenviar convite</button>` : ''}</div>`).join('') || '<p class="mut">Nenhum administrador.</p>'}</div>
+        ${a.ativado ? '<span class="pill ok">com acesso</span>' : '<span class="pill pend">convite pendente</span>'}</span>${!a.ativado && a.telefone ? `<button type="button" class="btn peq" data-iareenv="${a.id}">Reenviar convite</button>` : ''}<button type="button" class="btn peq perigo" data-iatira="${a.id}">${a.ativado ? 'Tirar admin' : 'Cancelar convite'}</button></div>`).join('') || '<p class="mut">Nenhum administrador.</p>'}</div>
       <div id="ieAdmLink"></div>
       <details class="ie-adm-n"><summary class="btn peq">+ Convidar administrador</summary>
         <div class="grade" style="align-items:end;margin-top:8px"><div><label for="iaN">Nome</label><input id="iaN" maxlength="120"></div><div><label for="iaT">WhatsApp</label><input id="iaT" inputmode="tel" placeholder="(21) 99999-9999"></div>
@@ -774,6 +774,13 @@
       if (!confirm(`Gerar um novo link para ${a.nome}? O link anterior deixa de funcionar.`)) return;
       b.disabled = true; const { data: tok, error: er } = await sb.rpc('super_novo_convite', { p_membro: a.id }); b.disabled = false;
       if (er) return alert(er.message); mostrar(a.nome, a.telefone, tok); });
+    box.querySelectorAll('[data-iatira]').forEach(b => b.onclick = async () => { const a = data.find(x => x.id === b.dataset.iatira);
+      if (!confirm(a.ativado ? `Tirar ${a.nome} de administrador(a) da ${r.nome}?\n\nA pessoa continua na igreja como membro e o menu dela muda na hora.`
+        : `Cancelar o convite de ${a.nome}?\n\nO link deixa de funcionar. Se nada depender dela, a pessoa sai da igreja; senão fica como membro.`)) return;
+      b.disabled = true; const { data: res, error: er } = await sb.rpc('super_tirar_admin', { p_membro: a.id });
+      if (er) { b.disabled = false; return alert(er.message); }
+      alertaRapido({ tirado: a.nome + ' não é mais administrador(a) ✓', cancelado: 'Convite cancelado ✓', membro: 'Convite cancelado ✓ · ' + a.nome + ' ficou como membro' }[res] || 'Feito ✓');
+      await admIgreja(r); telaIgrejas(); });
     $('iaOk').onclick = async () => { const nome = $('iaN').value.trim(), tel = telefoneLimpo($('iaT').value);
       if (nome.length < 2) return ($('iaErro').textContent = 'Informe o nome.');
       if (!tel) return ($('iaErro').textContent = 'Telefone inválido. Use DDD + número.');
