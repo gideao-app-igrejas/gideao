@@ -2724,31 +2724,37 @@
     const cad8 = sem8(n => M.filter(r => { const x = diasDesde(r.criado_em) ?? 999; return x >= 7 * n && x < 7 * n + 7; }).length);
     const presW = cs => sem8(n => E.filter(e => cs.some(c => c.id === e.celula_id) && e.data > dMenos(7 * n + 7) && e.data <= dMenos(7 * n)).reduce((t, e) => t + (e.presentes || []).length, 0));
     const vt = (a, b, txt) => `<span class="dsh-t ${a > b ? 'up' : a < b ? 'dn' : 'nt'}">${a > b ? '▲ ' : a < b ? '▼ ' : '= '}${txt}</span>`;
-    const kpi = (r, v, s, o = {}) => `<button type="button" class="card dsh-kpi ${o.anel != null ? 'com-anel' : ''}" ${o.tab ? `data-dtab="${o.tab}"` : 'disabled'}><span class="r">${r}</span><b>${v}</b><span class="dsh-ks">${s}</span>${o.anel != null ? `<span class="dsh-ring" style="--v:${o.anel}"><i></i></span>` : o.sp || ''}</button>`;
+    const kpi = (r, v, s, o = {}) => `<button type="button" class="card dsh-kpi ${o.anel != null ? 'com-anel' : ''}" ${o.tab ? `data-dtab="${o.tab}"` : o.aba ? `data-aba="${o.aba}"` : 'disabled'}><span class="r">${r}</span><b>${v}</b><span class="dsh-ks">${s}</span>${o.anel != null ? `<span class="dsh-ring" style="--v:${o.anel}"><i></i></span>` : o.sp || ''}</button>`;
     const pctA = M.length ? Math.round(ativ.length * 100 / M.length) : 0, pctE = ativ.length ? Math.round(estudaram * 100 / ativ.length) : null;
     const kNovos = kpi('Novos em 30 dias', novos30, vt(nS(0, 7), nS(7, 14), nS(0, 7) + ' esta semana'), { tab: 'pessoas', sp: alSpark(cad8) });
     const kEst = (t) => kpi('Estudaram na semana', pctE == null ? '—' : pctE + '%', `<span class="dsh-t nt">${estudaram} de ${ativ.length} usaram o app</span>`, { tab: t });
-    let kpis = '';
+    // 1.60: KPIs somados por perfil (pastoral + Kids + Mídia), no máximo 4
+    let kpPas = [];
     if (pastoral && lider) {
       const pw = presW(minhas), ue = minhas.map(c => encDe(c.id)[0]).filter(Boolean)[0], um = ue ? memDe(ue.celula_id).length : 0;
-      kpis = [kpi('Meus liderados', `${ativ.length}<small> /${M.length}</small>`, `<span class="dsh-t up">${pctA}% com acesso</span>`, { tab: 'pessoas', anel: pctA }),
+      kpPas = [kpi('Meus liderados', `${ativ.length}<small> /${M.length}</small>`, `<span class="dsh-t up">${pctA}% com acesso</span>`, { tab: 'pessoas', anel: pctA }),
         minhas.length ? kpi('Último encontro', ue ? `${(ue.presentes || []).length}<small> /${um}</small>` : '—', ue ? vt(pw[7], pw[6], dataBR(ue.data)) : '<span class="dsh-t nt">nenhum lançado</span>', { tab: 'celulas', sp: alSpark(pw) }) : '',
         kNovos,
-        discMeus.length ? kpi('Discipulados', discMeus.length, `<span class="dsh-t ${discPar.length ? 'dn' : 'up'}">${discPar.length ? discPar.length + ' parado(s)' : 'todos em dia'}</span>`, { tab: 'pessoas' }) : kEst('geral')].join('');
+        discMeus.length ? kpi('Discipulados', discMeus.length, `<span class="dsh-t ${discPar.length ? 'dn' : 'up'}">${discPar.length ? discPar.length + ' parado(s)' : 'todos em dia'}</span>`, { tab: 'pessoas' }) : kEst('geral')];
     } else if (pastoral) {
       const pw = presW(CL);
-      kpis = [kpi('Membros ativos', `${ativ.length}<small> /${M.length}</small>`, `<span class="dsh-t up">${pctA}% com acesso</span>`, { tab: 'pessoas', anel: pctA }),
+      kpPas = [kpi('Membros ativos', `${ativ.length}<small> /${M.length}</small>`, `<span class="dsh-t up">${pctA}% com acesso</span>`, { tab: 'pessoas', anel: pctA }),
         CL.length ? kpi('Presença nas células', presMed == null ? '—' : presMed + '%', vt(pw[7], pw[6], 'semana passada'), { tab: 'celulas', sp: alSpark(pw) }) : '',
-        kNovos, kEst('geral')].join('');
-    } else if (vInf && !kEmb) {
-      kpis = [kpi(ultHoje ? 'Check-ins hoje' : 'Check-ins no último culto', L.filter(x => x.status !== 'reservado').length, `<span class="dsh-t nt">${sU && sU[0] ? dataBR(sU[0].data) : 'nenhum culto ainda'}</span>`, { tab: 'kids' }),
-        kpi('Geraram QR e não vieram', L.filter(x => x.status === 'reservado').length, '<span class="dsh-t nt">no último culto</span>', { tab: 'kids' }),
-        kpi('Ainda na sala', naSala.length, `<span class="dsh-t ${naSala.length ? 'dn' : 'nt'}">${ultHoje ? 'hoje' : 'último culto'}</span>`, { tab: 'kids' }),
-        kpi('Chamados do Kids', CAV.filter(x => x.origem === 'kids').length, '<span class="dsh-t nt">nas últimas 24h</span>', { tab: 'kids' })].join('');
-    } else if (vMid) {
-      kpis = [kpi('Avisos (24h)', CAV.length, `<span class="dsh-t up">${CAV.filter(x => x.status === 'resolvido').length} resolvidos</span>`), kpi('Em aberto', CAV.filter(x => x.status !== 'resolvido').length, '<span class="dsh-t nt">aguardando</span>'),
-        kpi('Novos', ctNovos.length, `<span class="dsh-t ${ctNovos.length ? 'dn' : 'nt'}">ainda sem "recebido"</span>`)].join('');
+        kNovos, kEst('geral')];
     }
+    kpPas = kpPas.filter(Boolean);
+    const kpInf = vInf && !souAdmin ? [kpi(ultHoje ? 'Check-ins hoje' : 'Check-ins no último culto', L.filter(x => x.status !== 'reservado').length, `<span class="dsh-t nt">${sU && sU[0] ? dataBR(sU[0].data) : 'nenhum culto ainda'}</span>`, { tab: 'kids' }),
+      kpi('Ainda na sala', naSala.length, `<span class="dsh-t ${naSala.length ? 'dn' : 'nt'}">${ultHoje ? 'hoje' : 'último culto'}</span>`, { tab: 'kids' }),
+      kpi('Geraram QR e não vieram', L.filter(x => x.status === 'reservado').length, '<span class="dsh-t nt">no último culto</span>', { tab: 'kids' }),
+      kpi('Chamados do Kids', CAV.filter(x => x.origem === 'kids').length, '<span class="dsh-t nt">nas últimas 24h</span>', { tab: 'kids' })] : [];
+    const kpMid = vMid && !souAdmin ? [kpi('Em aberto', CAV.filter(x => x.status !== 'resolvido').length, '<span class="dsh-t nt">aguardando</span>', { aba: 'central' }),
+      kpi('Novos', ctNovos.length, `<span class="dsh-t ${ctNovos.length ? 'dn' : 'nt'}">ainda sem "recebido"</span>`, { aba: 'central' }),
+      kpi('Avisos (24h)', CAV.length, `<span class="dsh-t up">${CAV.filter(x => x.status === 'resolvido').length} resolvidos</span>`, { aba: 'central' })] : [];
+    let kl;
+    if (kpPas.length) { const ex = [kpInf[1], kpMid[0]].filter(Boolean); kl = [...kpPas.slice(0, 4 - ex.length), ...ex]; } // pastoral + 1 do Kids + 1 da Mídia
+    else if (kpInf.length && kpMid.length) kl = [kpInf[0], kpInf[1], kpMid[0], kpMid[1]];
+    else kl = kpInf.length ? kpInf : kpMid;
+    const kpis = kl.join('');
 
     // ---- 3) esta semana (blocos)
     const s0w = semana(0, 7), s1w = semana(7, 14);
@@ -2845,6 +2851,7 @@
     hd.querySelector('[data-cmd]').onclick = cmdAbre;
     if (hd.querySelector('[data-novo]')) hd.querySelector('[data-novo]').onclick = () => $('dshMenu').classList.toggle('on');
     box.querySelectorAll('.dsh-kpis [data-dtab]').forEach(k => k.onclick = () => dshIrTab(k.dataset.dtab, true));
+    box.querySelectorAll('.dsh-kpis [data-aba]').forEach(k => k.onclick = () => irAba(k.dataset.aba));
     dshTabsPintar(); dshPainel();
     alLigar($('dshAlc')); alSino(); alGaveta(dshGav && !alLado());
     $('dshVela').onclick = () => alGaveta(false); $('dshRes').onclick = () => alAbrir();
