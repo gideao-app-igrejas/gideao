@@ -982,7 +982,7 @@
     const diaLocal = iso => { const d = new Date(iso), p2 = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); };
     const indisp = (mid, ev) => { if (!ev) return false; const d = diaLocal(ev.inicio); return (D.indisp || []).some(x => x.membro_id === mid && x.de <= d && d <= x.ate); };
     const chip = (i, pos) => { const ind = i.status !== 'recusado' && indisp(i.membro_id, D.eventos.find(e => e.id === i.evento_id));
-      return `<span class="esc-ch ${i.status}${ind ? ' ind' : ''}" title="${ST_ESC[i.status][1]}${i.motivo ? ': ' + esc(i.motivo) : ''}${ind ? ' · marcou que não pode nesta data' : ''}">${ST_ESC[i.status][0]} ${esc(i.nome)}${ind ? ' <small>indisponível</small>' : ''}${pos ? `<button type="button" class="esc-x" data-itdel="${i.id}" aria-label="Tirar da escala">×</button>` : ''}</span>`; };
+      return `<span class="esc-ch ${i.status}${ind ? ' ind' : ''}" title="${ST_ESC[i.status][1]}${i.motivo ? ': ' + esc(i.motivo) : ''}${ind ? ' · marcou que não pode nesta data' : ''}${i.troca ? ' · pediu troca, ninguém assumiu ainda' : ''}">${ST_ESC[i.status][0]} ${esc(i.nome)}${ind ? ' <small>indisponível</small>' : ''}${i.troca && i.status !== 'recusado' ? ' <small>🔁 troca pedida</small>' : ''}${pos ? `<button type="button" class="esc-x" data-itdel="${i.id}" aria-label="Tirar da escala">×</button>` : ''}</span>`; };
     const tit = MESES_N[escMes.getMonth()] + ' de ' + escMes.getFullYear();
 
     const htmlMes = () => {
@@ -1006,7 +1006,7 @@
       return `<div class="linha-acoes esc-nav"><button class="btn peq" data-mes="-1" aria-label="Mês anterior">‹</button><b class="esc-mes">${tit}</b><button class="btn peq" data-mes="1" aria-label="Próximo mês">›</button>
         ${ativos.length > 1 ? `<select id="escFDep" aria-label="Departamento"><option value="">Todos os departamentos</option>${ativos.map(d => `<option value="${d.id}" ${escDep === d.id ? 'selected' : ''}>${esc(d.nome)}</option>`).join('')}</select>` : ''}
         <span style="flex:1"></span><button class="btn peq" id="escGerar">Gerar cultos do mês</button><button class="btn peq" id="escCopiar">Copiar do mês anterior</button><button class="btn pri peq" id="escNovo">+ Culto avulso</button></div>
-        <p class="mut esc-leg">⏳ falta confirmar · ✓ confirmou · ✗ não pode (passe o mouse para ver o motivo) · <b>indisponível</b> = a pessoa marcou que não pode nesta data</p>
+        <p class="mut esc-leg">⏳ falta confirmar · ✓ confirmou · ✗ não pode (passe o mouse para ver o motivo) · <b>indisponível</b> = a pessoa marcou que não pode nesta data · <b>🔁 troca pedida</b> = a pessoa pediu para alguém assumir</p>
         ${D.eventos.length ? D.eventos.map(evHtml).join('') : `<div class="card"><p class="mut" style="margin:0">Nenhum culto em ${tit}. ${D.fixos.some(f => f.ativo) ? 'Clique em "Gerar cultos do mês".' : 'Cadastre os cultos fixos (aba Cultos fixos) ou crie um culto avulso.'}</p></div>`}`;
     };
 
@@ -2433,13 +2433,16 @@
     // 1.53 · escala de serviço: recusas, vagas abertas e quem não confirmou (próximos 7 dias)
     if (escA && escA.length) {
       const q = x => new Date(x.inicio).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }) + ' ' + hora(x.inicio), eb = [B('Abrir escala', 'data-aba="escala"', 1)];
-      const rec = escA.filter(x => x.tipo === 'recusa'), vag = escA.filter(x => x.tipo === 'vaga'), pen = escA.filter(x => x.tipo === 'pend');
+      const rec = escA.filter(x => x.tipo === 'recusa'), vag = escA.filter(x => x.tipo === 'vaga'), pen = escA.filter(x => x.tipo === 'pend'), trc = escA.filter(x => x.tipo === 'troca');
       if (rec.length) A('escrec', 'urg', 'alert', rec.length === 1 ? `${esc(String(rec[0].nome).split(' ')[0])} não pode servir` : rec.length + ' recusas na escala', `${esc(rec[0].dep)} · ${esc(rec[0].evento)} · ${q(rec[0])}`, rec.map(x => x.id).join(), eb,
         rec.map(x => [q(x), `${esc(x.dep)} · ${esc(x.funcao)} · ${esc(x.nome)}${x.motivo ? ' (' + esc(x.motivo) + ')' : ''}`]));
       if (vag.length) A('escvag', 'hoje', 'clipboard', vag.length === 1 ? 'Vaga aberta na escala' : vag.length + ' vagas abertas na escala', `${esc(vag[0].dep)} · ${esc(vag[0].funcao)} · ${q(vag[0])}`, vag.map(x => x.id + x.faltam).join(), eb,
         vag.map(x => [q(x), `${esc(x.dep)} · ${esc(x.funcao)} · falta${x.faltam > 1 ? 'm ' + x.faltam : ' 1'} · ${esc(x.evento)}`]));
       if (pen.length) A('escpen', 'hoje', 'clipboard', pen.length === 1 ? `${esc(String(pen[0].nome).split(' ')[0])} ainda não confirmou` : pen.length + ' pessoas ainda não confirmaram', 'Escalados para as próximas 48 h', pen.map(x => x.id).join(), eb,
         pen.map(x => [q(x), `${esc(x.nome)} · ${esc(x.dep)} · ${esc(x.funcao)}`]));
+      // 1.56 · troca pedida e ninguém assumiu (próximas 48 h)
+      if (trc.length) A('esctrc', 'hoje', 'clipboard', trc.length === 1 ? `${esc(String(trc[0].nome).split(' ')[0])} pediu troca` : trc.length + ' trocas sem ninguém assumir', 'Ninguém assumiu ainda · próximas 48 h', trc.map(x => x.id).join(), eb,
+        trc.map(x => [q(x), `${esc(x.nome)} · ${esc(x.dep)} · ${esc(x.funcao)}`]));
     }
     dshAL = AL; alNovos();
     if (so) { if ($('dshAlc')) alPintar(); return; }

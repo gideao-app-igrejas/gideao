@@ -1197,7 +1197,7 @@
   // ---------------- vida da igreja: recados (com aviso de novo), agenda, oração e testemunhos ----------------
   let souAniversariante = false, nParabens = 0;
   let recados = null, recadosLidos = new Set(), agendaIg = null, minhaCel = null, meusPassos = null, meuDisc = null, meusPedidos = [], meuPerfil = null;
-  var minhasEsc = [], escResp = false, refazPainel = null, minhasInd = null; // 1.53 · escala de serviço · 1.54 indisponibilidade
+  var minhasEsc = [], escResp = false, refazPainel = null, minhasInd = null, minhasTrocas = null, trocaItem = null; // 1.53 · escala de serviço · 1.54 indisponibilidade
   async function carregarIgrejaVida() {
     const [r, l, a, ce, ps, dc] = await Promise.all([
       sb.from('recados').select('*').order('publicar_em', { ascending: false }).limit(50),
@@ -1207,8 +1207,9 @@
       sb.rpc('integracao_situacao', { p_membro: membro.id }),
       sb.rpc('meu_discipulado')
     ]);
-    const [pv, pf, me, er, mi] = await Promise.all([sb.rpc('vinculo_pedidos_lista'), sb.rpc('meu_perfil'), sb.rpc('minhas_escalas'), sb.rpc('esc_entra'), sb.rpc('minhas_indisp')]);
+    const [pv, pf, me, er, mi, tr] = await Promise.all([sb.rpc('vinculo_pedidos_lista'), sb.rpc('meu_perfil'), sb.rpc('minhas_escalas'), sb.rpc('esc_entra'), sb.rpc('minhas_indisp'), sb.rpc('esc_trocas')]);
     if (!me.error) minhasEsc = me.data || [];
+    minhasTrocas = tr.error ? null : tr.data; // 1.56
     minhasInd = mi.error ? null : mi.data;
     if (!er.error) { const r0 = escResp; escResp = er.data === true; if (r0 !== escResp && refazPainel) refazPainel(); }
     if (!pv.error) meusPedidos = (pv.data || []).filter(x => x.e_comigo && x.status === 'pendente');
@@ -1277,12 +1278,15 @@
     const v = (id, ok) => { const el = $(id); if (el) el.classList.toggle('oculto', !ok); };
     v('mtCel', !!minhaCel); if (minhaCel && $('mtCelN')) $('mtCelN').textContent = minhaCel.sou_lider ? 'Minha célula (líder)' : 'Minha célula';
     v('mtDisc', !!meuDisc);
-    v('mtEsc', !!((minhasEsc || []).length || escResp || (minhasInd && (minhasInd.dep || (minhasInd.itens || []).length))));
+    v('mtEsc', !!((minhasEsc || []).length || trocasP().length || escResp || (minhasInd && (minhasInd.dep || (minhasInd.itens || []).length))));
     v('mtPassos', !!(meusPassos && meusPassos.length && meusPassos.some(x => !x.feito)));
     v('mtSala', !!soEquipeInfantil());
   }
   // 1.53 · escala: o que falta confirmar (ou o próximo serviço em até 3 dias)
+  const trocasP = () => (minhasTrocas && minhasTrocas.pedidos) || []; // 1.56 · pedidos de troca que posso assumir
   function cartaoEsc() {
+    const tp = trocasP()[0];
+    if (tp) return `<a class="aviso-ev" href="#escalas"><span class="ar-ico">🔁</span><span><small>${trocasP().length > 1 ? trocasP().length + ' pedidos de troca' : esc(tp.nome.split(' ')[0]) + ' pede troca' + (tp.para_mim ? ' com você' : '')}</small><b>${esc(tp.departamento)} · ${esc(tp.funcao)}</b><small>${esc(tp.evento)} · ${esc(quandoEv(new Date(tp.inicio)))}</small></span>${IC.seta}</a>`;
     const pend = (minhasEsc || []).filter(x => x.status === 'pendente' && new Date(x.inicio) > Date.now());
     const prox = (minhasEsc || []).filter(x => x.status === 'confirmado' && new Date(x.inicio) > Date.now() && new Date(x.inicio) - Date.now() < 3 * 864e5);
     const x = pend[0] || prox[0]; if (!x) return '';
@@ -1523,9 +1527,9 @@
   async function escalasTela() {
     const T = 'Minhas escalas';
     if (!app.querySelector('.esc-lista')) app.innerHTML = topoIg(T) + '<p class="mut">Carregando…</p>';
-    const [{ data, error }, mi] = await Promise.all([sb.rpc('minhas_escalas'), sb.rpc('minhas_indisp')]);
+    const [{ data, error }, mi, tr] = await Promise.all([sb.rpc('minhas_escalas'), sb.rpc('minhas_indisp'), sb.rpc('esc_trocas')]);
     if (location.hash !== '#escalas') return;
-    minhasInd = mi.error ? null : mi.data;
+    minhasInd = mi.error ? null : mi.data; minhasTrocas = tr.error ? null : tr.data;
     if (error) { app.innerHTML = topoIg(T) + '<h1>📋 Minhas escalas</h1><p class="mut">A escala ainda não está disponível na sua igreja.</p>'; return; }
     minhasEsc = data || []; pintarMenuIg();
     const ST = { pendente: ['⏳', 'Falta confirmar', 'pendente'], confirmado: ['✓', 'Confirmado', 'confirmado'], recusado: ['✗', 'Você avisou que não pode', 'recusado'] };
@@ -1535,12 +1539,13 @@
         ${x.status === 'recusado' && x.motivo ? `<p class="mut esc-p">Motivo: ${esc(x.motivo)}</p>` : ''}
         ${(x.equipe || []).length ? `<p class="mut esc-p">Com você: ${x.equipe.map(esc).join(', ')}</p>` : ''}
         ${x.responsavel ? `<p class="mut esc-p">Responsável: ${esc(x.responsavel)}</p>` : ''}
+        ${passou ? '' : trocaHtml(x)}
         ${passou ? '' : `<div class="linha-acoes" style="margin-top:10px">${x.status !== 'confirmado' ? `<button type="button" class="btn pri peq" data-esim="${x.id}">${x.status === 'recusado' ? 'Posso sim' : 'Confirmo'}</button>` : ''}${x.status !== 'recusado' ? `<button type="button" class="btn peq" data-enao="${x.id}">${x.status === 'confirmado' ? 'Não vou mais poder' : 'Não posso'}</button>` : ''}</div>`}</div>`; };
     app.innerHTML = topoIg(T) + `<h1>📋 Minhas escalas</h1>
       <p class="mut">${minhasEsc.length ? (pend ? `${pend === 1 ? '1 escala espera' : pend + ' escalas esperam'} a sua resposta.` : 'Tudo respondido. Obrigado por servir!') : 'Você não está em nenhuma escala por enquanto.'}</p>
       ${escResp ? '<p><a class="btn peq" href="admin.html?aba=escala">Montar a escala do meu departamento</a></p>' : ''}
-      <div class="esc-lista">${minhasEsc.map(card).join('')}</div>${indHtml()}`;
-    indLigar();
+      ${trocasRecHtml()}<div class="esc-lista">${minhasEsc.map(card).join('')}</div>${indHtml()}`;
+    indLigar(); trocaLigar();
     const responder = async (b, sim) => { let mot = null;
       if (!sim) { mot = prompt('Tudo bem! Quer dizer o motivo para o responsável? (opcional)'); if (mot === null) return; }
       b.disabled = true;
@@ -1549,6 +1554,46 @@
       escalasTela(); };
     app.querySelectorAll('[data-esim]').forEach(b => b.onclick = () => responder(b, true));
     app.querySelectorAll('[data-enao]').forEach(b => b.onclick = () => responder(b, false));
+  }
+  // 1.56 · troca entre membros: pedir (para um colega ou qualquer um), cancelar, assumir ou "agora não"
+  let trocaCol = null;
+  const minhaTroca = id => ((minhasTrocas && minhasTrocas.minhas) || []).find(t => t.item_id === id);
+  function trocaHtml(x) {
+    if (!minhasTrocas || x.status === 'recusado') return '';
+    const t = minhaTroca(x.id);
+    if (t && t.status === 'aberta') return `<div class="troca-box"><span>🔁 Troca pedida ${t.para ? 'para <b>' + esc(t.para) + '</b>' : 'para qualquer um do departamento'}. Você continua escalado(a) até alguém assumir.</span><button type="button" class="btn peq" data-trcanc="${t.id}">Cancelar pedido</button></div>`;
+    const rec = t && t.status === 'recusada' ? `<p class="mut esc-p">🔁 ${esc(t.para || 'A pessoa')} não pode assumir.</p>` : '';
+    if (trocaItem !== x.id) return rec + `<div class="linha-acoes" style="margin-top:10px"><button type="button" class="btn peq" data-trped="${x.id}">🔁 Pedir troca</button></div>`;
+    const op = trocaCol === null ? '<option value="">Carregando…</option>' : '<option value="">Qualquer um do departamento</option>' + trocaCol.map(c => `<option value="${c.id}">${esc(c.nome)}${c.indisponivel ? ' (indisponível nesta data)' : c.ocupado ? ' (já serve neste horário)' : ''}</option>`).join('');
+    return rec + `<form class="troca-f grade" data-trf="${x.id}"><div style="grid-column:1/-1"><label for="trPara">Quem pode assumir?</label><select id="trPara" ${trocaCol === null ? 'disabled' : ''}>${op}</select></div>
+      <div style="grid-column:1/-1"><label for="trRec">Recado (opcional)</label><input id="trRec" maxlength="200" placeholder="Ex.: vou viajar nesse fim de semana"></div>
+      <div class="linha-acoes" style="grid-column:1/-1"><button class="btn pri peq" ${trocaCol === null ? 'disabled' : ''}>Enviar pedido</button><button type="button" class="btn peq" id="trCanc">Voltar</button></div></form>`;
+  }
+  function trocasRecHtml() {
+    const ps = trocasP(); if (!ps.length) return '';
+    return `<section class="card troca-rec"><h2 style="margin-top:0">🔁 Pedidos de troca</h2>${ps.map(t => { const d = new Date(t.inicio);
+      return `<div class="troca-it"><b>${esc(t.nome)}</b> ${t.para_mim ? 'pede que <b>você</b> assuma' : 'pede troca'}: ${esc(t.departamento)} · ${esc(t.funcao)}<br><span class="mut">${esc(t.evento)} · ${esc(quandoEv(d))}</span>
+        ${t.recado ? `<p class="mut esc-p">“${esc(t.recado)}”</p>` : ''}
+        ${t.indisponivel ? '<p class="aviso-atraso ind-av">⚠️ Você marcou que não pode servir nesta data.</p>' : ''}
+        ${(t.conflitos || []).length ? `<p class="aviso-atraso ind-av">⚠️ Você já serve perto deste horário: ${t.conflitos.map(esc).join('; ')}.</p>` : ''}
+        <div class="linha-acoes" style="margin-top:8px"><button type="button" class="btn pri peq" data-trass="${t.id}">Assumir</button><button type="button" class="btn peq" data-trnao="${t.id}">Agora não</button></div></div>`; }).join('')}</section>`;
+  }
+  function trocaLigar() {
+    const q = s => app.querySelectorAll(s);
+    const rpc = async (b, fn, args, ok) => { b.disabled = true; const { error } = await sb.rpc(fn, args);
+      if (error) { b.disabled = false; return alert('Não foi possível: ' + error.message); } if (ok) alert(ok); escalasTela(); };
+    q('[data-trped]').forEach(b => b.onclick = async () => { trocaItem = b.dataset.trped; trocaCol = null; escalasTela();
+      const { data, error } = await sb.rpc('esc_troca_colegas', { p_item: trocaItem });
+      if (error) { trocaItem = null; alert('Não foi possível: ' + error.message); } else trocaCol = data || [];
+      escalasTela(); });
+    if ($('trCanc')) $('trCanc').onclick = () => { trocaItem = null; escalasTela(); };
+    q('[data-trf]').forEach(f => f.onsubmit = async ev => { ev.preventDefault(); const b = f.querySelector('button');
+      b.disabled = true; const { error } = await sb.rpc('esc_troca_pedir', { p_item: f.dataset.trf, p_para: $('trPara').value || null, p_recado: $('trRec').value });
+      if (error) { b.disabled = false; return alert('Não foi possível: ' + error.message); }
+      trocaItem = null; escalasTela(); });
+    q('[data-trcanc]').forEach(b => b.onclick = () => { if (confirm('Cancelar o pedido de troca?')) rpc(b, 'esc_troca_cancelar', { p_id: b.dataset.trcanc }); });
+    q('[data-trass]').forEach(b => b.onclick = () => { if (confirm('Assumir esta escala? Você fica confirmado(a) no lugar da pessoa.')) rpc(b, 'esc_troca_assumir', { p_id: b.dataset.trass }, 'Pronto! A escala agora é sua.'); });
+    q('[data-trnao]').forEach(b => b.onclick = () => rpc(b, 'esc_troca_recusar', { p_id: b.dataset.trnao }));
   }
   // 1.54 · "Não posso servir nestas datas": só o membro vê o motivo; o responsável vê "indisponível"
   const diaCurto = d => new Date(d + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' });
