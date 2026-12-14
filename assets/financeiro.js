@@ -3,6 +3,7 @@
 // 1.65 · etapa 2 (SQL 49): aba Culto (contagem com 2 testemunhas, cartões a receber, dízimos por pessoa, recibo, configurar).
 // 1.67 · tela organizada: cabeçalho com Novo, menu numa linha (+ Cadastros), sub-abas compactas, resumo em faixa, listas por prazo.
 // 1.66 · etapa 3 (SQL 50): aba Contas a pagar (fornecedores, parcelas, pagamento parcial, contas fixas, comprovantes no Storage).
+// 1.68 · etapa 4 (SQL 51): aba Banco (importa OFX/CSV, concilia com o que já foi lançado, Lançar agora com regras, aviso no fechamento).
 (function () {
   'use strict';
   let X = null, box = null, E = null, sub = 'geral', mes = null, unidF = '', cache = {};
@@ -13,7 +14,8 @@
   const ORIG = { manual: 'Manual', culto: 'Culto', transf: 'Transferência', abertura: 'Saldo inicial', estorno: 'Estorno', pagar: 'Contas a pagar', ofx: 'Extrato', fundo: 'Entre fundos' };
   const AUD_T = { fin_config: 'Configuração', fin_plano: 'Plano de contas', fin_contas: 'Caixa/banco', fin_fundos: 'Fundo', fin_lancamentos: 'Lançamento', fin_periodos: 'Fechamento', fin_reaberturas: 'Reabertura',
     fin_rapidos: 'Botão do culto', fin_contagens: 'Contagem do culto', fin_contagem_testemunhas: 'Testemunha', fin_cartao_baixas: 'Baixa de cartão',
-    fin_fornecedores: 'Fornecedor', fin_pagar: 'Conta a pagar', fin_pagar_baixas: 'Pagamento de conta', fin_pagar_recorrentes: 'Conta fixa', fin_pagar_anexos: 'Comprovante' };
+    fin_fornecedores: 'Fornecedor', fin_pagar: 'Conta a pagar', fin_pagar_baixas: 'Pagamento de conta', fin_pagar_recorrentes: 'Conta fixa', fin_pagar_anexos: 'Comprovante',
+    fin_extrato_imports: 'Importação de extrato', fin_extrato: 'Linha do extrato', fin_extrato_grupos: 'Conciliação', fin_extrato_glanc: 'Conciliação (lançamento)', fin_extrato_regras: 'Regra do extrato' };
 
   // ---------- dinheiro sem float: texto → "1234.56" e centavos em BigInt ----------
   function valorTxt(t) {
@@ -42,6 +44,7 @@
     entra: '<path d="M12 19V5M5 12l7-7 7 7"/>', sai: '<path d="M12 5v14M19 12l-7 7-7-7"/>', troca: '<path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
     cal: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>', calok: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M9 15l2 2 4-4"/>',
     lista: '<path d="M3 7h18M3 12h18M3 17h18"/>', busca: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>', filtro: '<path d="M3 6h18M7 12h10M10 18h4"/>',
+    banco: '<path d="M3 21h18M4 10h16M6 10v8M10 10v8M14 10v8M18 10v8M12 3l9 5H3z"/>', imp: '<path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/>',
     pessoas: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>' };
   const ic = k => `<svg class="fin-ic" viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
 
@@ -57,30 +60,30 @@
     if (!E.nivel && !E.contar) { box.innerHTML = '<h1>Financeiro</h1><p class="mut">Você não tem acesso ao financeiro.</p>'; return; }
     if (!E.iniciado) return E.nivel ? telaIniciar() : (box.innerHTML = '<h1>Financeiro</h1><div class="card"><p>O financeiro ainda não foi iniciado nesta igreja. Peça ao tesoureiro geral ou ao admin.</p></div>');
     if (!E.nivel) sub = 'culto'; // 1.65: quem só conta a oferta vê só a aba Culto
-    if (E.nivel >= 2) { try { const A = await rpc('fin_pagar_alertas'); venc = A ? (A.vencidas || []).length : 0; } catch (x) { venc = 0; } }
+    if (E.nivel >= 2) { try { const A = await rpc('fin_pagar_alertas'); venc = A ? (A.vencidas || []).length : 0; } catch (x) { venc = 0; } await bcAtualizaPend(); }
     pintar();
   }
 
   // 1.67 · menu: 5 telas do dia a dia como abas; cadastros e auditoria no menu "Cadastros"
-  const NAV = [['geral', 'Visão geral'], ['culto', 'Culto'], ['pagar', 'Contas a pagar'], ['lanc', 'Lançamentos'], ['fech', 'Fechamento']];
+  const NAV = [['geral', 'Visão geral'], ['culto', 'Culto'], ['pagar', 'Contas a pagar'], ['banco', 'Banco'], ['lanc', 'Lançamentos'], ['fech', 'Fechamento']];
   const cadItens = () => [['plano', 'Plano de contas', 'Contas contábeis'], ['contas', 'Caixas e bancos', 'Saldos e saldo inicial'], ['fundos', 'Fundos', 'Geral, Missões, Construção…']]
     .concat(E.nivel && (X.souAdmin || !X.unidGestor) ? [['aud', 'Auditoria', 'Quem mudou o quê']] : []);
   let pend = null, venc = 0; // pend: ação do Novo que espera a aba carregar · venc: contas vencidas (selo do menu)
   function novoItens() {
     const L = [];
-    if (E.nivel >= 2) L.push(['ent', 'entra', 'Entrada', 'Dízimo, oferta, doação'], ['sai', 'sai', 'Saída paga agora', 'Já saiu do caixa ou banco'], ['tr', 'troca', 'Transferência', 'Entre caixas e bancos'], ['pagar', 'cal', 'Conta a pagar', 'Boleto, nota, parcelas']);
+    if (E.nivel >= 2) L.push(['ent', 'entra', 'Entrada', 'Dízimo, oferta, doação'], ['sai', 'sai', 'Saída paga agora', 'Já saiu do caixa ou banco'], ['tr', 'troca', 'Transferência', 'Entre caixas e bancos'], ['pagar', 'cal', 'Conta a pagar', 'Boleto, nota, parcelas'], ['ofx', 'imp', 'Importar extrato', 'OFX ou CSV do banco']);
     if (E.contar) L.push(['contagem', 'lista', 'Contagem do culto', 'Com 2 testemunhas']);
     return L;
   }
   const ddHtml = L => `<div class="fn-dd">${L.map(([k, i, t, d]) => `<button type="button" ${k}>${i ? ic(i) : ''}<span>${t}<small>${d}</small></span></button>`).join('')}</div>`;
   function topo() {
-    const comMes = ['geral', 'lanc'].includes(sub) || (sub === 'culto' && cuSub === 'lista' && !CG) || (sub === 'pagar' && pgSub === 'lista' && pgFil !== 'abertas');
-    const comU = X.multi && !X.unidGestor && (comMes || sub === 'pagar');
+    const comMes = ['geral', 'lanc'].includes(sub) || (sub === 'culto' && cuSub === 'lista' && !CG) || (sub === 'pagar' && pgSub === 'lista' && pgFil !== 'abertas') || (sub === 'banco' && bcSub === 'conc');
+    const comU = X.multi && !X.unidGestor && sub !== 'banco' && (comMes || sub === 'pagar');
     const selU = comU ? `<label class="fn-sel">${ic('predio')}<select id="finU" aria-label="Unidade"><option value="">Igreja toda</option>${X.unidades.filter(u => u.ativo !== false).map(u => `<option value="${u.id}" ${u.id === unidF ? 'selected' : ''}>${e(u.nome)}</option>`).join('')}</select></label>` : '';
     const mesH = comMes ? `<div class="fn-mes"><button type="button" data-fmes="-1" aria-label="Mês anterior">${ic('esq')}</button><b>${mesTitM(mes)}</b><button type="button" data-fmes="1" aria-label="Próximo mês" ${mes >= E.hoje.slice(0, 8) + '01' && !(sub === 'pagar' && pgFil === 'mes') ? 'disabled' : ''}>${ic('dir')}</button></div>` : '';
     const NV = novoItens(), novo = NV.length ? `<div class="fn-ddw"><button type="button" class="fn-pri" data-fdd>${ic('mais')} Novo</button>${ddHtml(NV.map(([k, i, t, d]) => [`data-fnovo="${k}"`, i, t, d]))}</div>` : '';
     const CAD = cadItens(), cadOn = CAD.find(c => c[0] === sub);
-    const nav = !E.nivel ? '' : `<nav class="fn-nav">${NAV.map(([k, t]) => `<button type="button" class="${sub === k ? 'on' : ''}" data-fsub="${k}">${t}${k === 'pagar' && venc ? ` <span class="fn-bdg">${venc}</span>` : ''}</button>`).join('')}
+    const nav = !E.nivel ? '' : `<nav class="fn-nav">${NAV.map(([k, t]) => `<button type="button" class="${sub === k ? 'on' : ''}" data-fsub="${k}">${t}${k === 'pagar' && venc ? ` <span class="fn-bdg">${venc}</span>` : ''}${k === 'banco' && bcPend ? ` <span class="fn-bdg az">${bcPend}</span>` : ''}</button>`).join('')}
       <span class="fn-sp"></span><div class="fn-ddw fn-dir"><button type="button" class="${cadOn ? 'on' : ''}" data-fdd>${ic('cfg')} ${cadOn ? cadOn[1] : 'Cadastros'} ${ic('baixo')}</button>${ddHtml(CAD.map(([k, t, d]) => [`data-fsub="${k}"`, '', t, d]))}</div></nav>`;
     const papel = E.nivel >= 3 ? 'Tesouraria' : E.nivel === 2 ? 'Lançamentos' : E.nivel ? 'Consulta' : 'Contagem do culto';
     return `<div class="fn-hd"><div class="fn-hic">${ic('carteira')}</div><div class="fn-ht"><h1>Financeiro</h1><p>${papel}${X.unidGestor ? ' · ' + e(nomeU(X.unidGestor)) : ''} · desde ${dBR(E.data_corte)}</p></div>
@@ -96,7 +99,7 @@
   let ddLig = false;
   function pintar() {
     box.innerHTML = topo();
-    box.querySelectorAll('[data-fsub]').forEach(b => b.onclick = () => { sub = b.dataset.fsub; if (sub === 'culto') { cuSub = 'lista'; CG = null; } if (sub === 'pagar') pgSub = 'lista'; pintar(); });
+    box.querySelectorAll('[data-fsub]').forEach(b => b.onclick = () => { sub = b.dataset.fsub; if (sub === 'culto') { cuSub = 'lista'; CG = null; } if (sub === 'pagar') pgSub = 'lista'; bcSel.clear(); pintar(); });
     box.querySelectorAll('[data-fmes]').forEach(b => b.onclick = () => { mes = mesMais(mes, +b.dataset.fmes); pintar(); });
     box.querySelectorAll('[data-fdd]').forEach(b => b.onclick = ev => { ev.stopPropagation(); const d = b.nextElementSibling, ab = !d.classList.contains('on');
       box.querySelectorAll('.fn-dd.on').forEach(x => x.classList.remove('on')); d.classList.toggle('on', ab);
@@ -104,13 +107,14 @@
     if (!ddLig) { ddLig = true; const fe = () => document.querySelectorAll('.fn-dd.on').forEach(x => x.classList.remove('on')); document.addEventListener('click', fe); addEventListener('resize', fe); }
     box.querySelectorAll('[data-fnovo]').forEach(b => b.onclick = () => novoExec(b.dataset.fnovo));
     if ($('finU')) $('finU').onchange = () => { unidF = $('finU').value; pintar(); };
-    const f = { geral: telaGeral, lanc: telaLanc, plano: telaPlano, contas: telaContas, fundos: telaFundos, fech: telaFech, aud: telaAud, culto: telaCulto, pagar: telaPagar }[sub] || telaGeral;
+    const f = { geral: telaGeral, lanc: telaLanc, plano: telaPlano, contas: telaContas, fundos: telaFundos, fech: telaFech, aud: telaAud, culto: telaCulto, pagar: telaPagar, banco: telaBanco }[sub] || telaGeral;
     f().catch(er => { const c = $('finCorpo'); if (c) c.innerHTML = `<p class="erro">${e(erro(er))}</p>`; });
   }
   // o "Novo" do cabeçalho: lançamento abre direto; conta a pagar e contagem abrem quando a aba carregar
   function novoExec(k) {
     box.querySelectorAll('.fn-dd.on').forEach(x => x.classList.remove('on'));
     if (['ent', 'sai', 'tr'].includes(k)) return novoLanc(k);
+    if (k === 'ofx') { pend = k; sub = 'banco'; bcSub = 'conc'; return pintar(); }
     pend = k; sub = k === 'pagar' ? 'pagar' : 'culto'; pgSub = 'lista'; cuSub = 'lista'; CG = null; pintar();
   }
   const corpo = h => { const c = $('finCorpo'); if (c) c.innerHTML = h; return c; };
@@ -453,7 +457,9 @@
       <div class="fin-tab"><table><thead><tr><th>Mês</th><th>Situação</th><th></th></tr></thead><tbody>${M.map(m => `<tr><td data-l="Mês"><b>${mesTitM(m.mes)}</b></td>
         <td data-l="Situação">${m.status === 'fechado' ? `<span class="pill fin-fech">${ic('cad')} fechado</span> <small class="mut">${m.fechado_em ? 'em ' + new Date(m.fechado_em).toLocaleDateString('pt-BR') : ''}${m.fechado_por ? ' por ' + e(m.fechado_por) : ''}</small>` : '<span class="pill">aberto</span>'}${m.reaberturas ? ` <small class="mut">· reaberto ${m.reaberturas}×</small>` : ''}</td>
         <td class="fin-acs">${g && prox && m.mes === prox.mes ? `<button type="button" class="btn peq pri" data-ffech="${m.mes}">Fechar o mês</button>` : ''}${adm && ult && m.mes === ult.mes ? `<button type="button" class="btn peq" data-freab="${m.mes}">Reabrir</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`);
-    c.querySelectorAll('[data-ffech]').forEach(b => b.onclick = async () => { if (!confirm(`Fechar ${mesTit(b.dataset.ffech)}? Depois disso só o admin reabre.`)) return;
+    c.querySelectorAll('[data-ffech]').forEach(b => b.onclick = async () => {
+      let av = ''; try { const p = await rpc('fin_extrato_pendentes', { p_mes: b.dataset.ffech }); if (+p.total) av = `Atenção: ${p.total} linha(s) do extrato de ${mesTit(b.dataset.ffech)} ainda não foram conciliadas (${p.contas.map(x => x.nome + ': ' + x.n).join(', ')}).\n\n`; } catch (x) { /* SQL 51 ainda não rodado */ }
+      if (!confirm(`${av}Fechar ${mesTit(b.dataset.ffech)}${av ? ' mesmo assim' : ''}? Depois disso só o admin reabre.`)) return;
       try { await rpc('fin_fechar', { p_mes: b.dataset.ffech }); recarregar('Mês fechado ✓'); } catch (er) { alert(erro(er)); } });
     c.querySelectorAll('[data-freab]').forEach(b => b.onclick = () => {
       X.abrirModal(`<h2>Reabrir ${mesTit(b.dataset.freab)}</h2><label for="rbM">Motivo</label><input id="rbM" maxlength="300" placeholder="Ex.: a contadora pediu correção do nº 152">
@@ -1116,7 +1122,394 @@
       catch (er) { $('pcErro2').textContent = erro(er); } };
   }
 
+  // ---------- 1.68 · Banco: extrato (OFX/CSV) e conciliação (SQL 51) ----------
+  let bcSub = 'conc', bcConta = null, bcFil = 'pendente', BC = null, bcSel = new Set(), bcPend = 0;
+  const bcCorpo = h => { const c = $('bcCorpo'); if (c) c.innerHTML = h; return c; };
+  const faltaExt = er => /fin_extrato/.test(er && er.message || '') && /does not exist|schema cache|Could not find/i.test(er.message);
+  const cS = n => (+n < 0 ? -1n : 1n) * cent(v2(Math.abs(+n))); // número do banco → centavos com sinal
+  const centS = c => (c < 0n ? '-' : '') + centTxt(c < 0n ? -c : c);
+  const dias = (a, b) => Math.round((Date.parse(a) - Date.parse(b)) / 864e5);
+  const normT = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
+  const regrasL = () => dados('bcRegras', () => rpc('fin_extrato_regras'));
+  const bcBancos = () => dados('bcBancos', () => rpc('fin_extrato_resumo'));
+  const valCor = v => `<b class="${+v < 0 ? 'neg' : 'fin-okt'}">${+v < 0 ? '−' : '+'} ${brl(Math.abs(+v))}</b>`;
+  const sugTexto = d => normT(d).replace(/[0-9]+/g, ' ').replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ').trim().split(' ').filter(w => w.length > 1).slice(0, 4).join(' ').slice(0, 40);
+
+  async function telaBanco() {
+    const tabs = [['conc', 'Conciliar'], ['imp', 'Importações'], ['regras', 'Regras']];
+    corpo(`${segHtml(tabs, bcSub, 'data-bcs')}<div id="bcCorpo"><p class="mut">Carregando…</p></div>`);
+    box.querySelectorAll('[data-bcs]').forEach(b => b.onclick = () => { bcSub = b.dataset.bcs; bcSel.clear(); pintar(); });
+    let R; try { R = await bcBancos(); } catch (er) { if (faltaExt(er)) return bcCorpo('<p class="erro">Rode o supabase/51_fin_extrato.sql (e depois o 16) no Supabase.</p>'); throw er; }
+    if (!R.length) { pend = null; return bcCorpo(vazio('banco', 'Nenhum banco cadastrado', 'Cadastre a conta bancária em Cadastros → Caixas e bancos. Depois é só importar o extrato que o banco fornece.')); }
+    if (!bcConta || !R.some(r => r.conta_id === bcConta)) bcConta = (R.find(r => r.ativo && +r.pendentes) || R.find(r => r.ativo) || R[0]).conta_id;
+    await ({ conc: bcConc, imp: bcImps, regras: bcRegras }[bcSub] || bcConc)(R);
+  }
+  const bcSelConta = R => `<label class="fn-sel">${ic('banco')}<select id="bcC" aria-label="Banco">${R.map(r => `<option value="${r.conta_id}" ${r.conta_id === bcConta ? 'selected' : ''}>${e(r.nome)}${+r.pendentes ? ' · ' + r.pendentes + ' pendente(s)' : ''}${r.ativo ? '' : ' (inativo)'}</option>`).join('')}</select></label>`;
+  const bcLigConta = () => { if ($('bcC')) $('bcC').onchange = () => { bcConta = $('bcC').value; bcSel.clear(); pintar(); }; };
+
+  // ---------- conciliar ----------
+  async function bcConc(R) {
+    const n2 = nivel() >= 2;
+    BC = await rpc('fin_extrato_dados', { p_conta: bcConta, p_mes: mes });
+    BC.cand = []; BC.regras = [];
+    if (n2) [BC.cand, BC.regras] = await Promise.all([rpc('fin_extrato_candidatos', { p_conta: bcConta, p_de: dMaisD(mes, -7), p_ate: dMaisD(mesMais(mes, 1), 6) }), regrasL()]);
+    bcSugerir(); bcLista(R);
+    if (pend === 'ofx') { pend = null; if (n2) bcImportar(R); }
+  }
+  function bcRegra(l) {
+    const d = normT(l.descricao), s = +l.valor > 0 ? 'E' : 'S';
+    return BC.regras.filter(r => (!r.conta_id || r.conta_id === bcConta) && (!r.sentido || r.sentido === s) && d.includes(normT(r.texto)))
+      .sort((a, b) => (!!b.conta_id - !!a.conta_id) || b.texto.length - a.texto.length)[0] || null;
+  }
+  // sugestão: mesmo valor, até 3 dias de diferença, o mais perto primeiro; cada lançamento serve uma linha só
+  function bcSugerir() {
+    const pen = BC.linhas.filter(l => l.status === 'pendente'), par = [], usado = new Set();
+    BC.sug = {}; BC.reg = {};
+    pen.forEach(l => BC.cand.forEach(c => { const d = Math.abs(dias(l.data, c.data)); if (d <= 3 && cS(l.valor) === cS(c.valor)) par.push([d, l.id, c.id]); }));
+    par.sort((a, b) => a[0] - b[0]).forEach(([, l, c]) => { if (!BC.sug[l] && !usado.has(c)) { BC.sug[l] = BC.cand.find(x => x.id === c); usado.add(c); } });
+    pen.forEach(l => { if (!BC.sug[l.id]) { const r = bcRegra(l); if (r) BC.reg[l.id] = r; } });
+  }
+  function bcLista(R) {
+    const n2 = nivel() >= 2, L = BC.linhas, sb = BC.saldo_banco, dd = d => d.slice(8, 10), mm = d => MESES[+d.slice(5, 7) - 1].slice(0, 3);
+    const cnt = s => L.filter(l => l.status === s).length, soma = s => L.filter(l => l.status === s).reduce((a, l) => a + cS(l.valor), 0n);
+    const dif = sb ? cS(sb.valor) - cS(sb.sistema) : null, nSug = Object.keys(BC.sug).length;
+    const I = L.filter(l => bcFil === 'todas' || l.status === bcFil);
+    const tag = l => l.status === 'conciliado' ? `<span class="fn-tag ok">conciliada · ${l.lancs.map(x => 'nº ' + x.numero).join(', ')}${+l.grupo_n > 1 ? ' · junto com ' + (l.grupo_n - 1) + ' linha(s)' : ''}</span>`
+      : l.status === 'ignorado' ? `<span class="fn-tag ig">ignorada: ${e(l.motivo)}</span>`
+      : BC.sug[l.id] ? `<span class="fn-tag ok">sugestão: nº ${BC.sug[l.id].numero} · ${e(BC.sug[l.id].historico)}</span>`
+      : BC.reg[l.id] ? `<span class="fn-tag p">regra: ${e((BC.reg[l.id].plano || BC.reg[l.id].contra || '').replace(/^[\d.]+ /, ''))}</span>` : '<span class="fn-tag a">pendente</span>';
+    const bt = l => !n2 || l.status !== 'pendente' ? '' : `<button type="button" class="fn-pag" data-bcv="${l.id}">${BC.sug[l.id] ? 'Confirmar' : BC.reg[l.id] ? 'Lançar' : 'Resolver'}</button>`;
+    const linha = l => `<div class="fn-it bc-it ${l.status !== 'pendente' ? 'feito' : ''}" data-bcl="${l.id}" data-bx="${e(normT(l.descricao + ' ' + (l.documento || '')))}">
+        <span class="bc-ck">${n2 && l.status === 'pendente' ? `<input type="checkbox" data-bck="${l.id}" ${bcSel.has(l.id) ? 'checked' : ''} aria-label="Marcar">` : ''}</span>
+        <div class="fn-dt"><b>${dd(l.data)}</b><small>${mm(l.data)}</small></div>
+        <div class="fn-nm"><b>${e(l.descricao || 'Sem descrição')}</b><small>${l.documento ? 'doc. ' + e(l.documento) : (+l.valor > 0 ? 'Entrada' : 'Saída')}</small>${tag(l)}</div>
+        <div class="fn-vl">${valCor(l.valor)}</div><div class="fn-ac">${bt(l)}</div></div>`;
+    const pa = BC.pend_antes ? `<div class="fin-aviso"><span style="flex:1">${BC.pend_antes === 1 ? 'Há 1 linha pendente' : 'Há ' + BC.pend_antes + ' linhas pendentes'} em meses anteriores deste banco.</span><button type="button" class="fn-pri peq" id="bcAntes">Ver</button></div>` : '';
+    const vz = !L.length ? vazio('imp', 'Nenhum movimento em ' + mesTit(mes), 'Baixe o extrato no site ou aplicativo do banco (de preferência em OFX; CSV também serve) e importe aqui. O Gideão compara cada linha com o que já foi lançado.',
+        n2 ? `<button type="button" class="fn-pri" id="bcImp2">${ic('imp')} Importar extrato</button>` : '') : !I.length ? '<p class="mut">Nada neste filtro.</p>' : '';
+    const c = bcCorpo(`${pa}<div class="fn-res">
+        <button type="button" class="a ${bcFil === 'pendente' ? 'on' : ''}" data-bcf="pendente"><span><i></i>Pendentes</span><b>${cnt('pendente')}</b><small>${brlC(soma('pendente'))}</small></button>
+        <button type="button" class="ok ${bcFil === 'conciliado' ? 'on' : ''}" data-bcf="conciliado"><span><i></i>Conciliadas</span><b>${cnt('conciliado')}</b><small>${cnt('ignorado') ? cnt('ignorado') + ' ignorada(s)' : 'no mês'}</small></button>
+        <div class="b"><span><i></i>Saldo no banco</span><b>${sb ? brl(sb.valor) : '—'}</b><small>${sb ? 'em ' + dBR(sb.data) : 'vem do arquivo OFX'}</small></div>
+        <div class="${dif === null ? '' : dif === 0n ? 'ok' : 'r'}"><span><i></i>Diferença</span><b>${dif === null ? '—' : brlC(dif)}</b><small>${sb ? 'no sistema: ' + brl(sb.sistema) : 'banco − sistema'}</small></div></div>
+      <div class="fin-bar"><label class="fn-busca">${ic('busca')}<input type="search" id="bcBusca" placeholder="Buscar no extrato" value="${e(cache.bcBusca || '')}"></label>${bcSelConta(R)}
+        <label class="fn-sel">${ic('filtro')}<select id="bcFil" aria-label="Mostrar">${[['pendente', 'Pendentes'], ['conciliado', 'Conciliadas'], ['ignorado', 'Ignoradas'], ['todas', 'Todas']].map(([k, t]) => `<option value="${k}" ${bcFil === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+        ${n2 ? `<button type="button" class="fn-ico" id="bcImp">${ic('imp')}<span>Importar</span></button>` : ''}</div>
+      ${n2 && nSug && bcFil !== 'conciliado' && bcFil !== 'ignorado' ? `<div class="fin-aviso"><span style="flex:1">${nSug === 1 ? '1 linha tem' : nSug + ' linhas têm'} um lançamento com o mesmo valor e data parecida.</span><button type="button" class="fn-pri peq" id="bcAceita">Conciliar ${nSug === 1 ? 'a sugestão' : 'as ' + nSug + ' sugestões'}</button></div>` : ''}
+      ${I.length ? `<div class="fn-lst">${I.map(linha).join('')}</div>` : ''}${vz}
+      <div class="bc-barra oculto" id="bcBarra"><span id="bcBarraT"></span><button type="button" class="fn-pri peq" id="bcJuntas">Conciliar juntas</button><button type="button" class="fn-ico" id="bcIgnS">Ignorar</button><button type="button" class="fn-ico" id="bcLimpa">Limpar</button></div>`);
+    bcLigConta();
+    const filtra = () => { const q = normT(cache.bcBusca); c.querySelectorAll('[data-bx]').forEach(r => { r.style.display = !q || r.dataset.bx.includes(q) ? '' : 'none'; }); };
+    $('bcBusca').oninput = () => { cache.bcBusca = $('bcBusca').value; filtra(); }; filtra();
+    $('bcFil').onchange = () => { bcFil = $('bcFil').value; bcLista(R); };
+    c.querySelectorAll('[data-bcf]').forEach(b => b.onclick = () => { bcFil = bcFil === b.dataset.bcf ? 'todas' : b.dataset.bcf; bcLista(R); });
+    [$('bcImp'), $('bcImp2')].forEach(b => { if (b) b.onclick = () => bcImportar(R); });
+    if ($('bcAntes')) $('bcAntes').onclick = () => { const r = R.find(x => x.conta_id === bcConta); if (r && r.primeira_pend) { mes = r.primeira_pend.slice(0, 8) + '01'; pintar(); } };
+    if ($('bcAceita')) $('bcAceita').onclick = bcAceitar;
+    c.querySelectorAll('[data-bcl]').forEach(r => r.onclick = ev => { if (ev.target.closest('.bc-ck')) return; bcVer(L.find(l => l.id === r.dataset.bcl)); });
+    c.querySelectorAll('[data-bcv]').forEach(b => b.onclick = ev => { ev.stopPropagation(); bcVer(L.find(l => l.id === b.dataset.bcv)); });
+    const barra = () => { const S = L.filter(l => bcSel.has(l.id)); $('bcBarra').classList.toggle('oculto', !S.length);
+      $('bcBarraT').innerHTML = `${S.length} marcada(s) · <b>${brlC(S.reduce((a, l) => a + cS(l.valor), 0n))}</b>`; };
+    c.querySelectorAll('[data-bck]').forEach(k => k.onchange = () => { k.checked ? bcSel.add(k.dataset.bck) : bcSel.delete(k.dataset.bck); barra(); });
+    $('bcLimpa').onclick = () => { bcSel.clear(); bcLista(R); };
+    $('bcJuntas').onclick = () => bcJa(L.filter(l => bcSel.has(l.id)));
+    $('bcIgnS').onclick = () => bcIgnorar(L.filter(l => bcSel.has(l.id)));
+    barra();
+  }
+  const bcRec = msg => { cache.bcBancos = null; cache.bcRegras = null; bcSel.clear(); if (msg) X.alertaRapido(msg); X.fecharModal(); bcAtualizaPend().then(() => pintar()); };
+  async function bcAtualizaPend() { try { const R = await bcBancos(); bcPend = R.reduce((a, r) => a + (+r.pendentes || 0), 0); } catch (x) { bcPend = 0; } }
+
+  async function bcAceitar() {
+    const ids = Object.keys(BC.sug); if (!confirm(`Conciliar ${ids.length} linha(s) do extrato com os lançamentos sugeridos (mesmo valor e data parecida)?`)) return;
+    $('bcAceita').disabled = true; let ok = 0; const fal = [];
+    for (const id of ids) { try { await rpc('fin_extrato_conciliar', { p_linhas: [id], p_lancs: [BC.sug[id].id] }); ok++; } catch (er) { fal.push(erro(er)); } }
+    if (fal.length) alert(`${ok} conciliada(s). ${fal.length} não deu: ${fal[0]}`);
+    bcRec(ok ? ok + ' conciliada(s) ✓' : '');
+  }
+
+  // ---------- uma linha (ou várias): ver, conciliar, lançar, ignorar ----------
+  async function bcVer(l) {
+    const n2 = nivel() >= 2, cab = `<h2>${+l.valor > 0 ? 'Entrada' : 'Saída'} de ${brl(Math.abs(+l.valor))}</h2><p class="mut">${dBR(l.data)} · ${e(BC.conta.nome)}${l.documento ? ' · doc. ' + e(l.documento) : ''}</p><p><b>${e(l.descricao || 'Sem descrição')}</b></p>`;
+    if (l.status === 'conciliado') {
+      X.abrirModal(`<div class="fin-wide">${cab}<p class="fin-aviso">Conciliada${l.tratado_por ? ' por ' + e(l.tratado_por) : ''}${l.tratado_em ? ' em ' + new Date(l.tratado_em).toLocaleDateString('pt-BR') : ''}${+l.grupo_n > 1 ? ` · junto com mais ${l.grupo_n - 1} linha(s) do extrato` : ''}.</p>
+        <div class="fn-lst">${l.lancs.map(x => `<div class="fn-it bc-li" data-bclv="${x.id}"><div class="fn-nm"><b>nº ${x.numero} · ${e(x.historico)}</b><small>${dBR(x.data)} · ${e(ORIG[x.origem] || x.origem)}</small></div><div class="fn-vl">${valCor(x.valor)}</div></div>`).join('')}</div>
+        <p class="erro" id="bvErro"></p><div class="linha-acoes" style="margin-top:14px">${n2 ? '<button type="button" class="btn" id="bvDesf">Desfazer conciliação</button>' : ''}<button type="button" class="btn" id="bvF">Fechar</button></div></div>`);
+      document.querySelectorAll('[data-bclv]').forEach(r => r.onclick = () => verLanc(r.dataset.bclv));
+    } else if (l.status === 'ignorado') {
+      X.abrirModal(`<div class="fin-wide">${cab}<p class="fin-aviso">Ignorada${l.tratado_por ? ' por ' + e(l.tratado_por) : ''}: ${e(l.motivo)}</p><p class="erro" id="bvErro"></p>
+        <div class="linha-acoes">${n2 ? '<button type="button" class="btn" id="bvDesf">Voltar para pendente</button>' : ''}<button type="button" class="btn" id="bvF">Fechar</button></div></div>`);
+    } else if (!n2) {
+      X.abrirModal(`<div class="fin-wide">${cab}<p class="fin-aviso">Pendente: ainda não ligada a nenhum lançamento.</p><div class="linha-acoes"><button type="button" class="btn" id="bvF">Fechar</button></div></div>`);
+    } else return bcResolver(l, cab);
+    $('bvF').onclick = X.fecharModal;
+    if ($('bvDesf')) $('bvDesf').onclick = async () => {
+      if (l.status === 'conciliado' && !confirm('Desfazer a conciliação? Os lançamentos continuam no sistema; se algum foi lançado errado, estorne em Lançamentos.')) return;
+      $('bvDesf').disabled = true;
+      try { await rpc('fin_extrato_desfazer', { p_linha: l.id }); bcRec('Desfeito ✓'); } catch (er) { $('bvDesf').disabled = false; $('bvErro').textContent = erro(er); } };
+  }
+
+  async function bcResolver(l, cab) {
+    const sug = BC.sug[l.id], reg = BC.reg[l.id], temVal = BC.cand.some(c => cS(c.valor) === cS(l.valor));
+    let modo = sug || (!reg && temVal) ? 'ja' : 'lanc';
+    X.abrirModal(`<div class="fin-wide">${cab}<div class="linha-acoes fin-modos">${[['ja', 'Já está lançado'], ['lanc', 'Lançar agora'], ['ign', 'Ignorar']].map(([k, t]) => `<button type="button" class="btn peq" data-bcm="${k}">${t}</button>`).join('')}</div>
+      <div id="brCorpo"></div></div>`);
+    const pinta = () => { document.querySelectorAll('[data-bcm]').forEach(b => b.classList.toggle('pri', b.dataset.bcm === modo));
+      if (modo === 'ja') bcJaPane([l], $('brCorpo')); else if (modo === 'lanc') bcLancPane(l, $('brCorpo')); else bcIgnPane([l], $('brCorpo')); };
+    document.querySelectorAll('[data-bcm]').forEach(b => b.onclick = () => { modo = b.dataset.bcm; pinta(); });
+    pinta();
+  }
+  function bcJa(Ls) { if (!Ls.length) return; X.abrirModal(`<div class="fin-wide"><h2>Conciliar ${Ls.length} linha(s)</h2><p class="mut">${e(BC.conta.nome)} · ${Ls.map(l => dBR(l.data) + ' ' + brl(l.valor)).slice(0, 6).join(' · ')}${Ls.length > 6 ? '…' : ''}</p><div id="brCorpo"></div></div>`); bcJaPane(Ls, $('brCorpo')); }
+  function bcIgnorar(Ls) { if (!Ls.length) return; X.abrirModal(`<div class="fin-wide"><h2>Ignorar ${Ls.length} linha(s)</h2><div id="brCorpo"></div></div>`); bcIgnPane(Ls, $('brCorpo')); }
+
+  // "Já está lançado": marcar os lançamentos; os totais têm de bater
+  function bcJaPane(Ls, el) {
+    const alvo = Ls.reduce((a, l) => a + cS(l.valor), 0n), ini = Ls.map(l => l.data).sort(), sel = new Set(Ls.map(l => BC.sug[l.id] && BC.sug[l.id].id).filter(Boolean));
+    let C = BC.cand.slice(), de = dMaisD(ini[0], -7), ate = dMaisD(ini[ini.length - 1], 7); if (ate > BC.hoje) ate = BC.hoje;
+    const ordem = () => C.slice().sort((a, b) => (sel.has(b.id) - sel.has(a.id)) || ((cS(a.valor) === alvo ? 0 : 1) - (cS(b.valor) === alvo ? 0 : 1)) || Math.abs(dias(a.data, ini[0])) - Math.abs(dias(b.data, ini[0])));
+    el.innerHTML = `<p class="mut" style="margin-top:0">Marque o lançamento (ou os lançamentos) que corresponde${Ls.length > 1 ? 'm' : ''} a ${Ls.length > 1 ? 'estas linhas' : 'esta linha'}. Ex.: vários PIX do culto entram num lançamento só.</p>
+      <div class="fin-bar"><label class="fn-busca">${ic('busca')}<input type="search" id="bjQ" placeholder="Nº, histórico ou valor"></label>
+        <input type="date" id="bjDe" value="${de}" aria-label="De" style="width:auto;margin:0"><input type="date" id="bjAte" value="${ate}" aria-label="Até" style="width:auto;margin:0"><button type="button" class="fn-ico" id="bjBusca">Buscar</button></div>
+      <div class="fn-lst bc-cand" id="bjL"></div><p class="fin-aviso" id="bjT"></p><p class="erro" id="bjErro"></p>
+      <div class="linha-acoes"><button type="button" class="btn pri" id="bjOk">Conciliar</button><button type="button" class="btn" id="bjCanc">Cancelar</button></div>`;
+    const tot = () => { const m = C.filter(c => sel.has(c.id)).reduce((a, c) => a + cS(c.valor), 0n), ok = sel.size && m === alvo;
+      $('bjT').innerHTML = `Extrato <b>${brlC(alvo)}</b> · marcados <b>${brlC(m)}</b> ${ok ? '<b class="fin-okt">batem</b>' : sel.size ? `<b class="neg">diferença ${brlC(alvo - m)}</b>` : ''}`; $('bjOk').disabled = !ok; };
+    const lista = () => { const q = normT($('bjQ').value), O = ordem().filter(c => !q || normT(c.numero + ' ' + c.historico + ' ' + v2(Math.abs(c.valor)).replace('.', ',')).includes(q));
+      $('bjL').innerHTML = O.length ? O.map(c => `<label class="fn-it bc-li"><input type="checkbox" data-bjc="${c.id}" ${sel.has(c.id) ? 'checked' : ''}><div class="fn-nm"><b>nº ${c.numero} · ${e(c.historico)}</b><small>${dBR(c.data)} · ${e(ORIG[c.origem] || c.origem)}${cS(c.valor) === alvo ? ' · mesmo valor' : ''}</small></div><div class="fn-vl">${valCor(c.valor)}</div></label>`).join('')
+        : `<p class="mut" style="padding:12px 16px;margin:0">Nenhum lançamento livre neste banco entre ${dBR($('bjDe').value)} e ${dBR($('bjAte').value)}. Mude as datas ou use "Lançar agora".</p>`;
+      $('bjL').querySelectorAll('[data-bjc]').forEach(k => k.onchange = () => { k.checked ? sel.add(k.dataset.bjc) : sel.delete(k.dataset.bjc); tot(); }); tot(); };
+    $('bjQ').oninput = lista;
+    $('bjBusca').onclick = async () => { $('bjBusca').disabled = true;
+      try { C = await rpc('fin_extrato_candidatos', { p_conta: bcConta, p_de: $('bjDe').value, p_ate: $('bjAte').value }); sel.forEach(id => { if (!C.some(c => c.id === id)) sel.delete(id); }); $('bjErro').textContent = ''; lista(); }
+      catch (er) { $('bjErro').textContent = erro(er); } $('bjBusca').disabled = false; };
+    $('bjCanc').onclick = X.fecharModal;
+    $('bjOk').onclick = async () => { $('bjOk').disabled = true;
+      try { await rpc('fin_extrato_conciliar', { p_linhas: Ls.map(l => l.id), p_lancs: [...sel] }); bcRec('Conciliado ✓'); } catch (er) { $('bjOk').disabled = false; $('bjErro').textContent = erro(er); } };
+    lista();
+  }
+
+  // "Lançar agora": vira um lançamento (origem Extrato) e já fica conciliada
+  async function bcLancPane(l, el) {
+    const [P, C, F] = await Promise.all([plano(), contas(), fundos()]), ent = +l.valor > 0, reg = BC.reg[l.id];
+    const Cu = C.filter(c => c.id !== bcConta && c.ativo && (!c.unidade_id || c.unidade_id === BC.conta.unidade_id));
+    const selD = reg ? (reg.plano_id ? 'p:' + reg.plano_id : 'c:' + reg.contra_id) : '';
+    el.innerHTML = `<div class="grade fin-g"><div class="fin-span"><label for="blD">${ent ? 'De onde veio (crédito)' : 'Para onde foi (débito)'}</label><select id="blD">${opsDestino(P, C, Cu, ent, selD)}</select></div>
+        <div><label for="blF">Fundo</label><select id="blF">${opsFundo(F, reg ? reg.fundo_id : null)}</select></div>
+        <div class="fin-span"><label for="blH">Histórico</label><input id="blH" maxlength="200" value="${e(l.descricao)}"></div></div>
+      ${reg ? `<p class="fin-aviso">Preenchido pela regra "${e(reg.texto)}". Confira antes de lançar.</p>` : ''}
+      <label class="fin-chk"><input type="checkbox" id="blR" ${reg ? '' : 'checked'}> Lembrar para as próximas: quando a descrição tiver</label>
+      <div class="grade fin-g" id="blRw"><div class="fin-span"><input id="blRt" maxlength="60" value="${e(reg ? reg.texto : sugTexto(l.descricao))}" aria-label="Texto da regra"></div>
+        ${X.unidGestor ? '' : '<div class="fin-span"><label class="fin-chk" style="margin:0"><input type="checkbox" id="blRa"> Vale para todos os bancos</label></div>'}</div>
+      <p class="mut fin-nota">Lança ${ent ? 'débito no banco e crédito na conta escolhida' : 'débito na conta escolhida e crédito no banco'}, na data ${dBR(l.data)}.</p>
+      <p class="erro" id="blErro"></p><div class="linha-acoes"><button type="button" class="btn pri" id="blOk">Lançar e conciliar</button><button type="button" class="btn" id="blCanc">Cancelar</button></div>`;
+    const rw = () => { $('blRw').style.display = $('blR').checked ? '' : 'none'; }; $('blR').onchange = rw; rw();
+    $('blCanc').onclick = X.fecharModal;
+    $('blOk').onclick = async () => { const d = $('blD').value; if (!d) return ($('blErro').textContent = 'Escolha a conta.');
+      const rt = $('blR').checked ? $('blRt').value.trim() : ''; if ($('blR').checked && rt.length < 3) return ($('blErro').textContent = 'O texto da regra precisa de 3 letras ou mais (ou desmarque "Lembrar").');
+      $('blOk').disabled = true;
+      try { await rpc('fin_extrato_lancar', { p_linha: l.id, p_plano: d[0] === 'p' ? d.slice(2) : null, p_contra: d[0] === 'c' ? d.slice(2) : null, p_fundo: $('blF').value, p_historico: $('blH').value,
+          p_regra: rt || null, p_regra_todas: !!($('blRa') && $('blRa').checked) }); cache = {}; bcRec('Lançado e conciliado ✓'); }
+      catch (er) { $('blOk').disabled = false; $('blErro').textContent = erro(er); } };
+  }
+  function opsDestino(P, C, Cu, ent, sel) {
+    const vinc = new Set(C.map(c => c.plano_id)), an = P.filter(p => p.analitica && p.ativo && !vinc.has(p.id));
+    const ord = ent === true ? ['R', 'L', 'P', 'A', 'D'] : ent === false ? ['D', 'P', 'A', 'L', 'R'] : ['R', 'D', 'P', 'A', 'L'];
+    return '<option value="">Escolha…</option>' + ord.map(t => { const L = an.filter(p => p.tipo === t); return L.length ? `<optgroup label="${TIPOS[t]}">${L.map(p => `<option value="p:${p.id}" ${sel === 'p:' + p.id ? 'selected' : ''}>${e(p.codigo + ' ' + p.nome)}</option>`).join('')}</optgroup>` : ''; }).join('')
+      + (Cu.length ? `<optgroup label="Outro caixa/banco (transferência)">${Cu.map(c => `<option value="c:${c.id}" ${sel === 'c:' + c.id ? 'selected' : ''}>${e(c.nome)}</option>`).join('')}</optgroup>` : '');
+  }
+  function bcIgnPane(Ls, el) {
+    el.innerHTML = `<p class="mut" style="margin-top:0">Use para linha repetida ou que não deve entrar na contabilidade. Dá para desfazer depois.</p>
+      <label for="biM">Motivo</label><input id="biM" maxlength="200" placeholder="Ex.: repetida, já lançada em outro banco"><p class="erro" id="biErro"></p>
+      <div class="linha-acoes"><button type="button" class="btn pri" id="biOk">Ignorar ${Ls.length > 1 ? Ls.length + ' linhas' : ''}</button><button type="button" class="btn" id="biCanc">Cancelar</button></div>`;
+    $('biCanc').onclick = X.fecharModal; $('biM').focus();
+    $('biOk').onclick = async () => { $('biOk').disabled = true;
+      try { await rpc('fin_extrato_ignorar', { p_linhas: Ls.map(l => l.id), p_motivo: $('biM').value }); bcRec('Ignorada ✓'); } catch (er) { $('biOk').disabled = false; $('biErro').textContent = erro(er); } };
+  }
+
+  // ---------- importar (o arquivo é lido aqui no navegador) ----------
+  function numSinal(t) { // "-1.234,56", "1234.5", "(12,00)", "12,00 D" → "-1234.56"
+    t = String(t == null ? '' : t).trim().replace(/\s|R\$| /g, ''); if (!t) return null; let neg = false;
+    if (/^\(.*\)$/.test(t)) { neg = true; t = t.slice(1, -1); }
+    if (/^[-−]/.test(t)) { neg = !neg; t = t.slice(1); } else if (t[0] === '+') t = t.slice(1);
+    if (/-$/.test(t)) { neg = !neg; t = t.slice(0, -1); }
+    const u = t.slice(-1).toUpperCase(); if (u === 'D' || u === 'C') { if (u === 'D') neg = !neg; t = t.slice(0, -1); }
+    const p = Math.max(t.lastIndexOf(','), t.lastIndexOf('.')), nd = p < 0 ? 0 : t.length - p - 1;
+    let i = t, d = ''; if (p >= 0 && nd >= 1 && nd <= 2) { i = t.slice(0, p); d = t.slice(p + 1); }
+    i = i.replace(/[.,]/g, ''); if (!/^\d{1,12}$/.test(i) || !/^\d{0,2}$/.test(d)) return null;
+    const s = i.replace(/^0+(?=\d)/, '') + '.' + (d + '00').slice(0, 2); return (neg && s !== '0.00' ? '-' : '') + s;
+  }
+  function dataTxt(t) {
+    t = String(t || '').trim(); let m = t.match(/^(\d{4})-(\d{2})-(\d{2})/), y, mo, d;
+    if (m) [, y, mo, d] = m; else if ((m = t.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})\b/))) { [, d, mo, y] = m; if (y.length === 2) y = '20' + y; } else if ((m = t.match(/^(\d{4})(\d{2})(\d{2})/))) [, y, mo, d] = m; else return null;
+    const s = y + '-' + String(mo).padStart(2, '0') + '-' + String(d).padStart(2, '0'), x = new Date(s + 'T12:00:00');
+    return isNaN(x) || x.toISOString().slice(0, 10) !== s ? null : s;
+  }
+  function lerOfx(txt) {
+    const tag = (b, t) => { const m = b.match(new RegExp('<' + t + '>\\s*([^<\\r\\n]*)', 'i')); return m ? m[1].trim() : ''; };
+    const ent = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&');
+    const L = [], ruins = [];
+    txt.split(/<STMTTRN>/i).slice(1).forEach((b, i) => { b = b.split(/<\/STMTTRN>|<\/BANKTRANLIST>/i)[0];
+      const data = dataTxt(tag(b, 'DTPOSTED')), valor = numSinal(tag(b, 'TRNAMT')), nm = ent(tag(b, 'NAME')), me = ent(tag(b, 'MEMO'));
+      if (!data || !valor) return ruins.push(i + 1);
+      L.push({ data, valor, fitid: tag(b, 'FITID'), descricao: [nm, me].filter((x, k, a) => x && a.indexOf(x) === k && !(k && a[0].includes(x))).join(' · ').slice(0, 200), documento: (tag(b, 'CHECKNUM') || tag(b, 'REFNUM')).slice(0, 40) }); });
+    const lb = (txt.match(/<LEDGERBAL>([\s\S]*?)(<\/LEDGERBAL>|<AVAILBAL>|<\/STMTRS>|$)/i) || [])[1] || '';
+    return { L, ruins, saldo: lb ? numSinal(tag(lb, 'BALAMT')) : null, saldoData: lb ? dataTxt(tag(lb, 'DTASOF')) : null,
+      conta: tag(txt, 'ACCTID'), banco: tag(txt, 'BANKID'), contas: (txt.match(/<ACCTID>/gi) || []).length };
+  }
+  function lerCsv(txt) {
+    const linhas = txt.replace(/^﻿/, '').split(/\r?\n/).filter(l => l.trim());
+    const corta = (l, d) => { const o = []; let c = '', q = false; for (let i = 0; i < l.length; i++) { const ch = l[i];
+      if (q) { if (ch === '"' && l[i + 1] === '"') { c += '"'; i++; } else if (ch === '"') q = false; else c += ch; }
+      else if (ch === '"') q = true; else if (ch === d) { o.push(c.trim()); c = ''; } else c += ch; } o.push(c.trim()); return o; };
+    const d = [';', '\t', ','].map(d => [d, linhas.slice(0, 15).map(l => corta(l, d).length)]).filter(([, n]) => Math.max(...n) > 1)
+      .sort((a, b) => Math.max(...b[1]) - Math.max(...a[1]) || new Set(a[1]).size - new Set(b[1]).size)[0];
+    return d ? linhas.map(l => corta(l, d[0])) : linhas.map(l => [l]);
+  }
+  // chave de cada linha: FITID do OFX; se faltar (ou repetir no arquivo) ou for CSV, data|valor|descrição|ordem
+  function chaves(L, pre) { const vis = {};
+    return L.map(l => { const base = l.fitid ? 'o:' + l.fitid.slice(0, 150) : pre + ':' + l.data + '|' + l.valor + '|' + normT(l.descricao).slice(0, 80);
+      const n = vis[base] = (vis[base] || 0) + 1; return { chave: n > 1 || !l.fitid ? base + '|' + (n - 1) : base, data: l.data, valor: l.valor, descricao: l.descricao, documento: l.documento || null }; }); }
+
+  function bcImportar(R) {
+    const Ra = R.filter(r => r.ativo); if (!Ra.length) return alert('Nenhum banco ativo.');
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.ofx,.qfx,.csv,.txt,text/csv';
+    inp.onchange = async () => {
+      const fl = inp.files[0]; if (!fl) return; if (fl.size > 8e6) return alert('Arquivo grande demais (máximo 8 MB). Exporte um período menor.');
+      const buf = await fl.arrayBuffer(); let txt; try { txt = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch (x) { txt = new TextDecoder('windows-1252').decode(buf); }
+      if (/<OFX>|<STMTTRN>/i.test(txt)) bcPrevOfx(Ra, fl.name, lerOfx(txt)); else bcPrevCsv(Ra, fl.name, lerCsv(txt));
+    };
+    inp.click();
+  }
+  const bcContaSel = Ra => `<div class="fin-span"><label for="biC">Importar para</label><select id="biC">${Ra.map(r => `<option value="${r.conta_id}" ${r.conta_id === bcConta ? 'selected' : ''}>${e(r.nome)}</option>`).join('')}</select></div>`;
+  const resumoL = L => { const en = L.filter(l => l.valor[0] !== '-'), sa = L.filter(l => l.valor[0] === '-'), s = A => A.reduce((a, l) => a + cent(l.valor.replace('-', '')), 0n), dt = L.map(l => l.data).sort();
+    return `<b>${L.length}</b> movimento(s)${dt.length ? ` de ${dBR(dt[0])} a ${dBR(dt[dt.length - 1])}` : ''} · entradas <b class="fin-okt">${brlC(s(en))}</b> · saídas <b class="neg">${brlC(s(sa))}</b>`; };
+  const previa = L => `<div class="fin-tab bc-prev"><table><thead><tr><th>Data</th><th>Descrição</th><th class="n">Valor</th></tr></thead><tbody>${L.slice(0, 8).map(l => `<tr><td>${dBR(l.data)}</td><td>${e(l.descricao)}</td><td class="n ${l.valor[0] === '-' ? 'neg' : 'fin-okt'}">${brlC(cent(l.valor.replace('-', '')) * (l.valor[0] === '-' ? -1n : 1n))}</td></tr>`).join('')}</tbody></table></div>${L.length > 8 ? `<p class="mut">… e mais ${L.length - 8}.</p>` : ''}`;
+
+  function bcPrevOfx(Ra, nome, O) {
+    const L = O.L.filter(l => l.valor !== '0.00'), num = s => String(s || '').replace(/\D/g, '');
+    const confere = () => { const r = Ra.find(x => x.conta_id === $('biC').value), a = num(r && r.numero), b = num(O.conta);
+      $('biAv').innerHTML = a && b && !b.endsWith(a) && !b.includes(a.slice(0, -1)) ? `<p class="fin-aviso neg">O arquivo é da conta ${e(O.conta)}${O.banco ? ' (banco ' + e(O.banco) + ')' : ''} e o banco escolhido está cadastrado com a conta ${e(r.numero)}. Confira antes de importar.</p>` : ''; };
+    const auto = num(O.conta) && Ra.find(r => num(r.numero) && num(O.conta).endsWith(num(r.numero)));
+    if (auto) bcConta = auto.conta_id; // o arquivo diz a conta: já escolhe o banco cadastrado com o mesmo número
+    X.abrirModal(`<div class="fin-wide"><h2>Importar extrato (OFX)</h2><p class="mut">${e(nome)}${O.conta ? ' · conta ' + e(O.conta) : ''}${O.banco ? ' · banco ' + e(O.banco) : ''}</p>
+      <div class="grade fin-g">${bcContaSel(Ra)}</div><div id="biAv"></div>
+      ${O.contas > 1 ? '<p class="fin-aviso neg">Este arquivo tem mais de uma conta. Exporte uma conta por arquivo.</p>' : ''}
+      ${L.length ? `<p>${resumoL(L)}</p>${previa(L)}` : '<p class="erro">Nenhum movimento encontrado no arquivo.</p>'}
+      ${O.ruins.length ? `<p class="mut">${O.ruins.length} movimento(s) com data ou valor ilegível ficaram de fora.</p>` : ''}
+      ${O.saldo ? `<p class="fin-aviso">Saldo informado pelo banco: <b>${brlC(cent(O.saldo.replace('-', '')) * (O.saldo[0] === '-' ? -1n : 1n))}</b>${O.saldoData ? ' em ' + dBR(O.saldoData) : ''}. Ele é comparado com o saldo do sistema.</p>` : ''}
+      <p class="mut fin-nota">Movimento que já foi importado não entra de novo. Movimentos antes da data de corte (${dBR(E.data_corte)}) ficam de fora.</p>
+      <p class="erro" id="biErro"></p><div class="linha-acoes"><button type="button" class="btn pri" id="biOk" ${L.length && O.contas <= 1 ? '' : 'disabled'}>Importar</button><button type="button" class="btn" id="biCanc">Cancelar</button></div></div>`);
+    $('biC').onchange = confere; confere();
+    $('biCanc').onclick = X.fecharModal;
+    $('biOk').onclick = () => bcEnviar('ofx', nome, chaves(L, 'h'), O.saldo && O.saldoData && O.saldoData <= E.hoje ? O.saldo : null, O.saldoData);
+  }
+
+  function bcPrevCsv(Ra, nome, rows) {
+    const nc = Math.max(...rows.map(r => r.length)); if (nc < 2) return alert('Não reconheci colunas neste arquivo. Use OFX ou um CSV separado por ponto e vírgula.');
+    const okD = c => rows.slice(0, 30).filter(r => dataTxt(r[c])).length, cab = !rows[0].some(c => dataTxt(c)) ? rows[0] : null;
+    const achar = re => cab ? cab.findIndex(h => re.test(normT(h))) : -1;
+    const colD = achar(/^(data|dt)/) >= 0 ? achar(/^(data|dt)/) : [...Array(nc).keys()].sort((a, b) => okD(b) - okD(a))[0];
+    let colV = achar(/^(valor|montante|quantia)/), colCr = achar(/credito|entrada/), colDb = achar(/debito|saida/);
+    if (colV < 0 && (colCr < 0 || colDb < 0)) colV = [...Array(nc).keys()].reverse().find(c => c !== colD && rows.slice(1, 20).filter(r => numSinal(r[c])).length > 3) ?? -1;
+    const colH = achar(/hist|descr|lanc|memo|detalhe/) >= 0 ? achar(/hist|descr|lanc|memo|detalhe/) : [...Array(nc).keys()].find(c => c !== colD && c !== colV && rows.slice(1, 10).some(r => /[a-z]{3}/i.test(r[c] || ''))) ?? -1;
+    const colDoc = achar(/^(doc|documento|n[º°o]? ?doc)/);
+    const nomeC = i => cab ? (cab[i] || 'Coluna ' + (i + 1)) : 'Coluna ' + (i + 1) + (rows[0][i] ? ' (' + rows[0][i].slice(0, 18) + ')' : '');
+    const opC = (id, sel, vaz) => `<select id="${id}">${vaz ? `<option value="-1">${vaz}</option>` : ''}${[...Array(nc).keys()].map(i => `<option value="${i}" ${i === sel ? 'selected' : ''}>${e(nomeC(i))}</option>`).join('')}</select>`;
+    X.abrirModal(`<div class="fin-wide"><h2>Importar extrato (CSV)</h2><p class="mut">${e(nome)} · ${rows.length} linha(s). Diga qual coluna é qual.</p>
+      <div class="grade fin-g">${bcContaSel(Ra)}
+        <div><label for="bvD">Data</label>${opC('bvD', colD)}</div><div><label for="bvH">Descrição</label>${opC('bvH', colH, '(nenhuma)')}</div>
+        <div><label for="bvM">Valor em</label><select id="bvM"><option value="1">Uma coluna (com sinal)</option><option value="2" ${colV < 0 ? 'selected' : ''}>Crédito e débito separados</option></select></div>
+        <div id="bvW1"><label for="bvV">Valor</label>${opC('bvV', colV, '(escolha)')}</div>
+        <div id="bvW2a"><label for="bvCr">Crédito (entrada)</label>${opC('bvCr', colCr, '(nenhuma)')}</div><div id="bvW2b"><label for="bvDb">Débito (saída)</label>${opC('bvDb', colDb, '(nenhuma)')}</div>
+        <div><label for="bvDoc">Documento</label>${opC('bvDoc', colDoc, '(nenhuma)')}</div></div>
+      <label class="fin-chk"><input type="checkbox" id="bvCab" ${cab ? 'checked' : ''}> A primeira linha é o cabeçalho</label>
+      <label class="fin-chk"><input type="checkbox" id="bvInv"> Inverter o sinal (o banco mostra as saídas como positivas)</label>
+      <div class="grade fin-g" style="margin-top:10px"><div><label for="bvS">Saldo final no banco (opcional)</label><input id="bvS" inputmode="decimal" placeholder="Ex.: 1.234,56 ou -50,00"></div><div><label for="bvSd">Data do saldo</label><input type="date" id="bvSd" max="${E.hoje}"></div></div>
+      <div id="bvPrev"></div><p class="erro" id="biErro"></p>
+      <div class="linha-acoes"><button type="button" class="btn pri" id="biOk">Importar</button><button type="button" class="btn" id="biCanc">Cancelar</button></div></div>`);
+    let L = [];
+    const calc = () => {
+      const m2 = $('bvM').value === '2', g = id => +$(id).value; $('bvW1').style.display = m2 ? 'none' : ''; $('bvW2a').style.display = $('bvW2b').style.display = m2 ? '' : 'none';
+      let ruins = 0; L = [];
+      rows.slice($('bvCab').checked ? 1 : 0).forEach(r => { const data = dataTxt(r[g('bvD')]); let v = null;
+        if (m2) { const cr = g('bvCr') >= 0 ? numSinal(r[g('bvCr')]) : null, db = g('bvDb') >= 0 ? numSinal(r[g('bvDb')]) : null;
+          if (cr && cr !== '0.00' && cr !== '-0.00') v = cr.replace('-', ''); else if (db && db.replace('-', '') !== '0.00') v = '-' + db.replace('-', ''); else if (cr || db) v = '0.00'; }
+        else if (g('bvV') >= 0) v = numSinal(r[g('bvV')]);
+        if (v && $('bvInv').checked && v !== '0.00') v = v[0] === '-' ? v.slice(1) : '-' + v;
+        if (!data || !v) return ruins++;
+        if (v === '0.00') return;
+        L.push({ data, valor: v, descricao: (g('bvH') >= 0 ? r[g('bvH')] || '' : '').replace(/\s+/g, ' ').trim().slice(0, 200), documento: g('bvDoc') >= 0 ? (r[g('bvDoc')] || '').slice(0, 40) : '' }); });
+      $('bvPrev').innerHTML = L.length ? `<p>${resumoL(L)}</p>${previa(L)}${ruins ? `<p class="mut">${ruins} linha(s) sem data ou valor ficaram de fora (cabeçalho, saldo do dia…).</p>` : ''}` : '<p class="erro">Nenhuma linha válida com estas colunas.</p>';
+      $('biOk').disabled = !L.length;
+    };
+    ['bvD', 'bvH', 'bvM', 'bvV', 'bvCr', 'bvDb', 'bvDoc', 'bvCab', 'bvInv'].forEach(id => $(id).onchange = calc); calc();
+    $('biCanc').onclick = X.fecharModal;
+    $('biOk').onclick = () => { const st = $('bvS').value.trim(), s = st ? numSinal(st) : null;
+      if (st && !s) return ($('biErro').textContent = 'Saldo inválido. Use 1.234,56 (negativo com -).');
+      if (s && !$('bvSd').value) return ($('biErro').textContent = 'Informe a data do saldo.');
+      bcEnviar('csv', nome, chaves(L, 'c'), s, s ? $('bvSd').value : null); };
+  }
+
+  async function bcEnviar(fmt, nome, L, saldo, saldoData) {
+    const conta = $('biC').value; if (L.length > 5000) return ($('biErro').textContent = 'Arquivo grande demais (máximo 5.000 movimentos). Exporte um período menor.');
+    $('biOk').disabled = true; $('biOk').textContent = 'Importando…';
+    try {
+      const r = await rpc('fin_extrato_importar', { p_conta: conta, p_arquivo: nome.slice(0, 120), p_formato: fmt, p_linhas: L, p_saldo: saldo, p_saldo_data: saldoData });
+      const ex = [r.repetidas ? r.repetidas + ' já estavam importados' : '', r.antes_corte ? r.antes_corte + ' antes da data de corte' : '', r.futuras ? r.futuras + ' com data futura' : ''].filter(Boolean);
+      bcConta = conta; bcSub = 'conc'; bcFil = 'pendente';
+      const dt = L.map(l => l.data).filter(d => d >= E.data_corte && d <= E.hoje).sort(); if (r.novas && dt.length) mes = dt[dt.length - 1].slice(0, 8) + '01';
+      bcRec(`${r.novas} movimento(s) novo(s) ✓${ex.length ? ' · ' + ex.join(', ') : ''}`);
+      if (r.parecidas) setTimeout(() => alert(`${r.parecidas} movimento(s) novo(s) têm a mesma data e o mesmo valor de outros já importados por outro arquivo. Se forem repetidos, marque e use Ignorar.`), 300);
+    } catch (er) { $('biOk').disabled = false; $('biOk').textContent = 'Importar'; $('biErro').textContent = erro(er); }
+  }
+
+  // ---------- importações ----------
+  async function bcImps(R) {
+    const I = await rpc('fin_extrato_imports_lista', { p_conta: bcConta }), n2 = nivel() >= 2;
+    const c = bcCorpo(`<div class="fin-bar">${bcSelConta(R)}<span class="fn-sp" style="flex:1"></span>${n2 ? `<button type="button" class="fn-pri" id="bcImp">${ic('imp')} Importar extrato</button>` : ''}</div>
+      ${I.length ? `<div class="fn-lst">${I.map(i => `<div class="fn-it bc-li"><div class="fn-nm"><b>${e(i.arquivo || 'arquivo')} <span class="pill">${i.formato.toUpperCase()}</span></b>
+          <small>${new Date(i.criado_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}${i.criado_por ? ' · ' + e(i.criado_por) : ''}${i.de ? ' · movimentos de ' + dBR(i.de) + ' a ' + dBR(i.ate) : ''}</small>
+          <small>${i.novas} novo(s) de ${i.linhas} · ${i.conciliadas} conciliado(s)${i.saldo != null ? ' · saldo ' + brl(i.saldo) + ' em ' + dBR(i.saldo_data) : ''}</small></div>
+          <div class="fn-ac" style="display:block">${n2 && +i.ficam > +i.conciliadas ? `<button type="button" class="fn-pag" data-bie="${i.id}" data-n="${i.ficam - i.conciliadas}">Excluir</button>` : ''}</div></div>`).join('')}</div>`
+        : vazio('imp', 'Nenhuma importação neste banco', 'Baixe o extrato no site ou aplicativo do banco (OFX ou CSV) e importe.', n2 ? `<button type="button" class="fn-pri" id="bcImp2">${ic('imp')} Importar extrato</button>` : '')}`);
+    bcLigConta();
+    [$('bcImp'), $('bcImp2')].forEach(b => { if (b) b.onclick = () => bcImportar(R); });
+    c.querySelectorAll('[data-bie]').forEach(b => b.onclick = async () => {
+      if (!confirm(`Excluir esta importação? ${b.dataset.n} linha(s) pendente(s) ou ignorada(s) somem. As já conciliadas ficam.`)) return;
+      try { const r = await rpc('fin_extrato_import_excluir', { p_id: b.dataset.bie }); bcRec(r.apagadas + ' linha(s) excluída(s) ✓'); } catch (er) { alert(erro(er)); } });
+  }
+
+  // ---------- regras ----------
+  async function bcRegras(R) {
+    const G = await regrasL(), n2 = nivel() >= 2, SEN = { E: 'entradas', S: 'saídas' };
+    const c = bcCorpo(`<div class="fin-bar"><span class="mut" style="flex:1">Quando a descrição do extrato tiver o texto, o "Lançar agora" já vem preenchido. Nada é lançado sozinho.</span>
+        ${n2 ? `<button type="button" class="fn-pri" id="brNova">${ic('mais')} Nova regra</button>` : ''}</div>
+      ${G.length ? `<div class="fn-lst">${G.map(r => `<div class="fn-it bc-li"><div class="fn-nm"><b>contém "${e(r.texto)}"</b>
+          <small>→ ${e(r.plano || r.contra)} · fundo ${e(r.fundo)}</small><small>${r.conta ? e(r.conta) : 'todos os bancos'}${r.sentido ? ' · só ' + SEN[r.sentido] : ''} · usada ${r.usos}×</small></div>
+          <div class="fn-ac" style="display:flex;gap:6px">${n2 ? `<button type="button" class="fn-pag" data-bre="${r.id}">Editar</button><button type="button" class="fn-pag" data-brx="${r.id}">Excluir</button>` : ''}</div></div>`).join('')}</div>`
+        : vazio('filtro', 'Nenhuma regra ainda', 'Ao usar "Lançar agora" numa linha do extrato, marque "Lembrar para as próximas". Ex.: TAR PACOTE → Tarifas bancárias.', '')}`);
+    if ($('brNova')) $('brNova').onclick = () => bcRegraEd(null, R);
+    c.querySelectorAll('[data-bre]').forEach(b => b.onclick = () => bcRegraEd(G.find(r => r.id === b.dataset.bre), R));
+    c.querySelectorAll('[data-brx]').forEach(b => b.onclick = async () => { const r = G.find(x => x.id === b.dataset.brx); if (!confirm(`Excluir a regra "${r.texto}"?`)) return;
+      try { await rpc('fin_extrato_regra_excluir', { p_id: r.id }); bcRec('Regra excluída ✓'); } catch (er) { alert(erro(er)); } });
+  }
+  async function bcRegraEd(r, R) {
+    const [P, C, F] = await Promise.all([plano(), contas(), fundos()]);
+    const sel = r ? (r.plano_id ? 'p:' + r.plano_id : 'c:' + r.contra_id) : '';
+    X.abrirModal(`<div class="fin-wide"><h2>${r ? 'Editar' : 'Nova'} regra</h2><div class="grade fin-g">
+        <div class="fin-span"><label for="rgT">Quando a descrição tiver</label><input id="rgT" maxlength="60" value="${e(r ? r.texto : '')}" placeholder="Ex.: tar pacote"></div>
+        <div><label for="rgC">Banco</label><select id="rgC">${X.unidGestor ? '' : `<option value="">Todos os bancos</option>`}${R.map(b => `<option value="${b.conta_id}" ${r && r.conta_id === b.conta_id ? 'selected' : ''}>${e(b.nome)}</option>`).join('')}</select></div>
+        <div><label for="rgS">Vale para</label><select id="rgS"><option value="">Entradas e saídas</option><option value="E" ${r && r.sentido === 'E' ? 'selected' : ''}>Só entradas</option><option value="S" ${r && r.sentido === 'S' ? 'selected' : ''}>Só saídas</option></select></div>
+        <div class="fin-span"><label for="rgD">Conta</label><select id="rgD">${opsDestino(P, C, C.filter(c => c.ativo), null, sel)}</select></div>
+        <div><label for="rgF">Fundo</label><select id="rgF">${opsFundo(F, r ? r.fundo_id : null)}</select></div></div>
+      <p class="erro" id="rgErro"></p><div class="linha-acoes"><button type="button" class="btn pri" id="rgOk">Salvar</button><button type="button" class="btn" id="rgCanc">Cancelar</button></div></div>`);
+    $('rgCanc').onclick = X.fecharModal;
+    $('rgOk').onclick = async () => { const d = $('rgD').value; if (!d) return ($('rgErro').textContent = 'Escolha a conta.'); $('rgOk').disabled = true;
+      try { await rpc('fin_extrato_regra_salvar', { p_id: r ? r.id : null, p_conta: $('rgC').value || null, p_texto: $('rgT').value, p_sentido: $('rgS').value || null,
+          p_plano: d[0] === 'p' ? d.slice(2) : null, p_contra: d[0] === 'c' ? d.slice(2) : null, p_fundo: $('rgF').value }); bcRec('Regra salva ✓'); }
+      catch (er) { $('rgOk').disabled = false; $('rgErro').textContent = erro(er); } };
+  }
+
   // 1.66: o Início do painel abre direto numa aba (ex.: alerta de contas vencidas → Contas a pagar)
-  const ir = s => { sub = s; if (s === 'pagar') { pgSub = 'lista'; pgFil = 'abertas'; } };
+  const ir = s => { sub = s; if (s === 'pagar') { pgSub = 'lista'; pgFil = 'abertas'; } if (s === 'banco') { bcSub = 'conc'; bcFil = 'pendente'; } };
   window.GID_FIN = { abrir, ir, _t: { valorTxt, cent, brlC } };
 })();

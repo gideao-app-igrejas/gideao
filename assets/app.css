@@ -1863,3 +1863,20 @@ body .menutopo a[data-r]::before,body #app > .abas-adm .btn[data-aba]::before,bo
   .fn-res{grid-template-columns:1fr 1fr}.fn-res > *:nth-child(2n){border-right:0}.fn-res > *:nth-child(-n+2){border-bottom:1px solid var(--lin)}.fn-res b{font-size:19px}
   .fn-it{grid-template-columns:48px minmax(0,1fr) auto;gap:10px;padding:10px 12px}.fn-it .fn-ac{display:none}.fn-dt{width:48px;height:48px}.fn-nm small{white-space:normal;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical}
 }
+
+/* 1.68 · Financeiro: aba Banco (extrato OFX/CSV e conciliação) */
+.fn-bdg.az{background:var(--az)}
+.bc-it{grid-template-columns:22px 52px minmax(0,1fr) auto auto}
+.bc-ck{display:flex;align-items:center;justify-content:center}.bc-ck input{width:20px;height:20px;margin:0;cursor:pointer}
+.fn-tag.ig{background:var(--sf2);color:var(--mut);border:1px solid var(--lin)}
+.fn-it.feito .fn-dt{background:var(--sf2)}.fn-it.feito .fn-nm b{color:var(--mut);font-weight:600}
+.bc-li{grid-template-columns:minmax(0,1fr) auto;cursor:default}label.bc-li{grid-template-columns:22px minmax(0,1fr) auto;cursor:pointer;margin:0;font-weight:400}
+label.bc-li input{width:20px;height:20px;margin:0}div.bc-li[data-bclv]{cursor:pointer}
+.bc-cand{max-height:min(46vh,380px);overflow-y:auto;margin-bottom:12px}
+.bc-barra{position:sticky;bottom:12px;z-index:20;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px;padding:10px 12px;background:var(--card);border:1px solid var(--az);border-radius:14px;box-shadow:0 12px 30px rgba(16,30,70,.18)}
+.bc-barra > span{flex:1;min-width:150px}.bc-barra.oculto{display:none}
+.bc-prev{max-height:260px;overflow:auto}.bc-prev td{font-size:13px}
+@media(max-width:720px){
+  .bc-it{grid-template-columns:22px 44px minmax(0,1fr) auto}.bc-it .fn-dt{width:44px;height:44px}
+  .bc-li .fn-ac{display:block!important}.bc-barra{bottom:72px}
+}
