@@ -186,7 +186,7 @@
       ba.classList.toggle('oculto', !gest && !cul);
       // 1.44 · rótulo pelos perfis somados (ex.: Líder/Kids)
       const rot = [pf.includes('presidente') && (membro.nomePres || 'Presidente'), pf.includes('lider') && 'Líder', pf.includes('pastor') && 'Pastor', (pf.includes('kids') || fs.includes('kids')) && 'Kids', (pf.includes('midia') || fs.includes('midia')) && 'Mídia',
-        fs.includes('estacionamento') && !fs.includes('midia') && 'Estacionamento'].filter(Boolean).join('/');
+        fs.includes('estacionamento') && !fs.includes('midia') && 'Estacionamento', pf.includes('tesoureiro') && 'Tesoureiro'].filter(Boolean).join('/');
       ba.textContent = ba.title = membro.papel === 'admin' || pf.includes('admin') ? 'Painel' : rot || (membro.papel === 'lider' ? 'Líder' : g0 ? 'Painel' : cul ? 'Avisar mídia' : 'Escala');
       ba.href = !g0 && !cul && escResp ? 'admin.html?aba=escala' : 'admin.html'; };
     refazPainel = botaoPainel;

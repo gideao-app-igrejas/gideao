@@ -45,8 +45,8 @@
   // 1.41 · perfis que se somam + permissões (padrão do perfil, tiradas e extras) · espelha o 35_perfis_permissoes.sql
   let PF = new Set(), acessoIni = null;
   const PERFIS = [['lider', '🧭 Líder', 'Sua célula, seus liderados e discipulado.'], ['pastor', '⛪ Pastor', 'Visão pastoral da unidade dele.'],
-    ['kids', '🧸 Voluntário do Kids', 'Sala, leitor de QR e chamar responsável.'], ['midia', '📺 Mídia', 'Central ao vivo durante o culto.'], ['presidente', '👑 Presidente', 'Recebe os 🆘 e os encaminhamentos. Vê a igreja toda.'], ['admin', '🛡️ Admin', 'Pode tudo na igreja.']];
-  const NOME_PERFIL = { lider: 'Líder', pastor: 'Pastor', kids: 'Kids', midia: 'Mídia', presidente: 'Pastor presidente', admin: 'Admin' };
+    ['kids', '🧸 Voluntário do Kids', 'Sala, leitor de QR e chamar responsável.'], ['midia', '📺 Mídia', 'Central ao vivo durante o culto.'], ['presidente', '👑 Presidente', 'Recebe os 🆘 e os encaminhamentos. Vê a igreja toda.'], ['tesoureiro', '💰 Tesoureiro', 'Lança no Financeiro (onde as permissões valem).'], ['admin', '🛡️ Admin', 'Pode tudo na igreja.']];
+  const NOME_PERFIL = { lider: 'Líder', pastor: 'Pastor', kids: 'Kids', midia: 'Mídia', presidente: 'Pastor presidente', tesoureiro: 'Tesoureiro', admin: 'Admin' };
   let nomePres = 'Pastor presidente'; // 1.45: cada igreja chama de um jeito (Bispo, Apóstolo…)
   const MINIST = ['lider', 'pastor', 'presidente', 'kids', 'midia']; // perfis que podem ser donos de permissões extras
   const PERMS = [['Pessoas', [['membros', 'Membros', 'Lista, cadastro e convites.'], ['celulas', 'Todas as células', 'Criar células e escolher líderes.'], ['discipulado', 'Discipulado e integração', 'Duplas e etapas da integração.']]],
@@ -55,11 +55,13 @@
     ['Culto', [['sala_kids', 'Sala do Kids (leitor de QR)', 'Entrada, saída e chamar responsável.'], ['infantil', 'Gestão do Infantil', 'Crianças, turmas e cronograma.'], ['central', 'Central ao vivo', 'Ver os avisos na tela da mídia.'], ['estacionamento', '🚗 Estacionamento', 'Avisar a mídia e buscar placa.']]],
     ['Eventos', [['eventos', 'Eventos e inscrições', ''], ['checkin', 'Check-in dos eventos', ''], ['eventos_caixa', 'Caixa dos eventos', ''], ['eventos_saude', 'Saúde nos eventos', 'Fichas médicas.']]],
     ['Escala', [['departamentos', 'Departamentos e escala', 'Departamentos, cultos fixos e escala de serviço (na unidade dela).']]],
-    ['Em breve', [['financeiro', 'Financeiro', 'Entradas e saídas.'], ['relatorios', 'Relatórios', 'Números e acompanhamento.']]]];
-  const PADRAO = { pastor: ['membros', 'discipulado', 'oracao', 'testemunhos', 'cuidado_pastoral', 'avisos'], presidente: ['membros', 'celulas', 'discipulado', 'oracao', 'testemunhos', 'cuidado_pastoral', 'avisos'], kids: ['sala_kids'], midia: ['central'] };
+    ['Financeiro', [['fin_ver', 'Ver o financeiro', 'Conselho Fiscal e contadora: lançamentos, saldos, relatórios e exportação.'], ['fin_lancar', 'Lançar no financeiro', 'Tesoureiro: lançar e estornar (na unidade dele).'],
+      ['fin_gerir', 'Gerir o financeiro', 'Tesoureiro geral: plano de contas, caixas e bancos, fundos e fechamento do mês.']]],
+    ['Em breve', [['relatorios', 'Relatórios', 'Números e acompanhamento.']]]];
+  const PADRAO = { pastor: ['membros', 'discipulado', 'oracao', 'testemunhos', 'cuidado_pastoral', 'avisos'], presidente: ['membros', 'celulas', 'discipulado', 'oracao', 'testemunhos', 'cuidado_pastoral', 'avisos', 'fin_ver'], kids: ['sala_kids'], midia: ['central'], tesoureiro: ['fin_lancar'] };
   // 1.44 · rótulo do topo a partir dos perfis (ex.: Líder/Kids)
   const rotuloPerfis = () => [PF.has('presidente') && nomePres, PF.has('lider') && 'Líder', PF.has('pastor') && 'Pastor', (PF.has('kids') || funcoes.has('kids')) && 'Kids',
-    (PF.has('midia') || funcoes.has('midia')) && 'Mídia', funcoes.has('estacionamento') && !funcoes.has('midia') && 'Estacionamento'].filter(Boolean).join('/');
+    (PF.has('midia') || funcoes.has('midia')) && 'Mídia', funcoes.has('estacionamento') && !funcoes.has('midia') && 'Estacionamento', PF.has('tesoureiro') && 'Tesoureiro'].filter(Boolean).join('/');
   const nomePerm = k => ((PERMS.flatMap(g => g[1]).find(x => x[0] === k) || [k, nomeModulo(k)])[1]).replace(/^\S+\s(?=[A-Z])/u, '');
 
   // ---------- modal ----------
@@ -299,15 +301,17 @@
 
   // ---------- 🏢 Igrejas (só o dono da plataforma) ----------
   let unEdit = null;
+  const fmtCnpj = c => String(c || '').replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
   async function telaUnidades() {
     const box = $('unBox'); if (!box) return; await carregarUnidades();
     const cont = id => membros.filter(m => m.unidade_id === id).length, ed = unEdit && unidades.find(u => u.id === unEdit);
     box.innerHTML = `<p class="mut" style="margin-top:0">Cada célula, membro, programação da agenda e recado pode ser de uma unidade. O membro vê a agenda e os recados da igreja toda e da unidade dele.
       Para um pastor cuidar só de uma congregação, dê a ele o perfil Líder com as permissões e escolha "Só na …" em Membros → Editar.</p>
-      ${unidades.length ? `<div class="lista">${unidades.map(u => `<div class="item" style="cursor:default${u.ativo ? '' : ';opacity:.55'}"><span style="flex:1"><b>${esc(u.nome)}</b>${u.sede ? ' <span class="tag">sede</span>' : ''}${u.ativo ? '' : ' <span class="pill">inativa</span>'}<br><span class="mut">${cont(u.id)} membro(s)${u.cidade ? ' · ' + esc(u.cidade) : ''}${u.endereco ? ' · ' + esc(u.endereco) : ''}</span></span>
+      ${unidades.length ? `<div class="lista">${unidades.map(u => `<div class="item" style="cursor:default${u.ativo ? '' : ';opacity:.55'}"><span style="flex:1"><b>${esc(u.nome)}</b>${u.sede ? ' <span class="tag">sede</span>' : ''}${u.ativo ? '' : ' <span class="pill">inativa</span>'}<br><span class="mut">${cont(u.id)} membro(s)${u.cnpj ? ' · CNPJ ' + esc(fmtCnpj(u.cnpj)) : ''}${u.cidade ? ' · ' + esc(u.cidade) : ''}${u.endereco ? ' · ' + esc(u.endereco) : ''}</span></span>
         <button class="btn peq" data-uned="${u.id}">✏️ Editar</button>${u.sede ? '' : `<button class="btn peq" data-unat="${u.id}" data-v="${u.ativo ? 0 : 1}">${u.ativo ? 'Desativar' : 'Ativar'}</button><button class="btn peq perigo" data-undel="${u.id}">🗑 Excluir</button>`}</div>`).join('')}</div>` : '<p class="erro">Rode o arquivo supabase/20_unidades.sql no Supabase.</p>'}
       <form id="fUn" class="grade" style="margin-top:12px;align-items:end${unidades.length ? '' : ';display:none'}"><div><label for="unN">${ed ? '✏️ Nome' : 'Nova unidade'}</label><input id="unN" maxlength="80" required placeholder="Ex.: Congregação Mesquita" value="${esc(ed ? ed.nome : '')}"></div>
         <div><label for="unC">Cidade</label><input id="unC" maxlength="80" value="${esc(ed ? ed.cidade : '')}"></div><div><label for="unE">Endereço</label><input id="unE" maxlength="200" value="${esc(ed ? ed.endereco : '')}"></div>
+        <div><label for="unJ">CNPJ <span class="mut" style="font-weight:400">(opcional)</span></label><input id="unJ" inputmode="numeric" maxlength="18" placeholder="00.000.000/0000-00" value="${esc(ed && ed.cnpj ? fmtCnpj(ed.cnpj) : '')}"></div>
         <div class="linha-acoes"><button class="btn pri">${ed ? 'Salvar' : '+ Adicionar'}</button>${ed ? '<button type="button" class="btn" id="unCanc">Cancelar</button>' : ''}</div></form><p class="erro" id="unErro"></p>`;
     box.querySelectorAll('[data-uned]').forEach(b => b.onclick = () => { unEdit = b.dataset.uned; telaUnidades(); });
     box.querySelectorAll('[data-undel]').forEach(b => b.onclick = async () => { if (!confirm('Excluir esta unidade?')) return;
@@ -316,8 +320,14 @@
     box.querySelectorAll('[data-unat]').forEach(b => b.onclick = async () => { const { error } = await sb.from('unidades').update({ ativo: b.dataset.v === '1' }).eq('id', b.dataset.unat); if (error) return alert(error.message); telaUnidades(); });
     if ($('unCanc')) $('unCanc').onclick = () => { unEdit = null; telaUnidades(); };
     $('fUn').onsubmit = async e => { e.preventDefault(); const reg = { nome: $('unN').value.trim(), cidade: $('unC').value.trim(), endereco: $('unE').value.trim() };
-      const { error } = ed ? await sb.from('unidades').update(reg).eq('id', ed.id) : await sb.from('unidades').insert({ ...reg, igreja_id: eu.igreja_id });
-      if (error) return ($('unErro').textContent = error.message); unEdit = null; alertaRapido('Unidade salva ✓'); telaUnidades(); };
+      const cnpj = $('unJ').value.replace(/\D/g, '');
+      if (cnpj && cnpj.length !== 14) return ($('unErro').textContent = 'O CNPJ tem 14 números.');
+      const { data: ud, error } = ed ? await sb.from('unidades').update(reg).eq('id', ed.id).select('id').maybeSingle() : await sb.from('unidades').insert({ ...reg, igreja_id: eu.igreja_id }).select('id').maybeSingle();
+      if (error) return ($('unErro').textContent = error.message);
+      const uid = ed ? ed.id : ud && ud.id; // 1.63: CNPJ da filial pela RPC (confere os dígitos)
+      if (uid && cnpj !== ((ed && ed.cnpj) || '')) { const { error: ej } = await sb.rpc('unidade_cnpj', { p_unidade: uid, p_cnpj: cnpj || null });
+        if (ej) { unEdit = uid; await carregarUnidades(); return ($('unErro').textContent = /unidade_cnpj/.test(ej.message) ? 'Unidade salva. Para o CNPJ, rode o 48_fin_base.sql.' : ej.message); } }
+      unEdit = null; alertaRapido('Unidade salva ✓'); telaUnidades(); };
   }
   async function telaWhatsApp() {
     const box = $('waBox'); if (!box) return;
@@ -1886,7 +1896,7 @@
       ${g('Principal', `${bt('inicio', 'Início')}${lk('index.html', 'Estudo e Bíblia', 'biblia')}${podeCentral() ? bt('central', 'Central') : ''}${bt('avisar', 'Avisar a mídia')}${cuidLk}${bt('membros', 'Membros')}${bt('recados', 'Recados')}${bt('cargos', 'Cargos')}`)}
       ${g('Pastoreio', `${bt('acomp', 'Acompanhamento')}${off('celulas') ? '' : bt('celulas', 'Células')}${off('discipulado') ? '' : bt('discipulado', 'Discipulado')}${off('integracao') ? '' : bt('integracao', 'Integração')}${bt('oracao', 'Oração')}${bt('testemunhos', 'Testemunhos')}`)}
       ${g('Operação', `${bt('inscricoes', 'Inscrições')}${off('infantil') ? '' : bt('infantil', 'Infantil') + bt('sala', 'Leitor de QR')}${off('departamentos') ? '' : bt('escala', 'Escala')}${bt('biblioteca', 'Biblioteca')}${bt('agenda', 'Agenda')}${bt('placa', 'Buscar placa')}`)}
-      ${g('Administração', bt('igreja', 'Igreja') + bt('planos', 'Planos') + bt('saude', 'Saúde'))}
+      ${g('Administração', bt('igreja', 'Igreja') + (off('financeiro') ? '' : bt('fin', 'Financeiro')) + bt('planos', 'Planos') + bt('saude', 'Saúde'))}
       ${g('Plataforma', souSuper ? bt('erros', 'Erros') + bt('igrejas', 'Igrejas') + bt('planosApp', 'Planos do app') + bt('conteudo', 'Conteúdo') : '')}</div>`;
     const pri = `${bt('inicio', 'Início')}${lk('index.html', 'Estudo e Bíblia', 'biblia')}${podeAvisar() && !vKids ? bt('avisar', 'Avisar a mídia') : ''}${pastor ? '' : cuidLk}${eu.restrito ? '' : bt('recados', 'Recados')}`;
     const lid = PF.has('lider') ? `${bt('acomp', 'Acompanhamento')}${off('celulas') ? '' : bt('celulas', 'Minha célula')}${bt('membros', pode('membros') ? 'Membros' : 'Meus liderados')}${off('discipulado') ? '' : bt('discipulado', 'Discipulado')}${off('integracao') ? '' : bt('integracao', 'Integração')}` : '';
@@ -1896,7 +1906,7 @@
     const mid = vMid ? `${bt('central', 'Central ao vivo')}${bt('placa', 'Buscar placa')}` : vEst ? `${bt('placa', 'Buscar placa')}${bt('avisar', 'Avisar a mídia')}` : '';
     const op = `${!eu.restrito && pode('membros') ? bt('membros', 'Membros') : ''}${!eu.restrito && pode('celulas') ? bt('celulas', 'Todas as células') : ''}${!eu.restrito && pode('discipulado') ? bt('discipulado', 'Discipulado') + bt('integracao', 'Integração') : ''}${!eu.restrito && (pode('avisos') || pode('membros')) ? bt('cargos', 'Cargos') : ''}
       ${pode('eventos') || pode('checkin') || (!eu.restrito && pode('membros')) ? bt('inscricoes', 'Inscrições') : ''}${pode('infantil') ? bt('infantil', 'Infantil') : ''}${podeSala() ? bt('sala', 'Leitor de QR') : ''}${escPode ? bt('escala', 'Escala') : ''}${pode('agenda') ? bt('agenda', 'Agenda') : ''}${pode('biblioteca') ? bt('biblioteca', 'Biblioteca') : ''}${pode('oracao') ? bt('oracao', 'Oração') : ''}${pode('testemunhos') ? bt('testemunhos', 'Testemunhos') : ''}`;
-    return `${voltar}<div class="linha-acoes abas-adm" style="margin-bottom:8px">${g('Principal', pri)}${g('Líder', lid)}${g(pres ? nomePres : 'Pastor', pas, pres ? 'igreja toda' : pastor ? nomeUnid(unidGestor()) || 'igreja toda' : '')}${g(kLid ? 'Ministério Infantil' : 'Kids', kid)}${g(vMid ? 'Mídia' : 'Estacionamento', mid)}${g('Operação', op)}</div>`;
+    return `${voltar}<div class="linha-acoes abas-adm" style="margin-bottom:8px">${g('Principal', pri)}${g('Líder', lid)}${g(pres ? nomePres : 'Pastor', pas, pres ? 'igreja toda' : pastor ? nomeUnid(unidGestor()) || 'igreja toda' : '')}${g(kLid ? 'Ministério Infantil' : 'Kids', kid)}${g(vMid ? 'Mídia' : 'Estacionamento', mid)}${g('Operação', op)}${g('Financeiro', finPode() ? bt('fin', 'Financeiro') : '')}</div>`;
   }
   // abas com histórico: o botão voltar (da tela e do celular) volta para a aba anterior
   function irAba(a, trocar) {
@@ -1915,6 +1925,9 @@
   const podeAvisar = () => souAdmin || PF.has('lider') || funcoes.has('kids') || funcoes.has('estacionamento') || funcoes.has('midia') || perms.has('infantil');
   const podeSala = () => !recursosOff.includes('infantil') && (souAdmin || perms.has('infantil') || funcoes.has('kids'));
   const podePlaca = () => souAdmin || funcoes.has('midia') || funcoes.has('estacionamento');
+  // 1.63 · Financeiro (assets/financeiro.js): ver, lançar ou gerir; o banco confere tudo de novo
+  const finPode = () => !recursosOff.includes('financeiro') && (souAdmin || ['fin_ver', 'fin_lancar', 'fin_gerir'].some(k => perms.has(k)));
+  const finCtx = () => ({ sb, esc, abrirModal, fecharModal, alertaRapido, souAdmin, unidades, nomeUnid, multi: multiUnid(), unidGestor: unidGestor(), eu });
   function render() {
     const tela = (id, fn) => { app.innerHTML = abas() + `<div id="${id}"></div>`; ligarAbas(); fn(); };
     if (centralCanal && aba !== 'central') pararCentral();
@@ -1924,6 +1937,8 @@
     if (aba === 'sala' && podeSala()) return tela('salaAdm', telaSala);
     if (aba === 'kids') aba = 'inicio'; // 1.44: o Painel do Kids agora fica dentro do Início
     if (aba === 'placa' && podePlaca()) return tela('placaAdm', telaPlaca);
+    if (aba === 'inicio' && eu.restrito && finPode() && !podeSala() && !podeCentral() && !podeAvisar() && !escPode) aba = 'fin'; // só financeiro (tesoureiro, contadora): abre direto nele
+    if (aba === 'fin' && finPode() && window.GID_FIN) return tela('finAdm', () => window.GID_FIN.abrir($('finAdm'), finCtx()));
     if (aba === 'inicio') return tela('inicioAdm', eu.restrito ? telaInicioKids : telaInicio);
     if (aba === 'cargos' && !eu.restrito && (souAdmin || pode('avisos') || pode('membros'))) return tela('cargosAdm', telaCargos);
     const livres = eu.restrito ? ['agenda', 'oracao', 'testemunhos', 'inscricoes', 'biblioteca', 'infantil'] : ['membros', 'acomp', 'recados', 'celulas', 'discipulado', 'integracao', 'agenda', 'oracao', 'testemunhos', 'inscricoes', 'biblioteca', 'infantil'];
