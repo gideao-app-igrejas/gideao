@@ -1,6 +1,7 @@
 // Gideão 1.63 · Financeiro, etapa 1 (base): visão geral, lançamentos em partidas dobradas, plano de contas,
 // caixas e bancos, fundos, fechamento do mês e auditoria. Tudo pelas RPCs fin_* (SQL 48); o banco confere cada regra.
 // 1.65 · etapa 2 (SQL 49): aba Culto (contagem com 2 testemunhas, cartões a receber, dízimos por pessoa, recibo, configurar).
+// 1.66 · etapa 3 (SQL 50): aba Contas a pagar (fornecedores, parcelas, pagamento parcial, contas fixas, comprovantes no Storage).
 (function () {
   'use strict';
   let X = null, box = null, E = null, sub = 'geral', mes = null, unidF = '', cache = {};
@@ -10,7 +11,8 @@
   const T_CONTA = { caixa: 'Caixa', banco: 'Banco', aplicacao: 'Aplicação' };
   const ORIG = { manual: 'Manual', culto: 'Culto', transf: 'Transferência', abertura: 'Saldo inicial', estorno: 'Estorno', pagar: 'Contas a pagar', ofx: 'Extrato', fundo: 'Entre fundos' };
   const AUD_T = { fin_config: 'Configuração', fin_plano: 'Plano de contas', fin_contas: 'Caixa/banco', fin_fundos: 'Fundo', fin_lancamentos: 'Lançamento', fin_periodos: 'Fechamento', fin_reaberturas: 'Reabertura',
-    fin_rapidos: 'Botão do culto', fin_contagens: 'Contagem do culto', fin_contagem_testemunhas: 'Testemunha', fin_cartao_baixas: 'Baixa de cartão' };
+    fin_rapidos: 'Botão do culto', fin_contagens: 'Contagem do culto', fin_contagem_testemunhas: 'Testemunha', fin_cartao_baixas: 'Baixa de cartão',
+    fin_fornecedores: 'Fornecedor', fin_pagar: 'Conta a pagar', fin_pagar_baixas: 'Pagamento de conta', fin_pagar_recorrentes: 'Conta fixa', fin_pagar_anexos: 'Comprovante' };
 
   // ---------- dinheiro sem float: texto → "1234.56" e centavos em BigInt ----------
   function valorTxt(t) {
@@ -51,21 +53,21 @@
   }
 
   function topo() {
-    const subs = !E.nivel ? [['culto', 'Culto']] : [['geral', 'Visão geral'], ['culto', 'Culto'], ['lanc', 'Lançamentos'], ['plano', 'Plano de contas'], ['contas', 'Caixas e bancos'], ['fundos', 'Fundos'], ['fech', 'Fechamento']];
+    const subs = !E.nivel ? [['culto', 'Culto']] : [['geral', 'Visão geral'], ['culto', 'Culto'], ['pagar', 'Contas a pagar'], ['lanc', 'Lançamentos'], ['plano', 'Plano de contas'], ['contas', 'Caixas e bancos'], ['fundos', 'Fundos'], ['fech', 'Fechamento']];
     if (E.nivel && (X.souAdmin || !X.unidGestor)) subs.push(['aud', 'Auditoria']);
-    const comMes = ['geral', 'lanc'].includes(sub) || (sub === 'culto' && cuSub === 'lista' && !CG);
+    const comMes = ['geral', 'lanc'].includes(sub) || (sub === 'culto' && cuSub === 'lista' && !CG) || (sub === 'pagar' && pgSub === 'lista' && pgFil !== 'abertas');
     const selU = X.multi && !X.unidGestor && comMes ? `<select id="finU" class="fin-sel" aria-label="Unidade"><option value="">Igreja toda</option>${X.unidades.filter(u => u.ativo !== false).map(u => `<option value="${u.id}" ${u.id === unidF ? 'selected' : ''}>${e(u.nome)}</option>`).join('')}</select>` : '';
     return `<div class="fin-hd"><div><h1>Financeiro</h1><p class="mut">${E.nivel >= 3 ? 'Tesouraria' : E.nivel === 2 ? 'Lançamentos' : E.nivel ? 'Consulta' : 'Contagem do culto'}${X.unidGestor ? ' · ' + e(nomeU(X.unidGestor)) : ''} · corte em ${dBR(E.data_corte)}</p></div>
-      ${comMes ? `<div class="fin-mes"><button type="button" class="btn peq" data-fmes="-1" aria-label="Mês anterior">${ic('esq')}</button><b>${mesTitM(mes)}</b><button type="button" class="btn peq" data-fmes="1" aria-label="Próximo mês" ${mes >= E.hoje.slice(0, 8) + '01' ? 'disabled' : ''}>${ic('dir')}</button>${selU}</div>` : ''}</div>
+      ${comMes ? `<div class="fin-mes"><button type="button" class="btn peq" data-fmes="-1" aria-label="Mês anterior">${ic('esq')}</button><b>${mesTitM(mes)}</b><button type="button" class="btn peq" data-fmes="1" aria-label="Próximo mês" ${mes >= E.hoje.slice(0, 8) + '01' && !(sub === 'pagar' && pgFil === 'mes') ? 'disabled' : ''}>${ic('dir')}</button>${selU}</div>` : ''}</div>
       <div class="linha-acoes fin-subs" ${subs.length < 2 ? 'style="display:none"' : ''}>${subs.map(([k, t]) => `<button type="button" class="btn ${sub === k ? 'pri' : ''}" data-fsub="${k}">${t}</button>`).join('')}</div><div id="finCorpo"><p class="mut">Carregando…</p></div>`;
   }
 
   function pintar() {
     box.innerHTML = topo();
-    box.querySelectorAll('[data-fsub]').forEach(b => b.onclick = () => { sub = b.dataset.fsub; if (sub === 'culto') { cuSub = 'lista'; CG = null; } pintar(); });
+    box.querySelectorAll('[data-fsub]').forEach(b => b.onclick = () => { sub = b.dataset.fsub; if (sub === 'culto') { cuSub = 'lista'; CG = null; } if (sub === 'pagar') pgSub = 'lista'; pintar(); });
     box.querySelectorAll('[data-fmes]').forEach(b => b.onclick = () => { mes = mesMais(mes, +b.dataset.fmes); pintar(); });
     if ($('finU')) $('finU').onchange = () => { unidF = $('finU').value; pintar(); };
-    const f = { geral: telaGeral, lanc: telaLanc, plano: telaPlano, contas: telaContas, fundos: telaFundos, fech: telaFech, aud: telaAud, culto: telaCulto }[sub] || telaGeral;
+    const f = { geral: telaGeral, lanc: telaLanc, plano: telaPlano, contas: telaContas, fundos: telaFundos, fech: telaFech, aud: telaAud, culto: telaCulto, pagar: telaPagar }[sub] || telaGeral;
     f().catch(er => { const c = $('finCorpo'); if (c) c.innerHTML = `<p class="erro">${e(erro(er))}</p>`; });
   }
   const corpo = h => { const c = $('finCorpo'); if (c) c.innerHTML = h; return c; };
@@ -729,5 +731,326 @@
       catch (er) { $('rpOk').disabled = false; $('rpErro').textContent = erro(er); } };
   }
 
-  window.GID_FIN = { abrir, _t: { valorTxt, cent, brlC } };
+
+  // ================= 1.66 · Contas a pagar (SQL 50): fornecedores, provisão por competência, pagamento, contas fixas, comprovantes =================
+  let pgSub = 'lista', pgFil = 'abertas', PG = null;
+  const PG_ST = { aberta: '', paga: '<span class="pill fin-okp">paga</span>', cancelada: '<span class="pill fin-estp">cancelada</span>' };
+  const PIX_T = { cnpj: 'CNPJ', email: 'E-mail', telefone: 'Telefone', aleatoria: 'Aleatória' };
+  const pgCorpo = h => { const c = $('pgCorpo'); if (c) c.innerHTML = h; return c; };
+  const forns = () => dados('forn', () => rpc('fin_fornecedores_lista'));
+  const centTxt = c => (c / 100n).toString() + '.' + (c % 100n).toString().padStart(2, '0'); // centavos → "1234.56"
+  const pgCfgOk = () => PG && PG.config.pagar_plano_id;
+  const cpfOk = c => { if (!/^\d{11}$/.test(c) || /^(\d)\1{10}$/.test(c)) return false; const dv = n => { let s = 0; for (let i = 0; i < n; i++) s += +c[i] * (n + 1 - i); const r = s * 10 % 11; return r === 10 ? 0 : r; }; return dv(9) === +c[9] && dv(10) === +c[10]; };
+  const cpfMask = c => '***.' + c.slice(3, 6) + '.' + c.slice(6, 9) + '-**'; // o CPF inteiro nunca sai do aparelho
+  const dMais = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setMonth(x.getMonth() + n); return x.toISOString().slice(0, 10); };
+  const opsPlanoDesp = (P, C, sel) => { const vinc = new Set(C.map(c => c.plano_id));
+    return ['D', 'A'].map(t => `<optgroup label="${TIPOS[t]}">${P.filter(p => p.tipo === t && p.analitica && p.ativo && !vinc.has(p.id)).map(p => `<option value="${p.id}" ${p.id === sel ? 'selected' : ''}>${e(p.codigo + ' ' + p.nome)}</option>`).join('')}</optgroup>`).join(''); };
+  const opsFundo = (F, sel) => F.filter(f => f.ativo || f.id === sel).map(f => `<option value="${f.id}" ${(sel ? f.id === sel : f.padrao) ? 'selected' : ''}>${e(f.nome)}${f.restrito ? ' (destino certo)' : ''}</option>`).join('');
+  const opsForn = (L, sel) => '<option value="">Escolha…</option>' + L.filter(f => f.ativo || f.id === sel).map(f => `<option value="${f.id}" ${f.id === sel ? 'selected' : ''}>${e(f.nome)}</option>`).join('');
+  const selUnid = (id, sel) => X.multi && !X.unidGestor ? `<div><label for="${id}">Unidade</label><select id="${id}"><option value="">Igreja toda</option>${X.unidades.filter(u => u.ativo !== false).map(u => `<option value="${u.id}" ${u.id === sel ? 'selected' : ''}>${e(u.nome)}</option>`).join('')}</select></div>` : '';
+  const unidDe = id => X.unidGestor || ($(id) ? $(id).value : '') || null;
+
+  async function telaPagar() {
+    const tabs = [['lista', 'Contas'], ['forn', 'Fornecedores'], ['fixas', 'Contas fixas']];
+    if (nivel() >= 3) tabs.push(['config', 'Configurar']);
+    if (!tabs.some(t => t[0] === pgSub)) pgSub = 'lista';
+    corpo(`<div class="linha-acoes fin-cus">${tabs.map(([k, t]) => `<button type="button" class="btn peq ${pgSub === k ? 'pri' : ''}" data-pgs="${k}">${t}</button>`).join('')}</div><div id="pgCorpo"><p class="mut">Carregando…</p></div>`);
+    box.querySelectorAll('[data-pgs]').forEach(b => b.onclick = () => { pgSub = b.dataset.pgs; pintar(); });
+    PG = await rpc('fin_pagar_dados', { p_filtro: pgFil, p_mes: mes, p_unidade: unidF || null });
+    await ({ lista: pgLista, forn: pgForn, fixas: pgFixas, config: pgConfig }[pgSub])();
+  }
+
+  // ---------- lista ----------
+  function pgLista() {
+    const R = PG.resumo, h = PG.hoje, pode = nivel() >= 2 && pgCfgOk();
+    const kpi = (r, o, s, cls = '') => `<div class="card fin-kpi ${cls}"><span class="r">${r}</span><b>${brl(o.valor)}</b><small>${o.n} conta(s)${s ? ' · ' + s : ''}</small></div>`;
+    const sit = p => p.status !== 'aberta' ? PG_ST[p.status] : p.vencimento < h ? '<span class="pill fin-estp">vencida</span>' : p.vencimento === h ? '<span class="pill fin-esp">vence hoje</span>' : +p.pago ? '<span class="pill">parcial</span>' : '';
+    const I = PG.itens;
+    const c = pgCorpo(`${!pgCfgOk() ? `<p class="fin-aviso">${nivel() >= 3 ? 'Antes da primeira conta, escolha as contas contábeis em Configurar (o botão Preparar faz sozinho).' : 'O tesoureiro geral ainda não configurou as contas a pagar.'}</p>` : ''}
+      ${PG.rec_pend && pode ? `<div class="fin-aviso"><span>${PG.rec_pend === 1 ? 'Uma conta fixa deste mês ainda não foi lançada.' : PG.rec_pend + ' contas fixas deste mês ainda não foram lançadas.'}</span><button type="button" class="btn pri peq" id="pgGerar">Lançar agora</button></div>` : ''}
+      <div class="fin-kpis">${kpi('Vencidas', R.vencidas, '', +R.vencidas.n ? 'sai' : '')}${kpi('Vencem hoje', R.hoje)}${kpi('Próximos 7 dias', R.semana)}${kpi('Em aberto', R.aberto)}</div>
+      <div class="fin-bar"><div class="linha-acoes">${[['abertas', 'Em aberto'], ['mes', 'Vencem no mês'], ['pagas', 'Pagas no mês']].map(([k, t]) => `<button type="button" class="btn peq ${pgFil === k ? 'pri' : ''}" data-pgf="${k}">${t}</button>`).join('')}</div>
+        <input type="search" id="pgBusca" placeholder="Buscar fornecedor ou descrição" value="${e(cache.pgBusca || '')}">${pode ? `<button type="button" class="btn pri" id="pgNova">${ic('mais')} Nova conta</button>` : ''}</div>
+      ${I.length ? `<div class="fin-tab fin-pgl"><table><thead><tr><th>Vencimento</th><th>Conta</th><th class="n">Valor</th><th class="n">Falta</th><th></th></tr></thead><tbody>${I.map(p => `<tr data-pg="${p.id}" data-bx="${e((p.fornecedor + ' ' + p.descricao + ' ' + (p.documento || '')).toLowerCase())}" class="${p.status === 'cancelada' ? 'estornado' : p.status === 'aberta' && p.vencimento < h ? 'venc' : ''}">
+          <td data-l="Vencimento">${dBR(p.vencimento)}</td><td data-l="Conta"><b>${e(p.descricao)}${p.parcelas > 1 ? ` ${p.parcela}/${p.parcelas}` : ''}</b><br><small class="mut">${e(p.fornecedor)} · ${e(p.plano)}${X.multi ? ' · ' + e(nomeU(p.unidade_id)) : ''}${+p.anexos ? ' · ' + p.anexos + ' anexo(s)' : ''}</small></td>
+          <td data-l="Valor" class="n">${brl(p.valor)}</td><td data-l="Falta" class="n">${p.status === 'aberta' ? brl(p.saldo) : '—'}</td><td>${sit(p)}</td></tr>`).join('')}</tbody></table></div>`
+      : `<p class="mut">${pgFil === 'abertas' ? 'Nenhuma conta em aberto.' : pgFil === 'mes' ? 'Nenhuma conta vence em ' + mesTit(mes) + '.' : 'Nenhum pagamento em ' + mesTit(mes) + '.'}</p>`}`);
+    const filtra = () => { const q = (cache.pgBusca || '').toLowerCase(); c.querySelectorAll('[data-bx]').forEach(r => { r.style.display = !q || r.dataset.bx.includes(q) ? '' : 'none'; }); };
+    $('pgBusca').oninput = () => { cache.pgBusca = $('pgBusca').value.trim(); filtra(); }; filtra();
+    c.querySelectorAll('[data-pgf]').forEach(b => b.onclick = () => { pgFil = b.dataset.pgf; pintar(); });
+    c.querySelectorAll('[data-pg]').forEach(r => r.onclick = () => pgVer(r.dataset.pg));
+    if ($('pgNova')) $('pgNova').onclick = () => pgEditar(null);
+    if ($('pgGerar')) $('pgGerar').onclick = () => pgGerar();
+  }
+
+  // ---------- nova conta (com parcelas) ou edição dos campos livres ----------
+  async function pgEditar(p, fSel) {
+    const [P, C, F, L] = await Promise.all([plano(), contas(), fundos(), forns()]);
+    if (!L.some(f => f.ativo)) { if (confirm('Cadastre antes o fornecedor. Abrir o cadastro agora?')) pgFornEditar(null, id => pgEditar(p, id)); return; }
+    const ed = !!p, trava = ed ? 'disabled' : '';
+    X.abrirModal(`<div class="fin-wide"><h2>${ed ? 'Editar conta a pagar' : 'Nova conta a pagar'}</h2>
+      <div class="grade fin-g"><div class="fin-span"><label for="pgF">Fornecedor</label><div class="linha-acoes" style="flex-wrap:nowrap"><select id="pgF" style="margin:0">${opsForn(L, p ? p.fornecedor_id : fSel)}</select><button type="button" class="btn peq" id="pgFn">${ic('mais')} Novo</button></div></div>
+        <div class="fin-span"><label for="pgD">Descrição</label><input id="pgD" maxlength="150" value="${e(p ? p.descricao : '')}" placeholder="Ex.: Conta de luz, Compra de cadeiras"></div>
+        <div><label for="pgDoc">Nº do documento</label><input id="pgDoc" maxlength="40" value="${e(p ? p.documento : '')}" placeholder="NF, boleto…"></div>
+        <div><label for="pgE">Emissão (competência)</label><input type="date" id="pgE" value="${p ? p.emissao : PG.hoje}" min="${PG.data_corte}" max="${PG.hoje}" ${trava}></div>
+        ${ed ? '' : selUnid('pgU', unidF)}
+        <div class="fin-span"><label for="pgP">Conta de despesa</label><select id="pgP" ${trava}>${opsPlanoDesp(P, C, p && p.plano_id)}</select></div>
+        <div><label for="pgFu">Fundo</label><select id="pgFu" ${trava}>${opsFundo(F, p && p.fundo_id)}</select></div>
+        <div><label for="pgV">Valor total</label><input id="pgV" inputmode="decimal" placeholder="0,00" value="${p ? v2(p.valor).replace('.', ',') : ''}" ${trava}></div>
+        ${ed ? `<div><label for="pgVc">Vencimento</label><input type="date" id="pgVc" value="${p.vencimento}" min="${p.emissao}"></div>`
+          : `<div><label for="pgN">Parcelas</label><input id="pgN" type="number" min="1" max="60" value="1"></div><div><label for="pgVc">1º vencimento</label><input type="date" id="pgVc" value="${PG.hoje}"></div>`}
+        <div class="fin-span"><label for="pgO">Observação</label><input id="pgO" maxlength="300" value="${e(p ? p.obs : '')}"></div></div>
+      ${ed ? '<p class="mut">Valor, conta, fundo e emissão já foram lançados na contabilidade. Para mudar, cancele a conta e lance de novo.</p>' : '<div id="pgParc"></div><p class="mut fin-nota">A despesa entra no mês da emissão (competência). O dinheiro só sai do caixa ou banco quando você marcar o pagamento.</p>'}
+      <p class="erro" id="pgErro"></p><div class="linha-acoes"><button type="button" class="btn pri" id="pgOk">${ed ? 'Salvar' : 'Lançar'}</button><button type="button" class="btn" id="pgCanc">Cancelar</button></div></div>`);
+    $('pgCanc').onclick = X.fecharModal;
+    $('pgFn').onclick = () => pgFornEditar(null, id => { cache.forn = null; pgEditar(p ? Object.assign({}, p, { fornecedor_id: id }) : null, id); });
+    let parc = [];
+    const montaParc = () => {
+      if (ed) return; const n = Math.min(60, Math.max(1, +$('pgN').value || 1)), v = valorTxt($('pgV').value), v1 = $('pgVc').value;
+      if (n < 2) { parc = []; $('pgParc').innerHTML = ''; return; }
+      if (!v || !v1) { $('pgParc').innerHTML = '<p class="mut">Informe o valor e o 1º vencimento para ver as parcelas.</p>'; return; }
+      const tot = cent(v), base = tot / BigInt(n), resto = tot - base * BigInt(n);
+      parc = Array.from({ length: n }, (_, i) => ({ v: centTxt(base + (i === n - 1 ? resto : 0n)), d: dMais(v1, i) }));
+      $('pgParc').innerHTML = `<h3 class="fin-h3">Parcelas</h3><div class="fin-tab"><table><tbody>${parc.map((x, i) => `<tr><td>${i + 1}/${n}</td><td><input type="date" data-pd="${i}" value="${x.d}" style="margin:0"></td><td><input data-pv="${i}" inputmode="decimal" value="${x.v.replace('.', ',')}" style="margin:0"></td></tr>`).join('')}</tbody></table></div><p class="mut fin-nota" id="pgSoma"></p>`;
+      const soma = () => { let s = 0n; for (const i of $('pgParc').querySelectorAll('[data-pv]')) { const t = valorTxt(i.value); if (t) s += cent(t); }
+        $('pgSoma').innerHTML = s === tot ? `Soma ${brlC(s)} <b class="fin-okt">confere</b>` : `<b class="neg">Soma ${brlC(s)}: diferença de ${brlC(s - tot)}</b>`; };
+      $('pgParc').querySelectorAll('[data-pv]').forEach(i => i.oninput = soma); soma();
+    };
+    if (!ed) ['pgN', 'pgV', 'pgVc'].forEach(id => $(id).addEventListener('change', montaParc));
+    $('pgOk').onclick = async () => {
+      const er = t => ($('pgErro').textContent = t);
+      if (!$('pgF').value) return er('Escolha o fornecedor.');
+      let venc, vals;
+      if (ed) { venc = [$('pgVc').value]; vals = null; }
+      else {
+        const v = valorTxt($('pgV').value); if (!v) return er('Informe o valor (ex.: 150,00).'); if (!$('pgVc').value) return er('Informe o vencimento.');
+        if (parc.length > 1) {
+          venc = [...$('pgParc').querySelectorAll('[data-pd]')].map(i => i.value); vals = [...$('pgParc').querySelectorAll('[data-pv]')].map(i => valorTxt(i.value));
+          if (venc.some(d => !d) || vals.some(x => !x)) return er('Confira as datas e os valores das parcelas.');
+          if (vals.reduce((s, x) => s + cent(x), 0n) !== cent(v)) return er('A soma das parcelas não bate com o valor total.');
+        } else { venc = [$('pgVc').value]; vals = [v]; }
+      }
+      $('pgOk').disabled = true;
+      try {
+        await rpc('fin_pagar_salvar', { p_id: ed ? p.id : null, p_unidade: ed ? p.unidade_id : unidDe('pgU'), p_fornecedor: $('pgF').value, p_descricao: $('pgD').value, p_documento: $('pgDoc').value,
+          p_plano: ed ? p.plano_id : $('pgP').value, p_fundo: ed ? p.fundo_id : $('pgFu').value, p_emissao: ed ? p.emissao : $('pgE').value, p_vencimentos: venc, p_valores: vals, p_obs: $('pgO').value });
+        recarregar(ed ? 'Salvo ✓' : (venc.length > 1 ? venc.length + ' parcelas lançadas ✓' : 'Conta lançada ✓'));
+      } catch (x) { $('pgOk').disabled = false; er(erro(x)); }
+    };
+  }
+
+  // ---------- ver uma conta: pagamentos, anexos e ações ----------
+  async function pgVer(id) {
+    let p; try { p = await rpc('fin_pagar_ver', { p_id: id }); } catch (er) { return alert(erro(er)); }
+    const L = await forns().catch(() => []), f = L.find(x => x.id === p.fornecedor_id) || {}, n2 = nivel() >= 2, ab = p.status === 'aberta';
+    const pix = f.pix_chave ? `<p class="fin-aviso"><span>PIX (${PIX_T[f.pix_tipo] || ''}): <b>${e(f.pix_tipo === 'cnpj' ? cnpjF(f.pix_chave) : f.pix_chave)}</b></span><button type="button" class="btn peq" id="pvPix">Copiar</button></p>` : '';
+    X.abrirModal(`<div class="fin-wide"><h2>${e(p.descricao)}${p.parcelas > 1 ? ` ${p.parcela}/${p.parcelas}` : ''} ${PG_ST[p.status] || ''}</h2>
+      <p class="mut">${e(p.fornecedor)}${f.cnpj ? ' · CNPJ ' + cnpjF(f.cnpj) : f.cpf_mask ? ' · CPF ' + e(f.cpf_mask) : ''}${f.membro ? ' · ' + e(f.membro) : ''}</p>
+      <div class="fin-tot"><div><span>Valor</span><b>${brl(p.valor)}</b></div><div><span>Pago</span><b>${brl(p.pago)}</b></div><div class="${ab ? '' : 'f'}"><span>Falta</span><b class="${ab && p.vencimento < PG.hoje ? 'neg' : ''}">${brl(p.status === 'cancelada' ? 0 : p.saldo)}</b></div></div>
+      <div class="fin-ln"><span>Vencimento</span><b>${dBR(p.vencimento)}</b></div><div class="fin-ln"><span>Emissão (competência)</span><span>${dBR(p.emissao)} · lançamento nº ${p.provisao_num}</span></div>
+      <div class="fin-ln"><span>Conta e fundo</span><span>${e(p.plano)} · ${e(p.fundo)}</span></div>${X.multi ? `<div class="fin-ln"><span>Unidade</span><span>${e(nomeU(p.unidade_id))}</span></div>` : ''}
+      ${p.documento ? `<div class="fin-ln"><span>Documento</span><span>${e(p.documento)}</span></div>` : ''}${p.obs ? `<div class="fin-ln"><span>Observação</span><span>${e(p.obs)}</span></div>` : ''}
+      ${p.outras.length ? `<div class="fin-ln"><span>Outras parcelas</span><span>${p.outras.map(o => `${o.parcela}ª ${dBR(o.vencimento)} ${brl(o.valor)}`).join(' · ')}</span></div>` : ''}
+      ${ab ? pix : ''}
+      <h3 class="fin-h3">Pagamentos</h3>${p.baixas.length ? `<div class="fin-tab"><table><tbody>${p.baixas.map(b => `<tr class="${b.estornada ? 'estornado' : ''}"><td data-l="Data">${dBR(b.data)}</td><td data-l="Saiu de"><b>${e(b.conta)}</b><br><small class="mut">nº ${b.numero}${+b.desconto ? ' · desconto ' + brl(b.desconto) : ''}${+b.juros ? ' · juros ' + brl(b.juros) : ''}${+b.multa ? ' · multa ' + brl(b.multa) : ''}${b.estornada ? ' · estornado' : ''}</small></td>
+          <td data-l="Valor" class="n">${brl(b.pago)}</td><td class="fin-acs">${n2 && !b.estornada ? `<button type="button" class="btn peq" data-pvest="${b.id}">Estornar</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="mut">Nenhum pagamento ainda.</p>'}
+      <h3 class="fin-h3">Comprovantes e notas</h3><div id="pvAnx">${p.anexos.length ? p.anexos.map(a => `<div class="fin-ln"><button type="button" class="btn peq" data-pvab="${e(a.caminho)}">${e(a.nome)}</button><span class="mut">${Math.max(1, Math.round(a.tamanho / 1024))} KB ${n2 ? `<button type="button" class="btn peq perigo" data-pvax="${a.id}">Excluir</button>` : ''}</span></div>`).join('') : '<p class="mut">Nenhum arquivo.</p>'}</div>
+      ${n2 && p.status !== 'cancelada' ? `<button type="button" class="btn peq" id="pvAdd">${ic('mais')} Anexar (PDF ou foto, até 5 MB)</button>` : ''}
+      <div id="pvAc"></div><p class="erro" id="pvErro"></p>
+      <div class="linha-acoes" style="margin-top:14px">${n2 && ab ? '<button type="button" class="btn pri" id="pvPagar">Pagar</button>' : ''}${n2 && p.status !== 'cancelada' ? '<button type="button" class="btn" id="pvEd">Editar</button>' : ''}
+        ${n2 && ab && !+p.pago ? '<button type="button" class="btn perigo" id="pvCan">Cancelar conta</button>' : ''}<button type="button" class="btn" id="pvFecha">Fechar</button></div></div>`);
+    const er = t => ($('pvErro').textContent = t);
+    $('pvFecha').onclick = X.fecharModal;
+    if ($('pvPix')) $('pvPix').onclick = () => navigator.clipboard.writeText(f.pix_chave).then(() => X.alertaRapido('Chave copiada ✓'), () => {});
+    if ($('pvPagar')) $('pvPagar').onclick = () => pgPagar(p, f);
+    if ($('pvEd')) $('pvEd').onclick = () => pgEditar(p);
+    const motivo = (tit, ok) => { $('pvAc').innerHTML = `<div class="card fin-sub"><p class="mut" style="margin-top:0">${tit}</p><label for="pvMot">Motivo</label><input id="pvMot" maxlength="150"><button type="button" class="btn perigo" id="pvMotOk" style="margin-top:8px">Confirmar</button></div>`;
+      $('pvMot').focus(); $('pvMotOk').onclick = async () => { $('pvMotOk').disabled = true; try { await ok($('pvMot').value); } catch (x) { $('pvMotOk').disabled = false; er(erro(x)); } }; };
+    if ($('pvCan')) $('pvCan').onclick = () => motivo('Cancelar lança o estorno da despesa (nada é apagado).', async m => { await rpc('fin_pagar_cancelar', { p_id: p.id, p_motivo: m }); recarregar('Conta cancelada ✓'); });
+    document.querySelectorAll('[data-pvest]').forEach(b => b.onclick = () => motivo('O estorno devolve o valor ao caixa/banco e a conta volta a ficar em aberto.', async m => {
+      await rpc('fin_pagar_estornar_baixa', { p_baixa: b.dataset.pvest, p_motivo: m }); cache = {}; X.alertaRapido('Pagamento estornado ✓'); pgVer(p.id); }));
+    document.querySelectorAll('[data-pvab]').forEach(b => b.onclick = async () => {
+      const w = window.open('', '_blank'); const r = await X.sb.storage.from('fin-anexos').createSignedUrl(b.dataset.pvab, 120);
+      if (r.error) { if (w) w.close(); return er('Não foi possível abrir: ' + r.error.message); } if (w) w.location = r.data.signedUrl; else location.href = r.data.signedUrl; });
+    document.querySelectorAll('[data-pvax]').forEach(b => b.onclick = async () => { if (!confirm('Excluir este arquivo?')) return;
+      try { const cam = await rpc('fin_pagar_anexo_excluir', { p_id: b.dataset.pvax }); await X.sb.storage.from('fin-anexos').remove([cam]); cache = {}; pgVer(p.id); } catch (x) { er(erro(x)); } });
+    if ($('pvAdd')) $('pvAdd').onclick = () => {
+      const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'application/pdf,image/jpeg,image/png,image/webp';
+      inp.onchange = async () => {
+        const fl = inp.files[0]; if (!fl) return; const ext = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[fl.type];
+        if (!ext) return er('Envie PDF, JPG, PNG ou WEBP.'); if (fl.size > 5242880) return er('Arquivo grande demais (máximo 5 MB).');
+        const rnd = [...crypto.getRandomValues(new Uint8Array(10))].map(x => x.toString(16).padStart(2, '0')).join(''), cam = `${X.eu.igreja_id}/${p.id}/${rnd}.${ext}`;
+        $('pvAdd').disabled = true; $('pvAdd').textContent = 'Enviando…';
+        const up = await X.sb.storage.from('fin-anexos').upload(cam, fl, { contentType: fl.type, upsert: false });
+        if (up.error) { $('pvAdd').disabled = false; return er('Não foi possível enviar: ' + up.error.message); }
+        try { await rpc('fin_pagar_anexo_add', { p_pagar: p.id, p_caminho: cam, p_nome: fl.name, p_tamanho: fl.size }); cache = {}; X.alertaRapido('Arquivo anexado ✓'); pgVer(p.id); }
+        catch (x) { await X.sb.storage.from('fin-anexos').remove([cam]); $('pvAdd').disabled = false; er(erro(x)); }
+      };
+      inp.click();
+    };
+  }
+
+  // ---------- pagar (total ou parcial) ----------
+  async function pgPagar(p, f) {
+    const C = (await contas()).filter(c => c.ativo && (!c.unidade_id || c.unidade_id === p.unidade_id));
+    if (!C.length) return alert('Nenhum caixa ou banco ativo para esta unidade.');
+    const pri = (C.find(c => c.tipo === 'banco' && f.pix_chave) || C.find(c => c.tipo === 'banco') || C[0]).id;
+    X.abrirModal(`<h2>Pagar</h2><p class="mut">${e(p.descricao)}${p.parcelas > 1 ? ` ${p.parcela}/${p.parcelas}` : ''} · ${e(p.fornecedor)} · falta ${brl(p.saldo)}</p>
+      <div class="grade fin-g"><div><label for="bxD">Data do pagamento</label><input type="date" id="bxD" value="${PG.hoje}" min="${p.emissao > PG.data_corte ? p.emissao : PG.data_corte}" max="${PG.hoje}"></div>
+        <div><label for="bxC">Saiu de</label><select id="bxC">${C.map(c => `<option value="${c.id}" ${c.id === pri ? 'selected' : ''}>${e(c.nome)}</option>`).join('')}</select></div>
+        <div><label for="bxP">Valor da conta quitado</label><input id="bxP" inputmode="decimal" value="${v2(p.saldo).replace('.', ',')}"></div>
+        <div><label for="bxDe">Desconto</label><input id="bxDe" inputmode="decimal" placeholder="0,00"></div>
+        <div><label for="bxJ">Juros</label><input id="bxJ" inputmode="decimal" placeholder="0,00"></div><div><label for="bxM">Multa</label><input id="bxM" inputmode="decimal" placeholder="0,00"></div></div>
+      <p class="fin-aviso" id="bxTot"></p><p class="mut fin-nota">Pagou só uma parte? Ponha o valor quitado: o resto continua em aberto. Juros e multa saem do fundo Geral.</p>
+      <p class="erro" id="bxErro"></p><div class="linha-acoes"><button type="button" class="btn pri" id="bxOk">Confirmar pagamento</button><button type="button" class="btn" id="bxCanc">Voltar</button></div>`);
+    const vl = id => { const t = $(id).value.trim(); return !t || /^0*[.,]?0*$/.test(t) ? '0.00' : valorTxt(t); };
+    const tot = () => { const a = [vl('bxP'), vl('bxDe'), vl('bxJ'), vl('bxM')]; if (a.some(x => !x)) { $('bxTot').textContent = 'Valor inválido. Use 1.234,56.'; return null; }
+      const [pr, de, ju, mu] = a.map(cent), s = pr - de + ju + mu; $('bxTot').innerHTML = `Sai de ${e(C.find(c => c.id === $('bxC').value).nome)}: <b>${brlC(s)}</b>${pr < cent(v2(p.saldo)) ? ` · continua em aberto ${brlC(cent(v2(p.saldo)) - pr)}` : ''}`; return a; };
+    ['bxP', 'bxDe', 'bxJ', 'bxM'].forEach(id => $(id).oninput = tot); $('bxC').onchange = tot; tot();
+    $('bxCanc').onclick = () => pgVer(p.id);
+    $('bxOk').onclick = async () => { const a = tot(); if (!a) return; if (a[0] === '0.00') return ($('bxErro').textContent = 'Informe o valor quitado.');
+      $('bxOk').disabled = true;
+      try { await rpc('fin_pagar_baixar', { p_id: p.id, p_data: $('bxD').value, p_conta: $('bxC').value, p_principal: a[0], p_desconto: a[1], p_juros: a[2], p_multa: a[3] }); recarregar('Pagamento lançado ✓'); }
+      catch (x) { $('bxOk').disabled = false; $('bxErro').textContent = erro(x); } };
+  }
+
+  // ---------- fornecedores ----------
+  async function pgForn() {
+    const L = await forns(), n2 = nivel() >= 2;
+    const c = pgCorpo(`<div class="fin-bar"><input type="search" id="fnBusca" placeholder="Buscar fornecedor">${n2 ? `<button type="button" class="btn pri" id="fnNovo">${ic('mais')} Novo fornecedor</button>` : ''}</div>
+      ${L.length ? `<div class="fin-cards">${L.map(f => `<div class="card fin-ct ${f.ativo ? '' : 'inat'}" data-fnb="${e((f.nome + ' ' + (f.cnpj || '')).toLowerCase())}"><b>${e(f.nome)}</b>
+          <small class="mut">${f.tipo === 'pj' ? (f.cnpj ? 'CNPJ ' + cnpjF(f.cnpj) : 'Pessoa jurídica') : (f.cpf_mask ? 'CPF ' + e(f.cpf_mask) : 'Pessoa física')}${f.membro ? ' · ' + e(f.membro) : ''}</small>
+          ${f.pix_chave ? `<small class="mut">PIX ${PIX_T[f.pix_tipo]}: ${e(f.pix_tipo === 'cnpj' ? cnpjF(f.pix_chave) : f.pix_chave)}</small>` : ''}${f.telefone || f.email ? `<small class="mut">${e([f.telefone, f.email].filter(Boolean).join(' · '))}</small>` : ''}
+          ${f.ativo ? '' : '<span class="pill">inativo</span>'}
+          ${n2 ? `<div class="linha-acoes"><button type="button" class="btn peq" data-fned="${f.id}">Editar</button>${f.usado ? (f.ativo ? `<button type="button" class="btn peq" data-fnina="${f.id}">Inativar</button>` : '') : `<button type="button" class="btn peq perigo" data-fndel="${f.id}">Excluir</button>`}</div>` : ''}</div>`).join('')}</div>`
+      : '<p class="mut">Nenhum fornecedor ainda.</p>'}`);
+    $('fnBusca').oninput = () => { const q = $('fnBusca').value.trim().toLowerCase(); c.querySelectorAll('[data-fnb]').forEach(x => { x.style.display = !q || x.dataset.fnb.includes(q) ? '' : 'none'; }); };
+    if ($('fnNovo')) $('fnNovo').onclick = () => pgFornEditar(null);
+    const F = id => L.find(f => f.id === id);
+    c.querySelectorAll('[data-fned]').forEach(b => b.onclick = () => pgFornEditar(F(b.dataset.fned)));
+    c.querySelectorAll('[data-fnina]').forEach(b => b.onclick = async () => { const f = F(b.dataset.fnina);
+      try { await rpc('fin_fornecedor_salvar', { p_id: f.id, p_nome: f.nome, p_tipo: f.tipo, p_cnpj: f.cnpj, p_cpf_mask: f.cpf_mask, p_membro: f.membro_id, p_pix_tipo: f.pix_tipo, p_pix_chave: f.pix_chave, p_telefone: f.telefone, p_email: f.email, p_obs: f.obs, p_ativo: false }); recarregar('Inativado ✓'); } catch (er) { alert(erro(er)); } });
+    c.querySelectorAll('[data-fndel]').forEach(b => b.onclick = async () => { const f = F(b.dataset.fndel); if (!confirm(`Excluir ${f.nome}?`)) return;
+      try { await rpc('fin_fornecedor_excluir', { p_id: f.id }); recarregar('Excluído ✓'); } catch (er) { alert(erro(er)); } });
+  }
+
+  function pgFornEditar(f, depois) {
+    let tipo = f ? f.tipo : 'pj', membro = f && f.membro_id ? { id: f.membro_id, nome: f.membro } : null;
+    X.abrirModal(`<h2>${f ? 'Editar' : 'Novo'} fornecedor</h2>
+      <div class="linha-acoes fin-modos">${[['pj', 'Empresa (CNPJ)'], ['pf', 'Pessoa (CPF)']].map(([k, t]) => `<button type="button" class="btn peq ${k === tipo ? 'pri' : ''}" data-fnt="${k}">${t}</button>`).join('')}</div>
+      <div class="grade fin-g"><div class="fin-span"><label for="fnN">Nome</label><input id="fnN" maxlength="100" value="${e(f ? f.nome : '')}"></div>
+        <div id="fnDocW"></div>
+        <div class="fin-span"><label for="fnPes">Pessoa da igreja (reembolso, opcional)</label><div class="fin-pes" id="fnPesW"></div></div>
+        <div><label for="fnPt">Chave PIX</label><select id="fnPt"><option value="">Sem PIX</option>${Object.entries(PIX_T).map(([k, t]) => `<option value="${k}" ${f && f.pix_tipo === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+        <div><label for="fnPc">Chave</label><input id="fnPc" maxlength="100" value="${e(f ? f.pix_chave || '' : '')}"></div>
+        <div><label for="fnT">Telefone</label><input id="fnT" maxlength="20" inputmode="tel" value="${e(f ? f.telefone || '' : '')}"></div>
+        <div><label for="fnE">E-mail</label><input id="fnE" maxlength="120" type="email" value="${e(f ? f.email || '' : '')}"></div>
+        <div class="fin-span"><label for="fnO">Observação</label><input id="fnO" maxlength="300" value="${e(f ? f.obs || '' : '')}"></div>
+        ${f ? `<div><label class="fin-chk"><input type="checkbox" id="fnA" ${f.ativo ? 'checked' : ''}> Ativo</label></div>` : ''}</div>
+      <p class="mut fin-nota">O CPF fica só mascarado (***.456.789-**). Chave PIX por CPF não é aceita: use e-mail, telefone ou chave aleatória.</p>
+      <p class="erro" id="fnErro"></p><div class="linha-acoes"><button type="button" class="btn pri" id="fnOk">Salvar</button><button type="button" class="btn" id="fnCanc">Cancelar</button></div>`);
+    const pintaDoc = () => { document.querySelectorAll('[data-fnt]').forEach(b => b.classList.toggle('pri', b.dataset.fnt === tipo));
+      $('fnDocW').innerHTML = tipo === 'pj' ? `<label for="fnDoc">CNPJ</label><input id="fnDoc" inputmode="numeric" maxlength="18" value="${e(f && f.cnpj ? cnpjF(f.cnpj) : '')}">`
+        : `<label for="fnDoc">CPF</label><input id="fnDoc" inputmode="numeric" maxlength="14" autocomplete="off" placeholder="${f && f.cpf_mask ? e(f.cpf_mask) + ' (deixe em branco para manter)' : 'Só os dígitos do meio ficam guardados'}">`; };
+    const pintaPes = () => { const w = $('fnPesW');
+      w.innerHTML = membro ? `<span class="fin-pesn">${e(membro.nome)} <button type="button" id="fnPx" aria-label="Tirar pessoa">×</button></span>` : `<input id="fnPes" placeholder="Buscar pelo nome" autocomplete="off"><div id="fnPr" class="fin-pesr"></div>`;
+      if ($('fnPx')) $('fnPx').onclick = () => { membro = null; pintaPes(); };
+      if ($('fnPes')) { let t; $('fnPes').oninput = () => { clearTimeout(t); const q = $('fnPes').value.trim(); if (q.length < 2) return ($('fnPr').innerHTML = '');
+        t = setTimeout(async () => { let L = []; try { L = await rpc('fin_membros_busca', { p_txt: q }); } catch (x) { /* sem lista */ }
+          if (!$('fnPr')) return; $('fnPr').innerHTML = L.length ? L.map(p => `<button type="button" data-pid="${p.id}">${e(p.nome)}</button>`).join('') : '<small class="mut">Ninguém com esse nome.</small>';
+          $('fnPr').querySelectorAll('[data-pid]').forEach(b => b.onclick = () => { membro = { id: b.dataset.pid, nome: b.textContent }; if (!$('fnN').value.trim()) $('fnN').value = membro.nome; pintaPes(); }); }, 300); }; } };
+    document.querySelectorAll('[data-fnt]').forEach(b => b.onclick = () => { tipo = b.dataset.fnt; pintaDoc(); });
+    pintaDoc(); pintaPes(); $('fnCanc').onclick = X.fecharModal; $('fnN').focus();
+    $('fnOk').onclick = async () => {
+      const er = t => ($('fnErro').textContent = t), doc = $('fnDoc').value.replace(/\D/g, '');
+      let cnpj = null, cpf = f && f.tipo === 'pf' ? f.cpf_mask : null;
+      if (tipo === 'pj') { if (doc && doc.length !== 14) return er('CNPJ com 14 dígitos.'); cnpj = doc || null; cpf = null; }
+      else if (doc) { if (!cpfOk(doc)) return er('CPF inválido.'); cpf = cpfMask(doc); }
+      const pt = $('fnPt').value, pc = $('fnPc').value.trim();
+      if (pt && !pc) return er('Escreva a chave PIX.'); if (pc && /^\d{3}\.?\d{3}\.?\d{3}-?\d{2}$/.test(pc) && pt !== 'telefone') return er('Chave PIX por CPF não é aceita.');
+      $('fnOk').disabled = true;
+      try { const id = await rpc('fin_fornecedor_salvar', { p_id: f ? f.id : null, p_nome: $('fnN').value, p_tipo: tipo, p_cnpj: cnpj, p_cpf_mask: cpf, p_membro: membro ? membro.id : null,
+          p_pix_tipo: pt || null, p_pix_chave: pc || null, p_telefone: $('fnT').value, p_email: $('fnE').value, p_obs: $('fnO').value, p_ativo: $('fnA') ? $('fnA').checked : true });
+        cache.forn = null; if (depois) { X.alertaRapido('Fornecedor salvo ✓'); return depois(id); } recarregar('Fornecedor salvo ✓'); }
+      catch (x) { $('fnOk').disabled = false; er(erro(x)); }
+    };
+  }
+
+  // ---------- contas fixas (aluguel, luz, internet…) ----------
+  async function pgFixas() {
+    const R = await rpc('fin_recorrentes_lista'), n2 = nivel() >= 2, falta = R.filter(r => r.ativo && !r.gerada);
+    const c = pgCorpo(`<div class="fin-bar"><span class="mut">Contas que se repetem todo mês. No começo do mês, lance as do mês de uma vez (dá para ajustar o valor de cada uma).</span>
+        ${n2 && falta.length && pgCfgOk() ? `<button type="button" class="btn pri" id="fxGerar">Lançar as do mês (${falta.length})</button>` : ''}${n2 ? `<button type="button" class="btn" id="fxNova">${ic('mais')} Nova conta fixa</button>` : ''}</div>
+      ${R.length ? `<div class="fin-cards">${R.map(r => `<div class="card fin-ct ${r.ativo ? '' : 'inat'}"><b>${e(r.descricao)}</b><small class="mut">${e(r.fornecedor)} · vence dia ${r.dia}${X.multi ? ' · ' + e(nomeU(r.unidade_id)) : ''}</small>
+          <small class="mut">${e(r.plano)} · ${e(r.fundo)}</small><span class="fin-sd">${brl(r.valor)}</span>${r.ativo ? (r.gerada ? '<span class="pill fin-okp">lançada este mês</span>' : '<span class="pill fin-esp">falta lançar este mês</span>') : '<span class="pill">inativa</span>'}
+          ${n2 ? `<div class="linha-acoes"><button type="button" class="btn peq" data-fxed="${r.id}">Editar</button><button type="button" class="btn peq perigo" data-fxdel="${r.id}">Excluir</button></div>` : ''}</div>`).join('')}</div>`
+      : '<p class="mut">Nenhuma conta fixa ainda.</p>'}`);
+    if ($('fxNova')) $('fxNova').onclick = () => pgFixaEditar(null);
+    if ($('fxGerar')) $('fxGerar').onclick = () => pgGerar(R);
+    c.querySelectorAll('[data-fxed]').forEach(b => b.onclick = () => pgFixaEditar(R.find(r => r.id === b.dataset.fxed)));
+    c.querySelectorAll('[data-fxdel]').forEach(b => b.onclick = async () => { const r = R.find(x => x.id === b.dataset.fxdel); if (!confirm(`Excluir a conta fixa ${r.descricao}? As contas já lançadas continuam.`)) return;
+      try { await rpc('fin_recorrente_excluir', { p_id: r.id }); recarregar('Excluída ✓'); } catch (er) { alert(erro(er)); } });
+  }
+
+  async function pgFixaEditar(r) {
+    const [P, C, F, L] = await Promise.all([plano(), contas(), fundos(), forns()]);
+    if (!L.some(f => f.ativo)) { if (confirm('Cadastre antes o fornecedor. Abrir o cadastro agora?')) pgFornEditar(null, () => pgFixaEditar(r)); return; }
+    X.abrirModal(`<h2>${r ? 'Editar' : 'Nova'} conta fixa</h2>
+      <div class="grade fin-g"><div class="fin-span"><label for="fxF">Fornecedor</label><select id="fxF">${opsForn(L, r && r.fornecedor_id)}</select></div>
+        <div class="fin-span"><label for="fxD">Descrição</label><input id="fxD" maxlength="150" value="${e(r ? r.descricao : '')}" placeholder="Ex.: Aluguel, Energia, Internet"></div>
+        ${selUnid('fxU', r ? r.unidade_id : unidF)}
+        <div class="fin-span"><label for="fxP">Conta de despesa</label><select id="fxP">${opsPlanoDesp(P, C, r && r.plano_id)}</select></div>
+        <div><label for="fxFu">Fundo</label><select id="fxFu">${opsFundo(F, r && r.fundo_id)}</select></div>
+        <div><label for="fxV">Valor de costume</label><input id="fxV" inputmode="decimal" value="${r ? v2(r.valor).replace('.', ',') : ''}" placeholder="0,00"></div>
+        <div><label for="fxDia">Vence no dia</label><input id="fxDia" type="number" min="1" max="28" value="${r ? r.dia : 10}"></div>
+        ${r ? `<div><label class="fin-chk"><input type="checkbox" id="fxA" ${r.ativo ? 'checked' : ''}> Ativa</label></div>` : ''}</div>
+      <p class="erro" id="fxErro"></p><div class="linha-acoes"><button type="button" class="btn pri" id="fxOk">Salvar</button><button type="button" class="btn" id="fxCanc">Cancelar</button></div>`);
+    $('fxCanc').onclick = X.fecharModal;
+    $('fxOk').onclick = async () => { const v = valorTxt($('fxV').value); if (!v) return ($('fxErro').textContent = 'Informe o valor.'); $('fxOk').disabled = true;
+      try { await rpc('fin_recorrente_salvar', { p_id: r ? r.id : null, p_unidade: r && !$('fxU') ? r.unidade_id : unidDe('fxU'), p_fornecedor: $('fxF').value || null, p_descricao: $('fxD').value, p_plano: $('fxP').value,
+          p_fundo: $('fxFu').value, p_valor: v, p_dia: +$('fxDia').value || 0, p_ativo: $('fxA') ? $('fxA').checked : true }); recarregar('Conta fixa salva ✓'); }
+      catch (x) { $('fxOk').disabled = false; $('fxErro').textContent = erro(x); } };
+  }
+
+  async function pgGerar(R) {
+    R = R || await rpc('fin_recorrentes_lista');
+    const F = R.filter(r => r.ativo && !r.gerada), m = PG.hoje.slice(0, 8);
+    if (!F.length) return X.alertaRapido('As contas fixas deste mês já foram lançadas.');
+    X.abrirModal(`<div class="fin-wide"><h2>Contas fixas de ${mesTit(m + '01')}</h2><p class="mut">Confira o valor e o vencimento de cada uma (a conta de luz muda todo mês).</p>
+      <div class="fin-tab"><table><thead><tr><th></th><th>Conta</th><th>Vencimento</th><th>Valor</th></tr></thead><tbody>${F.map(r => `<tr><td><input type="checkbox" data-gx="${r.id}" checked style="width:20px;height:20px;margin:0"></td>
+        <td><b>${e(r.descricao)}</b><br><small class="mut">${e(r.fornecedor)}</small></td><td><input type="date" data-gd="${r.id}" value="${m + String(r.dia).padStart(2, '0')}" style="margin:0"></td>
+        <td><input data-gv="${r.id}" inputmode="decimal" value="${v2(r.valor).replace('.', ',')}" style="margin:0;max-width:130px"></td></tr>`).join('')}</tbody></table></div>
+      <p class="erro" id="gxErro"></p><div class="linha-acoes" style="margin-top:12px"><button type="button" class="btn pri" id="gxOk">Lançar</button><button type="button" class="btn" id="gxCanc">Cancelar</button></div></div>`);
+    $('gxCanc').onclick = X.fecharModal;
+    $('gxOk').onclick = async () => {
+      const it = []; for (const ch of document.querySelectorAll('[data-gx]')) { if (!ch.checked) continue; const id = ch.dataset.gx, v = valorTxt(document.querySelector(`[data-gv="${id}"]`).value);
+        if (!v) return ($('gxErro').textContent = 'Confira os valores.'); it.push({ id, valor: v, vencimento: document.querySelector(`[data-gd="${id}"]`).value }); }
+      if (!it.length) return ($('gxErro').textContent = 'Marque pelo menos uma.');
+      $('gxOk').disabled = true;
+      try { const n = await rpc('fin_pagar_gerar', { p_mes: m + '01', p_itens: it }); pgSub = 'lista'; pgFil = 'abertas'; recarregar(n + ' conta(s) lançada(s) ✓'); }
+      catch (x) { $('gxOk').disabled = false; $('gxErro').textContent = erro(x); }
+    };
+  }
+
+  // ---------- configurar ----------
+  async function pgConfig() {
+    const [P, C] = await Promise.all([plano(), contas()]), vinc = new Set(C.map(c => c.plano_id)), K = PG.config;
+    const op = (t, sel) => '<option value="">Escolha…</option>' + P.filter(p => p.tipo === t && p.analitica && p.ativo && !vinc.has(p.id)).map(p => `<option value="${p.id}" ${p.id === sel ? 'selected' : ''}>${e(p.codigo + ' ' + p.nome)}</option>`).join('');
+    const falta = !K.pagar_plano_id || !K.juros_plano_id || !K.desconto_plano_id;
+    pgCorpo(`${falta ? `<div class="fin-aviso"><span>Comece pelo automático: usa 2.1.1.01 Fornecedores e 5.4.1.02 Juros e multas e cria 4.3.1.02 Descontos obtidos (se o plano for o padrão).</span><button type="button" class="btn pri peq" id="pcAuto">Preparar</button></div>` : ''}
+      <section class="card"><h3>Contas contábeis</h3><div class="grade fin-g"><div><label for="pcFo">Fornecedores a pagar (Passivo)</label><select id="pcFo">${op('P', K.pagar_plano_id)}</select></div>
+        <div><label for="pcJu">Juros e multas (Despesa)</label><select id="pcJu">${op('D', K.juros_plano_id)}</select></div>
+        <div><label for="pcDe">Descontos obtidos (Receita)</label><select id="pcDe">${op('R', K.desconto_plano_id)}</select></div></div>
+        <p class="mut fin-nota">Ao lançar: débito na despesa e crédito em Fornecedores. Ao pagar: débito em Fornecedores e crédito no caixa ou banco.</p>
+        <p class="erro" id="pcErro2"></p><button type="button" class="btn" id="pcOk2">Salvar contas</button></section>`);
+    if ($('pcAuto')) $('pcAuto').onclick = async () => { $('pcAuto').disabled = true;
+      try { const r = await rpc('fin_pagar_preparar'); recarregar(r.feito.length ? 'Pronto ✓ ' + r.feito.join(', ') : 'Nada a fazer.' + (r.falta.length ? ' Escolha à mão: ' + r.falta.join(', ') : '')); }
+      catch (er) { $('pcAuto').disabled = false; alert(erro(er)); } };
+    $('pcOk2').onclick = async () => { try { await rpc('fin_pagar_config', { p_pagar: $('pcFo').value || null, p_juros: $('pcJu').value || null, p_desconto: $('pcDe').value || null }); recarregar('Contas salvas ✓'); }
+      catch (er) { $('pcErro2').textContent = erro(er); } };
+  }
+
+  // 1.66: o Início do painel abre direto numa aba (ex.: alerta de contas vencidas → Contas a pagar)
+  const ir = s => { sub = s; if (s === 'pagar') { pgSub = 'lista'; pgFil = 'abertas'; } };
+  window.GID_FIN = { abrir, ir, _t: { valorTxt, cent, brlC } };
 })();

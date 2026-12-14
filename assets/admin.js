@@ -2367,7 +2367,7 @@
   let dshTab = null, dshTabs = [], dshP = null, dshInt = null, dshExtraEl = null;
   const dshTabChave = () => 'gid-dsh-aba-' + (eu && eu.id || '');
   const podeAcomp = () => souAdmin || PF.has('lider') || PF.has('pastor') || PF.has('presidente');
-  const AL_TAB = { recem: 'pessoas', aus: 'pessoas', disc: 'pessoas', conv: 'pessoas', ani: 'pessoas', pedcel: 'pessoas', acret: 'pessoas', integ: 'geral', celsem: 'celulas', cem: 'celulas', kids: 'kids', sala: 'kids', cuidesp: 'kids', envios: 'sis', erros: 'sis' };
+  const AL_TAB = { recem: 'pessoas', aus: 'pessoas', disc: 'pessoas', conv: 'pessoas', ani: 'pessoas', pedcel: 'pessoas', acret: 'pessoas', integ: 'geral', finvenc: 'geral', finprox: 'geral', finrec: 'geral', celsem: 'celulas', cem: 'celulas', kids: 'kids', sala: 'kids', cuidesp: 'kids', envios: 'sis', erros: 'sis' };
   const alTab = id => AL_TAB[id] || (/^(pres_|hojecel_)/.test(id) ? 'celulas' : '');
   const dshVz = t => `<div class="dsh-vz">${t}</div>`;
   const dshAddPessoa = () => adicionarMembro({ depois: async () => { await carregarMembros(); render(); } });
@@ -2534,7 +2534,7 @@
   // os botões de ação dos alertas (e dos cartões do Início)
   function alAcoes(root, box) {
     const fecha = () => { if (!alLado()) alGaveta(false); if (!$('modal').classList.contains('oculto')) fecharModal(); };
-    root.querySelectorAll('[data-aba]').forEach(b => b.onclick = ev => { ev.preventDefault(); fecha(); irAba(b.dataset.aba); });
+    root.querySelectorAll('[data-aba]').forEach(b => b.onclick = ev => { ev.preventDefault(); fecha(); if (b.dataset.finsub && window.GID_FIN) window.GID_FIN.ir(b.dataset.finsub); irAba(b.dataset.aba); });
     root.querySelectorAll('[data-href]').forEach(b => b.onclick = () => { location.href = b.dataset.href; });
     root.querySelectorAll('[data-ir]').forEach(b => b.onclick = () => { fecha(); if (b.dataset.tab && dshTab !== b.dataset.tab) dshIrTab(b.dataset.tab);
       const el = document.querySelector(b.dataset.ir); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
@@ -2620,7 +2620,7 @@
     const vInf = !recursosOff.includes('infantil') && (souAdmin || perms.has('infantil') || funcoes.has('kids'));
     const vMid = podeCentral(), kEmb = vInf && pode('infantil'); // 1.44: Líder do Kids / admin veem o Painel do Kids no Início
     const hj = hojeISO(), ontem = new Date(Date.now() - 864e5).toISOString(), agoraD = new Date();
-    const [cels, pes, encs, integ, ora, peds, disc, ag, env, errs, cuid, sU, sP, cav, anis, tst, escA, acR] = await Promise.all([
+    const [cels, pes, encs, integ, ora, peds, disc, ag, env, errs, cuid, sU, sP, cav, anis, tst, escA, acR, finA] = await Promise.all([
       pastoral && !recursosOff.includes('celulas') ? dSeg(sb.from('celulas').select('id,nome,lider_id,horarios,dia_semana,hora').eq('ativo', true)) : null,
       pastoral ? dSeg(sb.rpc('membros_para_celula')) : null,
       pastoral && !recursosOff.includes('celulas') ? dSeg(sb.from('celula_encontros').select('celula_id,data,presentes').gte('data', dMenos(70)).order('data', { ascending: false })) : null,
@@ -2638,7 +2638,8 @@
       pastoral ? dSeg(sb.rpc('aniversariantes')) : null,
       pode('testemunhos') ? dSeg(sb.from('testemunhos').select('id,nome,titulo').eq('status', 'pendente').order('criado_em', { ascending: false }).limit(20)) : null,
       escPode ? dSeg(sb.rpc('esc_alertas')) : null,
-      pastoral && (souAdmin || PF.has('lider') || PF.has('pastor') || PF.has('presidente')) ? dSeg(sb.rpc('acomp_retomar')) : null]);
+      pastoral && (souAdmin || PF.has('lider') || PF.has('pastor') || PF.has('presidente')) ? dSeg(sb.rpc('acomp_retomar')) : null,
+      finPode() && (souAdmin || perms.has('fin_lancar') || perms.has('fin_gerir')) ? dSeg(sb.rpc('fin_pagar_alertas')) : null]); // 1.66
     const infL = sU && sU[0] ? await dSeg(sb.rpc('infantil_lista', { p_sessao: sU[0].id })) : null;
     if (!$(box.id)) return; // saiu da tela enquanto carregava
 
@@ -2728,6 +2729,15 @@
     // 1.57 · "me lembrar de retomar" (anotações do Acompanhamento) que venceram
     if (acR && acR.length) A('acret', 'hoje', 'clock', acR.length === 1 ? `Retomar contato com ${esc(String(acR[0].nome).split(' ')[0])}` : acR.length + ' contatos para retomar', 'Você marcou um lembrete no Acompanhamento', acR.map(x => x.membro_id + x.retomar_em).join(),
       [B('Abrir acompanhamento', acR.length === 1 ? `data-aba="acomp" data-acp="${acR[0].membro_id}"` : 'data-aba="acomp" data-acfil="retomar"', 1)], acR.map(x => [new Date(x.retomar_em + 'T12:00:00').toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }), esc(x.nome), x.membro_id]));
+    // 1.66 · contas a pagar vencidas, que vencem em 7 dias e contas fixas do mês ainda não lançadas
+    if (finA) {
+      const R$ = v => (+v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }), dd = d => new Date(d + 'T12:00').toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+      const fb = [B('Abrir contas a pagar', 'data-aba="fin" data-finsub="pagar"', 1)], soma = l => R$(l.reduce((a, x) => a + (+x.s || 0), 0));
+      const fl = l => l.map(x => [dd(x.v), `${esc(x.d)} · ${esc(x.f)} · ${R$(x.s)}`]), ven = finA.vencidas || [], prx = finA.proximas || [];
+      if (ven.length) A('finvenc', 'urg', 'alert', ven.length === 1 ? 'Conta vencida: ' + esc(ven[0].d) : ven.length + ' contas vencidas', `${soma(ven)} · ${esc(ven[0].f)}${ven.length > 1 ? ' e outros' : ''}`, ven.map(x => x.id + x.s).join(), fb, fl(ven));
+      if (prx.length) A('finprox', 'hoje', 'fin', prx.length === 1 ? 'Conta a pagar: ' + esc(prx[0].d) : prx.length + ' contas vencem em 7 dias', `${soma(prx)} · a primeira em ${dd(prx[0].v)}`, prx.map(x => x.id + x.s).join(), fb, fl(prx));
+      if (+finA.rec_pend) A('finrec', 'hoje', 'fin', +finA.rec_pend === 1 ? 'Uma conta fixa do mês para lançar' : finA.rec_pend + ' contas fixas do mês para lançar', 'Aluguel, luz, internet… (Contas a pagar → Contas fixas)', 'rec' + new Date().getMonth() + finA.rec_pend, fb);
+    }
     dshAL = AL; alNovos();
     if (so) { if ($('dshAlc')) alPintar(); return; }
     const agoraHtml = alHtml(AL);

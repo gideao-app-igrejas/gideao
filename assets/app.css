@@ -1801,3 +1801,6 @@ body .menutopo a[data-r]::before,body #app > .abas-adm .btn[data-aba]::before,bo
 .diz-anos{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 12px}.diz-tab{width:100%;border-collapse:collapse;font-size:15px}.diz-tab th,.diz-tab td{padding:9px 6px;border-bottom:1px solid var(--lin);text-align:left}
 .diz-tab th{font-size:12px;color:var(--mut);text-transform:uppercase}.diz-tab .n{text-align:right;white-space:nowrap}.diz-tab tr.tot td{border-bottom:0}
 @media(max-width:720px){.fin-entl{grid-template-columns:1fr 1fr}.fin-entl .fin-pes{grid-column:1/-1;order:-1}.fin-entl #cgV{grid-column:1/-1}}
+/* 1.66 · Financeiro etapa 3: contas a pagar */
+.fin-pgl tr[data-pg]{cursor:pointer}.fin-pgl tr[data-pg]:hover td{background:var(--azc)}.fin-pgl tr.venc td:first-child{color:var(--erro);font-weight:700}
+.fin-pgl td:last-child{white-space:nowrap}.fin-bar > .linha-acoes{margin:0}
