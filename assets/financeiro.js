@@ -1,5 +1,6 @@
 // Gideão 1.63 · Financeiro, etapa 1 (base): visão geral, lançamentos em partidas dobradas, plano de contas,
 // caixas e bancos, fundos, fechamento do mês e auditoria. Tudo pelas RPCs fin_* (SQL 48); o banco confere cada regra.
+// 1.65 · etapa 2 (SQL 49): aba Culto (contagem com 2 testemunhas, cartões a receber, dízimos por pessoa, recibo, configurar).
 (function () {
   'use strict';
   let X = null, box = null, E = null, sub = 'geral', mes = null, unidF = '', cache = {};
@@ -8,7 +9,8 @@
   const TIPOS = { A: 'Ativo', P: 'Passivo', L: 'Patrimônio líquido', R: 'Receita', D: 'Despesa' };
   const T_CONTA = { caixa: 'Caixa', banco: 'Banco', aplicacao: 'Aplicação' };
   const ORIG = { manual: 'Manual', culto: 'Culto', transf: 'Transferência', abertura: 'Saldo inicial', estorno: 'Estorno', pagar: 'Contas a pagar', ofx: 'Extrato', fundo: 'Entre fundos' };
-  const AUD_T = { fin_config: 'Configuração', fin_plano: 'Plano de contas', fin_contas: 'Caixa/banco', fin_fundos: 'Fundo', fin_lancamentos: 'Lançamento', fin_periodos: 'Fechamento', fin_reaberturas: 'Reabertura' };
+  const AUD_T = { fin_config: 'Configuração', fin_plano: 'Plano de contas', fin_contas: 'Caixa/banco', fin_fundos: 'Fundo', fin_lancamentos: 'Lançamento', fin_periodos: 'Fechamento', fin_reaberturas: 'Reabertura',
+    fin_rapidos: 'Botão do culto', fin_contagens: 'Contagem do culto', fin_contagem_testemunhas: 'Testemunha', fin_cartao_baixas: 'Baixa de cartão' };
 
   // ---------- dinheiro sem float: texto → "1234.56" e centavos em BigInt ----------
   function valorTxt(t) {
@@ -42,27 +44,28 @@
     box.innerHTML = '<h1>Financeiro</h1><p class="mut">Carregando…</p>';
     try { E = await rpc('fin_estado'); }
     catch (er) { box.innerHTML = `<h1>Financeiro</h1><p class="erro">${faltaSql(er) ? 'Rode o supabase/48_fin_base.sql (e depois o 16) no Supabase.' : 'Não foi possível carregar: ' + e(erro(er))}</p>`; return; }
-    if (!E.nivel) { box.innerHTML = '<h1>Financeiro</h1><p class="mut">Você não tem acesso ao financeiro.</p>'; return; }
-    if (!E.iniciado) return telaIniciar();
+    if (!E.nivel && !E.contar) { box.innerHTML = '<h1>Financeiro</h1><p class="mut">Você não tem acesso ao financeiro.</p>'; return; }
+    if (!E.iniciado) return E.nivel ? telaIniciar() : (box.innerHTML = '<h1>Financeiro</h1><div class="card"><p>O financeiro ainda não foi iniciado nesta igreja. Peça ao tesoureiro geral ou ao admin.</p></div>');
+    if (!E.nivel) sub = 'culto'; // 1.65: quem só conta a oferta vê só a aba Culto
     pintar();
   }
 
   function topo() {
-    const subs = [['geral', 'Visão geral'], ['lanc', 'Lançamentos'], ['plano', 'Plano de contas'], ['contas', 'Caixas e bancos'], ['fundos', 'Fundos'], ['fech', 'Fechamento']];
-    if (X.souAdmin || !X.unidGestor) subs.push(['aud', 'Auditoria']);
-    const comMes = ['geral', 'lanc'].includes(sub);
+    const subs = !E.nivel ? [['culto', 'Culto']] : [['geral', 'Visão geral'], ['culto', 'Culto'], ['lanc', 'Lançamentos'], ['plano', 'Plano de contas'], ['contas', 'Caixas e bancos'], ['fundos', 'Fundos'], ['fech', 'Fechamento']];
+    if (E.nivel && (X.souAdmin || !X.unidGestor)) subs.push(['aud', 'Auditoria']);
+    const comMes = ['geral', 'lanc'].includes(sub) || (sub === 'culto' && cuSub === 'lista' && !CG);
     const selU = X.multi && !X.unidGestor && comMes ? `<select id="finU" class="fin-sel" aria-label="Unidade"><option value="">Igreja toda</option>${X.unidades.filter(u => u.ativo !== false).map(u => `<option value="${u.id}" ${u.id === unidF ? 'selected' : ''}>${e(u.nome)}</option>`).join('')}</select>` : '';
-    return `<div class="fin-hd"><div><h1>Financeiro</h1><p class="mut">${E.nivel >= 3 ? 'Tesouraria' : E.nivel === 2 ? 'Lançamentos' : 'Consulta'}${X.unidGestor ? ' · ' + e(nomeU(X.unidGestor)) : ''} · corte em ${dBR(E.data_corte)}</p></div>
+    return `<div class="fin-hd"><div><h1>Financeiro</h1><p class="mut">${E.nivel >= 3 ? 'Tesouraria' : E.nivel === 2 ? 'Lançamentos' : E.nivel ? 'Consulta' : 'Contagem do culto'}${X.unidGestor ? ' · ' + e(nomeU(X.unidGestor)) : ''} · corte em ${dBR(E.data_corte)}</p></div>
       ${comMes ? `<div class="fin-mes"><button type="button" class="btn peq" data-fmes="-1" aria-label="Mês anterior">${ic('esq')}</button><b>${mesTitM(mes)}</b><button type="button" class="btn peq" data-fmes="1" aria-label="Próximo mês" ${mes >= E.hoje.slice(0, 8) + '01' ? 'disabled' : ''}>${ic('dir')}</button>${selU}</div>` : ''}</div>
-      <div class="linha-acoes fin-subs">${subs.map(([k, t]) => `<button type="button" class="btn ${sub === k ? 'pri' : ''}" data-fsub="${k}">${t}</button>`).join('')}</div><div id="finCorpo"><p class="mut">Carregando…</p></div>`;
+      <div class="linha-acoes fin-subs" ${subs.length < 2 ? 'style="display:none"' : ''}>${subs.map(([k, t]) => `<button type="button" class="btn ${sub === k ? 'pri' : ''}" data-fsub="${k}">${t}</button>`).join('')}</div><div id="finCorpo"><p class="mut">Carregando…</p></div>`;
   }
 
   function pintar() {
     box.innerHTML = topo();
-    box.querySelectorAll('[data-fsub]').forEach(b => b.onclick = () => { sub = b.dataset.fsub; pintar(); });
+    box.querySelectorAll('[data-fsub]').forEach(b => b.onclick = () => { sub = b.dataset.fsub; if (sub === 'culto') { cuSub = 'lista'; CG = null; } pintar(); });
     box.querySelectorAll('[data-fmes]').forEach(b => b.onclick = () => { mes = mesMais(mes, +b.dataset.fmes); pintar(); });
     if ($('finU')) $('finU').onchange = () => { unidF = $('finU').value; pintar(); };
-    const f = { geral: telaGeral, lanc: telaLanc, plano: telaPlano, contas: telaContas, fundos: telaFundos, fech: telaFech, aud: telaAud }[sub] || telaGeral;
+    const f = { geral: telaGeral, lanc: telaLanc, plano: telaPlano, contas: telaContas, fundos: telaFundos, fech: telaFech, aud: telaAud, culto: telaCulto }[sub] || telaGeral;
     f().catch(er => { const c = $('finCorpo'); if (c) c.innerHTML = `<p class="erro">${e(erro(er))}</p>`; });
   }
   const corpo = h => { const c = $('finCorpo'); if (c) c.innerHTML = h; return c; };
@@ -423,12 +426,307 @@
     const ACAO = { insert: 'criou', update: 'alterou', delete: 'excluiu' };
     const dif = a => { if (a.acao !== 'update' || !a.antes || !a.depois) return ''; return Object.keys(a.depois).filter(k => JSON.stringify(a.antes[k]) !== JSON.stringify(a.depois[k]))
       .map(k => `${e(k)}: ${e(JSON.stringify(a.antes[k]))} → ${e(JSON.stringify(a.depois[k]))}`).join('<br>'); };
-    const nome = a => { const r = a.depois || a.antes || {}; return r.numero ? 'nº ' + r.numero : r.codigo ? r.codigo + ' ' + (r.nome || '') : r.nome || (r.competencia ? mesTit(r.competencia) : ''); };
+    const nome = a => { const r = a.depois || a.antes || {}; return r.numero ? 'nº ' + r.numero : r.culto ? r.culto + ' · ' + dBR(r.data) : r.codigo ? r.codigo + ' ' + (r.nome || '') : r.nome || (r.competencia ? mesTit(r.competencia) : ''); };
     const c = corpo(`<p class="mut" style="margin-top:0">Tudo o que muda no financeiro fica aqui. Ninguém apaga.</p>
       ${A.length ? `<div class="fin-tab"><table><thead><tr><th>Quando</th><th>Quem</th><th>O quê</th></tr></thead><tbody>${A.map(a => `<tr><td data-l="Quando">${new Date(a.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</td><td data-l="Quem">${e(a.quem || 'sistema')}</td>
         <td data-l="O quê"><b>${ACAO[a.acao] || e(a.acao)}</b> ${e(AUD_T[a.tabela] || a.tabela)} <span class="mut">${e(nome(a))}</span>${dif(a) ? `<br><small class="mut fin-dif">${dif(a)}</small>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="mut">Nada registrado.</p>'}
       <div class="linha-acoes">${audPag ? '<button type="button" class="btn peq" data-fpag="-1">Mais novos</button>' : ''}${A.length === 50 ? '<button type="button" class="btn peq" data-fpag="1">Mais antigos</button>' : ''}</div>`);
     c.querySelectorAll('[data-fpag]').forEach(b => b.onclick = () => { audPag = Math.max(0, audPag + +b.dataset.fpag); telaAud(); });
+  }
+
+  // ================= 1.65 · Culto: contagem com 2 testemunhas, cartões a receber, dízimos (SQL 49) =================
+  let cuSub = 'lista', CU = null, CG = null, cgEdit = -1, ent = null;
+  const FORMAS = { dinheiro: 'Dinheiro', pix: 'PIX', debito: 'Débito', credito: 'Crédito' };
+  const CEDS = ['200', '100', '50', '20', '10', '5', '2', '1', '0.50', '0.25', '0.10', '0.05'];
+  const v2 = n => (+n || 0).toFixed(2); // número do banco → "12.30"
+  const cnpjF = c => (c || '').replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
+  const cuCorpo = h => { const c = $('cuCorpo'); if (c) c.innerHTML = h; return c; };
+
+  async function telaCulto() {
+    CU = await rpc('fin_culto_dados', { p_mes: mes });
+    if (CG) return cgEditar();
+    const tabs = [['lista', 'Contagens']];
+    if (CU.nivel >= 2) tabs.push(['cartoes', 'Cartões a receber'], ['dizimos', 'Dízimos por pessoa']);
+    if (CU.nivel >= 3) tabs.push(['config', 'Configurar']);
+    if (!tabs.some(t => t[0] === cuSub)) cuSub = 'lista';
+    corpo(`${tabs.length > 1 ? `<div class="linha-acoes fin-cus">${tabs.map(([k, t]) => `<button type="button" class="btn peq ${cuSub === k ? 'pri' : ''}" data-cus="${k}">${t}</button>`).join('')}</div>` : ''}<div id="cuCorpo"><p class="mut">Carregando…</p></div>`);
+    box.querySelectorAll('[data-cus]').forEach(b => b.onclick = () => { cuSub = b.dataset.cus; pintar(); });
+    await ({ lista: cuLista, cartoes: cuCartoes, dizimos: cuDizimos, config: cuConfig }[cuSub])();
+  }
+
+  // ---------- lista de contagens ----------
+  function cuLista() {
+    const L = CU.lista, semCfg = !CU.rapidos.some(r => r.ativo);
+    const espera = L.filter(k => k.status === 'aguardando' && k.testemunhas.some(t => t.eu && !t.ok));
+    const card = k => { const ok = k.testemunhas.filter(t => t.ok).length, eu = espera.includes(k);
+      const st = k.status === 'lancada' ? (k.estornado ? '<span class="pill fin-estp">estornada</span>' : `<span class="pill fin-okp">lançada nº ${k.numero}</span>`)
+        : k.status === 'aguardando' ? `<span class="pill fin-esp">${eu ? 'confira' : 'testemunhas ' + ok + '/2'}</span>` : '<span class="pill">rascunho</span>';
+      return `<button type="button" class="card fin-cg ${eu ? 'eu' : ''}" data-cg="${k.id}"><span class="fin-cg-t"><b>${e(k.culto)}</b>${st}</span>
+        <small class="mut">${dBR(k.data)}${X.multi ? ' · ' + e(nomeU(k.unidade_id)) : ''} · contou ${e(k.contou || '—')}</small>
+        <span class="fin-cg-f">${Object.keys(FORMAS).filter(f => +k.formas[f]).map(f => `<span>${FORMAS[f]} ${brl(k.formas[f])}</span>`).join('')}</span>
+        <b class="fin-cg-v">${brl(k.total)}</b>${k.devolvida && k.status === 'rascunho' ? `<small class="fin-dev">Devolvida: ${e(k.devolvida)}</small>` : ''}</button>`; };
+    const c = cuCorpo(`${espera.length ? `<p class="fin-aviso">${espera.length > 1 ? espera.length + ' contagens esperam' : 'Uma contagem espera'} a sua conferência como testemunha.</p>` : ''}
+      <div class="fin-bar"><span class="mut">Quem contou fecha a contagem e 2 testemunhas conferem no próprio celular. Na 2ª confirmação vira um lançamento.</span>
+        ${CU.contar ? `<button type="button" class="btn pri" id="cgNova" ${semCfg ? 'disabled' : ''}>${ic('mais')} Nova contagem</button>` : ''}</div>
+      ${semCfg ? `<p class="fin-aviso">${CU.nivel >= 3 ? 'Antes da primeira contagem, configure os botões (Dízimo, Oferta…) na aba Configurar.' : 'O tesoureiro ainda não configurou os botões do culto (Dízimo, Oferta…).'}</p>` : ''}
+      ${L.length ? `<div class="fin-cards">${espera.concat(L.filter(k => !espera.includes(k))).map(card).join('')}</div>` : `<p class="mut">Nenhuma contagem em ${mesTit(mes)}.</p>`}`);
+    if ($('cgNova')) $('cgNova').onclick = () => {
+      const u = X.unidGestor || unidF || null, pri = t => (CU.contas.find(x => x.tipo === t && x.unidade_id === u) || CU.contas.find(x => x.tipo === t && !x.unidade_id) || {}).id || null;
+      CG = { id: null, unidade_id: u, data: CU.hoje, culto: '', evento_id: null, caixa_id: pri('caixa'), banco_id: pri('banco'), obs: '', itens: [], cedulas: {}, devolvida: null };
+      cgEdit = -1; ent = null; cgEditar();
+    };
+    c.querySelectorAll('[data-cg]').forEach(b => b.onclick = () => cgAbrir(b.dataset.cg));
+  }
+
+  async function cgAbrir(id) {
+    let v; try { v = await rpc('fin_contagem_ver', { p_id: id }); } catch (er) { return alert(erro(er)); }
+    if (v.status === 'rascunho' && CU.contar && (v.minha || CU.nivel >= 2)) {
+      CG = { id: v.id, unidade_id: v.unidade_id, data: v.data, culto: v.culto, evento_id: v.evento_id, caixa_id: v.caixa_id, banco_id: v.banco_id, obs: v.obs || '', devolvida: v.devolvida,
+        itens: v.itens.map(i => ({ rapido_id: i.rapido_id, forma: i.forma, valor: v2(i.valor), membro_id: i.membro_id, membro: i.membro })),
+        cedulas: Object.fromEntries(v.cedulas.map(c => [v2(c.valor).replace(/\.00$/, ''), String(c.qtd)])) };
+      cgEdit = -1; ent = null; return cgEditar();
+    }
+    cgVer(v);
+  }
+
+  // ---------- editar a contagem (rascunho) ----------
+  function cgEditar() {
+    const rap = CU.rapidos.filter(r => r.ativo), nomeR = id => (CU.rapidos.find(r => r.id === id) || {}).nome || '?';
+    if (!ent) ent = { r: (rap[0] || {}).id, f: 'dinheiro', membro: null };
+    const u = () => CG.unidade_id, cts = t => CU.contas.filter(c => c.tipo === t && (!c.unidade_id || c.unidade_id === u()));
+    const evs = CU.eventos.filter(v => !v.unidade_id || !u() || v.unidade_id === u());
+    const optC = t => `<option value="">${t === 'caixa' ? 'Sem dinheiro' : 'Sem PIX'}</option>` + cts(t).map(c => `<option value="${c.id}" ${(t === 'caixa' ? CG.caixa_id : CG.banco_id) === c.id ? 'selected' : ''}>${e(c.nome)}</option>`).join('');
+    const selU = X.multi && !X.unidGestor ? `<div><label for="cgU">Unidade</label><select id="cgU"><option value="">Igreja toda</option>${X.unidades.filter(x => x.ativo !== false).map(x => `<option value="${x.id}" ${x.id === CG.unidade_id ? 'selected' : ''}>${e(x.nome)}</option>`).join('')}</select></div>` : '';
+    corpo(`<div class="fin-cgh"><button type="button" class="btn peq" id="cgVolta" aria-label="Voltar">${ic('esq')}</button><h2>${CG.id ? 'Contagem do culto' : 'Nova contagem'}</h2></div>
+      ${CG.devolvida ? `<p class="fin-aviso neg"><b>A testemunha devolveu:</b> ${e(CG.devolvida)}</p>` : ''}
+      <div class="grade fin-g">
+        ${evs.length ? `<div><label for="cgEv">Culto</label><select id="cgEv">${evs.map(v => `<option value="${v.id}" ${CG.evento_id === v.id ? 'selected' : ''}>${e(v.nome)} · ${new Date(v.inicio).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })}</option>`).join('')}<option value="" ${CG.evento_id ? '' : 'selected'}>Outro (digitar)</option></select></div>` : ''}
+        <div id="cgNomeW" ${evs.length && CG.evento_id ? 'hidden' : ''}><label for="cgNome">Nome do culto</label><input id="cgNome" maxlength="80" value="${e(CG.evento_id ? '' : CG.culto)}" placeholder="Ex.: Culto de domingo à noite"></div>
+        <div><label for="cgD">Data</label><input type="date" id="cgD" value="${CG.data}" min="${CU.data_corte}" max="${CU.hoje}"></div>${selU}
+        <div><label for="cgCx">Dinheiro fica no</label><select id="cgCx">${optC('caixa')}</select></div><div><label for="cgBc">PIX cai no</label><select id="cgBc">${optC('banco')}</select></div></div>
+      <section class="card fin-ent"><div class="fin-chips" role="group" aria-label="Tipo">${rap.map(r => `<button type="button" class="${ent.r === r.id ? 'on' : ''}" data-cgr="${r.id}">${e(r.nome)}</button>`).join('')}</div>
+        <div class="fin-chips peq" role="group" aria-label="Forma">${Object.entries(FORMAS).map(([k, t]) => `<button type="button" class="${ent.f === k ? 'on' : ''}" data-cgf="${k}">${t}</button>`).join('')}</div>
+        <div class="fin-entl"><input id="cgV" inputmode="decimal" placeholder="Valor (0,00)" autocomplete="off"><div id="cgPw" class="fin-pes"></div>
+          <button type="button" class="btn pri" id="cgAdd">${cgEdit >= 0 ? 'Salvar linha' : ic('mais') + ' Adicionar'}</button>${cgEdit >= 0 ? '<button type="button" class="btn" id="cgAddC">Cancelar</button>' : ''}</div><p class="erro" id="cgEntErro"></p></section>
+      <div id="cgItens"></div>
+      <details class="card fin-cedw" ${Object.values(CG.cedulas).some(q => +q) ? 'open' : ''}><summary>Cédulas e moedas <span class="mut">(opcional: confere o dinheiro)</span></summary>
+        <div class="fin-ced">${CEDS.map(c => `<label><span>${brl(c)}</span><input data-ced="${c.replace(/\.00$/, '')}" inputmode="numeric" value="${e(CG.cedulas[c.replace(/\.00$/, '')] || '')}" placeholder="0"></label>`).join('')}</div><p id="cgCedS" class="mut"></p></details>
+      <label for="cgObs">Observação</label><input id="cgObs" maxlength="300" value="${e(CG.obs)}" placeholder="Opcional">
+      <p class="erro" id="cgErro"></p>
+      <div class="linha-acoes"><button type="button" class="btn pri" id="cgFechar">Fechar e chamar testemunhas</button><button type="button" class="btn" id="cgSalvar">Salvar rascunho</button>${CG.id ? '<button type="button" class="btn perigo" id="cgExc">Excluir</button>' : ''}</div>`);
+    const lerCab = () => { CG.data = $('cgD').value; CG.caixa_id = $('cgCx').value || null; CG.banco_id = $('cgBc').value || null; CG.obs = $('cgObs').value;
+      CG.evento_id = $('cgEv') ? $('cgEv').value || null : null; CG.culto = CG.evento_id ? (evs.find(v => v.id === CG.evento_id) || {}).nome || '' : $('cgNome').value.trim(); };
+    if ($('cgEv')) $('cgEv').onchange = () => { $('cgNomeW').hidden = !!$('cgEv').value; if (!$('cgEv').value) $('cgNome').focus(); };
+    if ($('cgU')) $('cgU').onchange = () => { lerCab(); CG.unidade_id = $('cgU').value || null; CG.caixa_id = CG.banco_id = null; cgEditar(); };
+    $('cgVolta').onclick = () => { if (CG.itens.length && !CG.id && !confirm('Sair sem salvar a contagem?')) return; CG = null; pintar(); };
+    // entrada rápida
+    const pintaPes = () => { const r = CU.rapidos.find(x => x.id === ent.r), w = $('cgPw');
+      if (!r || !r.pede_membro) { ent.membro = null; w.innerHTML = ''; return; }
+      w.innerHTML = ent.membro ? `<span class="fin-pesn">${e(ent.membro.nome)} <button type="button" id="cgPx" aria-label="Tirar pessoa">×</button></span>`
+        : `<input id="cgP" placeholder="Quem deu? (opcional)" autocomplete="off"><div id="cgPr" class="fin-pesr"></div>`;
+      if ($('cgPx')) $('cgPx').onclick = () => { ent.membro = null; pintaPes(); };
+      if ($('cgP')) { let t; $('cgP').oninput = () => { clearTimeout(t); const q = $('cgP').value.trim(); if (q.length < 2) return ($('cgPr').innerHTML = '');
+        t = setTimeout(async () => { let L = []; try { L = await rpc('fin_membros_busca', { p_txt: q }); } catch (x) { /* sem lista */ }
+          if (!$('cgPr')) return; $('cgPr').innerHTML = L.length ? L.map(p => `<button type="button" data-pid="${p.id}">${e(p.nome)}</button>`).join('') : '<small class="mut">Ninguém com esse nome.</small>';
+          $('cgPr').querySelectorAll('[data-pid]').forEach(b => b.onclick = () => { ent.membro = { id: b.dataset.pid, nome: b.textContent }; pintaPes(); $('cgV').focus(); }); }, 300); }; }
+    };
+    box.querySelectorAll('[data-cgr]').forEach(b => b.onclick = () => { ent.r = b.dataset.cgr; box.querySelectorAll('[data-cgr]').forEach(x => x.classList.toggle('on', x === b)); pintaPes(); $('cgV').focus(); });
+    box.querySelectorAll('[data-cgf]').forEach(b => b.onclick = () => { ent.f = b.dataset.cgf; box.querySelectorAll('[data-cgf]').forEach(x => x.classList.toggle('on', x === b)); $('cgV').focus(); });
+    const add = () => { const v = valorTxt($('cgV').value); if (!v) return ($('cgEntErro').textContent = 'Informe o valor (ex.: 50,00).');
+      if (!ent.r) return ($('cgEntErro').textContent = 'Escolha Dízimo, Oferta…');
+      const it = { rapido_id: ent.r, forma: ent.f, valor: v, membro_id: ent.membro ? ent.membro.id : null, membro: ent.membro ? ent.membro.nome : null };
+      if (cgEdit >= 0) { CG.itens[cgEdit] = it; cgEdit = -1; lerCab(); ent.membro = null; return cgEditar(); }
+      CG.itens.push(it); $('cgV').value = ''; $('cgEntErro').textContent = ''; ent.membro = null; pintaPes(); pintaItens(); $('cgV').focus(); };
+    $('cgAdd').onclick = add; $('cgV').onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); add(); } };
+    if ($('cgAddC')) $('cgAddC').onclick = () => { cgEdit = -1; lerCab(); ent.membro = null; cgEditar(); };
+    if (cgEdit >= 0) { const it = CG.itens[cgEdit]; $('cgV').value = it.valor.replace('.', ','); }
+    pintaPes();
+    // itens e totais
+    const din = () => CG.itens.filter(i => i.forma === 'dinheiro').reduce((a, i) => a + cent(i.valor), 0n);
+    const somaCed = () => CEDS.reduce((a, c) => a + cent(c) * BigInt(parseInt(CG.cedulas[c.replace(/\.00$/, '')] || '0', 10) || 0), 0n);
+    const pintaCed = () => { const s = somaCed(), d = din(); $('cgCedS').innerHTML = s ? `Cédulas e moedas: <b>${brlC(s)}</b> · dinheiro lançado: <b>${brlC(d)}</b> ${s === d ? '<b class="fin-okt">confere</b>' : `<b class="neg">diferença ${brlC(s - d)}</b>`}` : 'Preencha a quantidade de cada cédula e moeda para conferir o dinheiro.'; };
+    box.querySelectorAll('[data-ced]').forEach(i => i.oninput = () => { i.value = i.value.replace(/\D/g, '').slice(0, 6); CG.cedulas[i.dataset.ced] = i.value; pintaCed(); });
+    function pintaItens() {
+      const I = CG.itens, tot = I.reduce((a, i) => a + cent(i.valor), 0n);
+      const porR = {}, porF = {}; I.forEach(i => { const n = nomeR(i.rapido_id); porR[n] = (porR[n] || 0n) + cent(i.valor); porF[i.forma] = (porF[i.forma] || 0n) + cent(i.valor); });
+      $('cgItens').innerHTML = I.length ? `<div class="fin-tot"><div><span>Total</span><b>${brlC(tot)}</b></div>${Object.entries(porR).map(([n, v]) => `<div><span>${e(n)}</span><b>${brlC(v)}</b></div>`).join('')}${Object.keys(FORMAS).filter(f => porF[f]).map(f => `<div class="f"><span>${FORMAS[f]}</span><b>${brlC(porF[f])}</b></div>`).join('')}</div>
+        <div class="fin-tab"><table><thead><tr><th>#</th><th>Tipo</th><th>Forma</th><th>Pessoa</th><th class="n">Valor</th><th></th></tr></thead><tbody>${I.map((i, n) => `<tr class="${n === cgEdit ? 'fin-edit' : ''}"><td data-l="#">${n + 1}</td><td data-l="Tipo">${e(nomeR(i.rapido_id))}</td><td data-l="Forma">${FORMAS[i.forma]}</td><td data-l="Pessoa">${e(i.membro || '—')}</td><td data-l="Valor" class="n">${brlC(cent(i.valor))}</td>
+          <td class="fin-acs"><button type="button" class="btn peq" data-cged="${n}">Editar</button><button type="button" class="btn peq perigo" data-cgdel="${n}">Excluir</button></td></tr>`).reverse().join('')}</tbody></table></div>`
+        : '<p class="mut">Escolha o tipo e a forma, digite o valor e tecle Enter. Repita para cada envelope ou oferta.</p>';
+      $('cgItens').querySelectorAll('[data-cgdel]').forEach(b => b.onclick = () => { const n = +b.dataset.cgdel; if (!confirm(`Excluir a linha ${n + 1} (${brlC(cent(CG.itens[n].valor))})?`)) return; CG.itens.splice(n, 1); if (cgEdit === n) cgEdit = -1; lerCab(); cgEditar(); });
+      $('cgItens').querySelectorAll('[data-cged]').forEach(b => b.onclick = () => { cgEdit = +b.dataset.cged; const it = CG.itens[cgEdit]; ent = { r: it.rapido_id, f: it.forma, membro: it.membro_id ? { id: it.membro_id, nome: it.membro } : null }; lerCab(); cgEditar(); });
+      pintaCed();
+    }
+    pintaItens();
+    const salvar = async () => { lerCab();
+      const id = await rpc('fin_contagem_salvar', { p_id: CG.id, p_unidade: CG.unidade_id, p_data: CG.data, p_culto: CG.culto, p_evento: CG.evento_id, p_caixa: CG.caixa_id, p_banco: CG.banco_id, p_obs: CG.obs,
+        p_itens: CG.itens.map(i => ({ rapido_id: i.rapido_id, forma: i.forma, valor: i.valor, membro_id: i.membro_id })),
+        p_cedulas: Object.entries(CG.cedulas).filter(([, q]) => +q).map(([c, q]) => ({ valor: +c, qtd: +q })) });
+      CG.id = id; return id; };
+    const trava = (b, ok) => { ['cgSalvar', 'cgFechar', 'cgExc'].forEach(k => { if ($(k)) $(k).disabled = !ok; }); };
+    $('cgSalvar').onclick = async () => { trava(0, false); try { await salvar(); CG = null; recarregar('Rascunho salvo ✓'); } catch (er) { trava(0, true); $('cgErro').textContent = erro(er); } };
+    $('cgFechar').onclick = async () => {
+      if (cgEdit >= 0) return ($('cgErro').textContent = 'Termine de editar a linha antes.');
+      if (!CG.itens.length) return ($('cgErro').textContent = 'A contagem está vazia.');
+      trava(0, false); let T;
+      try { await salvar(); T = await rpc('fin_testemunhas_opcoes'); } catch (er) { trava(0, true); return ($('cgErro').textContent = erro(er)); }
+      trava(0, true);
+      if (T.length < 2) return ($('cgErro').textContent = 'Faltam pessoas com a permissão “Contar a oferta do culto” para serem testemunhas (precisa de 2). O rascunho foi salvo.');
+      X.abrirModal(`<h2>Quem vai conferir?</h2><p class="mut">Escolha 2 testemunhas. Elas conferem no próprio celular (Financeiro → Culto) e confirmam. Quem contou não pode ser testemunha.</p>
+        <div class="fin-tst">${T.map(p => `<label class="fin-chk"><input type="checkbox" value="${p.id}"> ${e(p.nome)}</label>`).join('')}</div><p class="erro" id="tsErro"></p>
+        <div class="linha-acoes"><button type="button" class="btn pri" id="tsOk">Fechar a contagem</button><button type="button" class="btn" id="tsCanc">Cancelar</button></div>`);
+      const cks = [...document.querySelectorAll('.fin-tst input')];
+      cks.forEach(c => c.onchange = () => { const n = cks.filter(x => x.checked).length; cks.forEach(x => { if (!x.checked) x.disabled = n >= 2; }); });
+      $('tsCanc').onclick = X.fecharModal;
+      $('tsOk').onclick = async () => { const ids = cks.filter(x => x.checked).map(x => x.value); if (ids.length !== 2) return ($('tsErro').textContent = 'Marque 2 pessoas.');
+        $('tsOk').disabled = true;
+        try { await rpc('fin_contagem_fechar', { p_id: CG.id, p_testemunhas: ids }); CG = null; recarregar('Contagem fechada ✓ Agora as testemunhas conferem.'); }
+        catch (er) { $('tsOk').disabled = false; $('tsErro').textContent = erro(er); } };
+    };
+    if ($('cgExc')) $('cgExc').onclick = async () => { if (!confirm('Excluir esta contagem?')) return;
+      try { await rpc('fin_contagem_excluir', { p_id: CG.id }); CG = null; recarregar('Contagem excluída ✓'); } catch (er) { $('cgErro').textContent = erro(er); } };
+  }
+
+  // ---------- ver / conferir (testemunha) / boletim ----------
+  function boletimHtml(v) {
+    const porRF = {}; v.itens.forEach(i => { porRF[i.rapido] = porRF[i.rapido] || {}; porRF[i.rapido][i.forma] = (porRF[i.rapido][i.forma] || 0n) + cent(v2(i.valor)); });
+    const fs = Object.keys(FORMAS).filter(f => v.itens.some(i => i.forma === f)), tot = v.itens.reduce((a, i) => a + cent(v2(i.valor)), 0n);
+    const somaF = f => Object.values(porRF).reduce((a, r) => a + (r[f] || 0n), 0n);
+    return `<div class="fin-tab"><table><thead><tr><th>Tipo</th>${fs.map(f => `<th class="n">${FORMAS[f]}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>
+        ${Object.entries(porRF).map(([n, r]) => `<tr><td data-l="Tipo"><b>${e(n)}</b></td>${fs.map(f => `<td data-l="${FORMAS[f]}" class="n">${r[f] ? brlC(r[f]) : '—'}</td>`).join('')}<td data-l="Total" class="n"><b>${brlC(Object.values(r).reduce((a, x) => a + x, 0n))}</b></td></tr>`).join('')}
+        <tr class="fin-trt"><td data-l="Tipo"><b>Total</b></td>${fs.map(f => `<td data-l="${FORMAS[f]}" class="n"><b>${brlC(somaF(f))}</b></td>`).join('')}<td data-l="Total" class="n"><b>${brlC(tot)}</b></td></tr></tbody></table></div>
+      <h3 class="fin-h3">Lançamentos (${v.itens.length})</h3><div class="fin-tab"><table><thead><tr><th>#</th><th>Tipo</th><th>Forma</th>${v.nomes ? '<th>Pessoa</th>' : ''}<th class="n">Valor</th></tr></thead><tbody>
+        ${v.itens.map((i, n) => `<tr><td data-l="#">${n + 1}</td><td data-l="Tipo">${e(i.rapido)}</td><td data-l="Forma">${FORMAS[i.forma]}</td>${v.nomes ? `<td data-l="Pessoa">${e(i.membro || '—')}</td>` : ''}<td data-l="Valor" class="n">${brlC(cent(v2(i.valor)))}</td></tr>`).join('')}</tbody></table></div>
+      ${v.nomes ? '' : '<p class="mut fin-nota">Quem deu cada dízimo só aparece para o tesoureiro.</p>'}
+      ${v.cedulas.length ? `<h3 class="fin-h3">Cédulas e moedas</h3><p class="fin-cedv">${v.cedulas.map(c => `<span>${c.qtd} × ${brl(c.valor)}</span>`).join('')}</p>` : ''}
+      ${v.obs ? `<p><b>Observação:</b> ${e(v.obs)}</p>` : ''}`;
+  }
+
+  function cgVer(v) {
+    const euT = v.testemunhas.find(t => t.eu), conf = v.status === 'aguardando' && euT && !euT.ok;
+    const podeMexer = v.status !== 'lancada' && CU.contar && (v.minha || CU.nivel >= 2);
+    const st = v.status === 'lancada' ? `lançada nº ${v.numero}${v.estornado ? ' (estornada)' : ''}` : v.status === 'aguardando' ? 'aguardando as testemunhas' : 'rascunho';
+    corpo(`<div class="fin-cgh"><button type="button" class="btn peq" id="cgVolta" aria-label="Voltar">${ic('esq')}</button><h2>${e(v.culto)}</h2></div>
+      <p class="mut">${dBR(v.data)}${X.multi ? ' · ' + e(nomeU(v.unidade_id)) : ''} · contou ${e(v.contou || '—')} · ${st}${v.caixa ? ' · dinheiro no ' + e(v.caixa) : ''}${v.banco ? ' · PIX no ' + e(v.banco) : ''}</p>
+      ${conf ? `<p class="fin-aviso"><b>Você é testemunha.</b>&nbsp;Confira o dinheiro e os comprovantes com esta lista antes de confirmar.</p>` : ''}
+      ${boletimHtml(v)}
+      <h3 class="fin-h3">Testemunhas</h3><div class="fin-tsv">${v.testemunhas.length ? v.testemunhas.map(t => `<span class="pill ${t.ok ? 'fin-okp' : 'fin-esp'}">${e(t.nome)} · ${t.ok ? 'conferiu' : 'falta conferir'}</span>`).join('') : '<span class="mut">Ainda não escolhidas.</span>'}</div>
+      <div id="cgDev"></div><p class="erro" id="cgErro"></p>
+      <div class="linha-acoes">${conf ? '<button type="button" class="btn pri" id="cgConf">Confere: confirmar</button><button type="button" class="btn perigo" id="cgNao">Não confere</button>' : ''}
+        ${v.status === 'aguardando' && podeMexer ? '<button type="button" class="btn" id="cgPuxa">Voltar para rascunho</button>' : ''}
+        ${podeMexer ? '<button type="button" class="btn perigo" id="cgExc">Excluir</button>' : ''}
+        ${v.lancamento_id && E.nivel ? `<button type="button" class="btn" id="cgLanc">Ver lançamento nº ${v.numero}</button>` : ''}
+        <button type="button" class="btn" id="cgImp">Imprimir boletim</button></div>`);
+    const ok = msg => { CG = null; recarregar(msg); }, falha = er => ($('cgErro').textContent = erro(er));
+    $('cgVolta').onclick = () => pintar();
+    $('cgImp').onclick = () => imprimir(`Boletim do culto · ${v.culto}`, `<h1>Boletim do culto</h1><p><b>${e(v.culto)}</b> · ${dBR(v.data)}${X.multi ? ' · ' + e(nomeU(v.unidade_id)) : ''} · contou ${e(v.contou || '—')} · ${st}</p>${boletimHtml(v)}
+      <p>Testemunhas: ${v.testemunhas.map(t => `${e(t.nome)} ${t.ok ? '(conferiu em ' + new Date(t.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) + ')' : '(falta conferir)'}`).join(' · ') || '—'}</p>
+      <div class="ass"><span>Quem contou</span><span>Testemunha</span><span>Testemunha</span></div>`);
+    if ($('cgLanc')) $('cgLanc').onclick = () => verLanc(v.lancamento_id);
+    if ($('cgConf')) $('cgConf').onclick = async () => { $('cgConf').disabled = true;
+      try { const r = await rpc('fin_contagem_confirmar', { p_id: v.id }); ok(r.status === 'lancada' ? `Confirmado ✓ Lançado com o nº ${r.numero}.` : 'Confirmado ✓ Falta a outra testemunha.'); } catch (er) { $('cgConf').disabled = false; falha(er); } };
+    if ($('cgNao')) $('cgNao').onclick = () => { $('cgDev').innerHTML = `<div class="card fin-sub"><label for="cgMot">O que não confere?</label><input id="cgMot" maxlength="200" placeholder="Ex.: o dinheiro tem R$ 10,00 a menos">
+        <button type="button" class="btn perigo" id="cgMotOk" style="margin-top:8px">Devolver para quem contou</button></div>`; $('cgMot').focus();
+      $('cgMotOk').onclick = async () => { $('cgMotOk').disabled = true; try { await rpc('fin_contagem_devolver', { p_id: v.id, p_motivo: $('cgMot').value }); ok('Devolvida ✓'); } catch (er) { $('cgMotOk').disabled = false; falha(er); } }; };
+    if ($('cgPuxa')) $('cgPuxa').onclick = async () => { if (!confirm('Voltar para rascunho? As confirmações das testemunhas caem.')) return;
+      try { await rpc('fin_contagem_voltar', { p_id: v.id }); ok('De volta ao rascunho ✓'); } catch (er) { falha(er); } };
+    if ($('cgExc')) $('cgExc').onclick = async () => { if (!confirm('Excluir esta contagem?')) return;
+      try { await rpc('fin_contagem_excluir', { p_id: v.id }); ok('Contagem excluída ✓'); } catch (er) { falha(er); } };
+  }
+
+  function imprimir(tit, html) {
+    const w = window.open('', '_blank'); if (!w) return alert('Libere as janelas (pop-up) para imprimir.');
+    w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${e(tit)}</title><style>body{font:14px/1.45 system-ui,sans-serif;color:#17233E;margin:28px}h1{font-size:20px;margin:0 0 6px}h3{font-size:15px;margin:18px 0 6px}
+      table{width:100%;border-collapse:collapse;margin:8px 0}th,td{border-bottom:1px solid #ccd3e0;padding:6px 8px;text-align:left}th{font-size:12px;text-transform:uppercase;color:#555}.n{text-align:right;white-space:nowrap}
+      .mut{color:#666}.fin-cedv span{margin-right:14px}.ass{display:flex;gap:24px;margin-top:56px}.ass span{flex:1;border-top:1px solid #17233E;padding-top:4px;text-align:center;font-size:12px}button{display:none}</style></head>
+      <body>${html}<script>onload=()=>setTimeout(()=>print(),200)<\/script></body></html>`);
+    w.document.close();
+  }
+
+  // ---------- cartões a receber ----------
+  async function cuCartoes() {
+    const P = await rpc('fin_cartoes_pendentes'), bancos = CU.contas.filter(c => c.tipo === 'banco');
+    const nota = '<p class="mut fin-nota">Quando o dinheiro do cartão cai no banco, marque o que caiu e informe o valor que entrou. A diferença é a taxa da maquininha: vai para a despesa da taxa e sai do fundo Geral. Missões e outros fundos com destino certo recebem o valor cheio.</p>';
+    if (!P.length) return cuCorpo('<p class="mut">Nenhum cartão esperando cair no banco.</p>' + nota);
+    const c = cuCorpo(`<div class="fin-tab"><table><thead><tr><th></th><th>Data</th><th>Culto</th><th>Forma</th><th class="n">Vendido</th></tr></thead><tbody>${P.map((p, n) => `<tr>
+        <td><input type="checkbox" data-cb="${n}" aria-label="Marcar"></td><td data-l="Data">${dBR(p.data)}</td><td data-l="Culto">${e(p.culto)}${X.multi ? `<br><small class="mut">${e(nomeU(p.unidade_id))}</small>` : ''}</td><td data-l="Forma">${FORMAS[p.forma]}</td><td data-l="Vendido" class="n">${brl(p.valor)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="card fin-sub"><div class="grade fin-g"><div><label for="bxB">Caiu no banco</label><select id="bxB">${bancos.map(b => `<option value="${b.id}">${e(b.nome)}</option>`).join('')}</select></div>
+        <div><label for="bxD">Data em que caiu</label><input type="date" id="bxD" value="${CU.hoje}" min="${CU.data_corte}" max="${CU.hoje}"></div>
+        <div><label for="bxV">Valor que caiu</label><input id="bxV" inputmode="decimal" placeholder="0,00"></div></div>
+        <p id="bxS" class="mut">Marque o que caiu.</p><p class="erro" id="bxErro"></p><button type="button" class="btn pri" id="bxOk">Dar baixa</button></div>${nota}`);
+    const sel = () => [...c.querySelectorAll('[data-cb]:checked')].map(x => P[+x.dataset.cb]);
+    const calc = () => { const S = sel(), b = S.reduce((a, p) => a + cent(v2(p.valor)), 0n), l = valorTxt($('bxV').value);
+      $('bxS').innerHTML = S.length ? `Vendido: <b>${brlC(b)}</b>${l ? ` · caiu: <b>${brlC(cent(l))}</b> · taxa: <b class="${cent(l) > b ? 'neg' : ''}">${brlC(b - cent(l))}</b>` : ''}` : 'Marque o que caiu.'; };
+    c.querySelectorAll('[data-cb]').forEach(x => x.onchange = () => { const S = sel(); if (S.length && !$('bxV').value) $('bxV').value = brlC(S.reduce((a, p) => a + cent(v2(p.valor)), 0n)).replace('R$ ', ''); calc(); });
+    $('bxV').oninput = calc;
+    $('bxOk').onclick = async () => { const S = sel(), l = valorTxt($('bxV').value);
+      if (!S.length) return ($('bxErro').textContent = 'Marque o que caiu no banco.'); if (!l) return ($('bxErro').textContent = 'Informe o valor que caiu.');
+      if (!$('bxB').value) return ($('bxErro').textContent = 'Cadastre um banco antes.');
+      $('bxOk').disabled = true;
+      try { await rpc('fin_cartao_baixar', { p_itens: S.map(p => ({ contagem_id: p.contagem_id, forma: p.forma })), p_banco: $('bxB').value, p_data: $('bxD').value, p_liquido: l }); recarregar('Baixa lançada ✓'); }
+      catch (er) { $('bxOk').disabled = false; $('bxErro').textContent = erro(er); } };
+  }
+
+  // ---------- dízimos por pessoa e recibo ----------
+  let dzDe = null, dzAte = null;
+  async function cuDizimos() {
+    if (!dzDe) { dzDe = CU.hoje.slice(0, 4) + '-01-01'; dzAte = CU.hoje; }
+    const L = await rpc('fin_dizimos_lista', { p_de: dzDe, p_ate: dzAte }), tot = L.reduce((a, x) => a + cent(v2(x.valor)), 0n);
+    const c = cuCorpo(`<div class="fin-bar"><label class="fin-per">De <input type="date" id="dzDe" value="${dzDe}"></label><label class="fin-per">até <input type="date" id="dzAte" value="${dzAte}" max="${CU.hoje}"></label>
+        <span class="mut">Só quem lança no financeiro vê os valores por pessoa.</span></div>
+      ${L.length ? `<div class="fin-tab"><table><thead><tr><th>Pessoa</th><th class="n">Vezes</th><th class="n">Total</th><th></th></tr></thead><tbody>${L.map(x => `<tr><td data-l="Pessoa"><b>${e(x.nome)}</b></td><td data-l="Vezes" class="n">${x.vezes}</td><td data-l="Total" class="n">${brl(x.valor)}</td>
+          <td class="fin-acs"><button type="button" class="btn peq" data-rec="${x.membro_id}">Recibo</button></td></tr>`).join('')}<tr class="fin-trt"><td><b>Total identificado</b></td><td></td><td class="n"><b>${brlC(tot)}</b></td><td></td></tr></tbody></table></div>`
+      : '<p class="mut">Nenhuma contribuição identificada no período.</p>'}`);
+    const per = () => { dzDe = $('dzDe').value; dzAte = $('dzAte').value; if (dzDe && dzAte) cuDizimos().catch(er => cuCorpo(`<p class="erro">${e(erro(er))}</p>`)); };
+    $('dzDe').onchange = per; $('dzAte').onchange = per;
+    c.querySelectorAll('[data-rec]').forEach(b => b.onclick = async () => {
+      let R; try { R = await rpc('fin_recibo', { p_membro: b.dataset.rec, p_de: dzDe, p_ate: dzAte }); } catch (er) { return alert(erro(er)); }
+      X.abrirModal(`<div class="fin-wide">${reciboHtml(R)}<div class="linha-acoes" style="margin-top:12px"><button type="button" class="btn pri" id="rcImp">Imprimir</button><button type="button" class="btn" id="rcF">Fechar</button></div></div>`);
+      $('rcF').onclick = X.fecharModal; $('rcImp').onclick = () => imprimir('Recibo · ' + R.membro, reciboHtml(R) + '<div class="ass"><span>Tesouraria</span></div>');
+    });
+  }
+  function reciboHtml(R) {
+    const tot = R.itens.reduce((a, i) => a + cent(v2(i.valor)), 0n);
+    return `<h2>Recibo de contribuições</h2><p><b>${e(R.igreja)}</b>${R.unidades.map(u => `<br><small class="mut">${e(u.nome)} · CNPJ ${e(cnpjF(u.cnpj))}</small>`).join('')}</p>
+      <p>Recebemos de <b>${e(R.membro)}</b>, de ${dBR(R.de)} a ${dBR(R.ate)}, as contribuições abaixo, no total de <b>${brlC(tot)}</b>.</p>
+      <div class="fin-tab"><table><thead><tr><th>Data</th><th>Tipo</th><th class="n">Valor</th></tr></thead><tbody>${R.itens.map(i => `<tr><td data-l="Data">${dBR(i.data)}</td><td data-l="Tipo">${e(i.tipo)}</td><td data-l="Valor" class="n">${brl(i.valor)}</td></tr>`).join('') || '<tr><td colspan="3" class="mut">Nada no período.</td></tr>'}</tbody></table></div>
+      <p class="mut">Emitido em ${new Date().toLocaleDateString('pt-BR')}.</p>`;
+  }
+
+  // ---------- configurar (nível 3) ----------
+  async function cuConfig() {
+    const [P, F, C] = await Promise.all([plano(), fundos(), contas()]), vinc = new Set(C.map(c => c.plano_id));
+    const A = P.filter(p => p.tipo === 'A' && p.analitica && p.ativo && !vinc.has(p.id)), D = P.filter(p => p.tipo === 'D' && p.analitica && p.ativo);
+    const op = (L, sel) => '<option value="">Escolha…</option>' + L.map(p => `<option value="${p.id}" ${p.id === sel ? 'selected' : ''}>${e(p.codigo + ' ' + p.nome)}</option>`).join('');
+    const falta = !CU.rapidos.length || !CU.cartao_plano_id || !CU.taxa_plano_id;
+    const c = cuCorpo(`${falta ? `<div class="fin-aviso"><span>Comece pelo automático: cria a conta Cartões a receber, escolhe a conta da taxa e os botões Dízimo, Oferta e Missões (com o fundo Missões). Dá para mudar tudo depois.</span><button type="button" class="btn pri peq" id="cfAuto">Preparar</button></div>` : ''}
+      <section class="card"><h3>Contas do culto</h3><div class="grade fin-g"><div><label for="cfC">Cartões a receber (Ativo)</label><select id="cfC">${op(A, CU.cartao_plano_id)}</select></div>
+        <div><label for="cfT">Taxa da maquininha (Despesa)</label><select id="cfT">${op(D, CU.taxa_plano_id)}</select></div></div><p class="erro" id="cfErro"></p><button type="button" class="btn" id="cfOk">Salvar contas</button></section>
+      <div class="fin-bar" style="margin-top:14px"><span class="mut">Botões que aparecem na contagem. “Pede a pessoa” serve para o dízimo (vai para o recibo).</span><button type="button" class="btn pri" id="rpNovo">${ic('mais')} Novo botão</button></div>
+      ${CU.rapidos.length ? `<div class="fin-cards">${CU.rapidos.map(r => `<div class="card fin-ct ${r.ativo ? '' : 'inat'}"><b>${e(r.nome)}</b><small class="mut">${e(r.plano)} · fundo ${e(r.fundo)}${r.pede_membro ? ' · pede a pessoa' : ''}</small>${r.ativo ? '' : '<span class="pill">inativo</span>'}
+        <div class="linha-acoes"><button type="button" class="btn peq" data-rped="${r.id}">Editar</button>${r.usado ? (r.ativo ? `<button type="button" class="btn peq" data-rpina="${r.id}">Inativar</button>` : '') : `<button type="button" class="btn peq perigo" data-rpdel="${r.id}">Excluir</button>`}</div></div>`).join('')}</div>` : '<p class="mut">Nenhum botão ainda.</p>'}`);
+    if ($('cfAuto')) $('cfAuto').onclick = async () => { $('cfAuto').disabled = true;
+      try { const r = await rpc('fin_culto_preparar'); recarregar(r.feito.length ? 'Pronto ✓ ' + r.feito.join(', ') : 'Nada a criar: já estava preparado.'); } catch (er) { $('cfAuto').disabled = false; alert(erro(er)); } };
+    $('cfOk').onclick = async () => { try { await rpc('fin_culto_config', { p_cartao: $('cfC').value || null, p_taxa: $('cfT').value || null }); recarregar('Contas salvas ✓'); } catch (er) { $('cfErro').textContent = erro(er); } };
+    $('rpNovo').onclick = () => editarRapido(null, P, F);
+    const R = id => CU.rapidos.find(r => r.id === id), salvaR = (r, x) => rpc('fin_rapido_salvar', Object.assign({ p_id: r.id, p_nome: r.nome, p_plano: r.plano_id, p_fundo: r.fundo_id, p_pede_membro: r.pede_membro, p_ordem: r.ordem, p_ativo: r.ativo }, x));
+    c.querySelectorAll('[data-rped]').forEach(b => b.onclick = () => editarRapido(R(b.dataset.rped), P, F));
+    c.querySelectorAll('[data-rpina]').forEach(b => b.onclick = async () => { try { await salvaR(R(b.dataset.rpina), { p_ativo: false }); recarregar('Botão inativado ✓'); } catch (er) { alert(erro(er)); } });
+    c.querySelectorAll('[data-rpdel]').forEach(b => b.onclick = async () => { const r = R(b.dataset.rpdel); if (!confirm(`Excluir o botão ${r.nome}?`)) return;
+      try { await rpc('fin_rapido_excluir', { p_id: r.id }); recarregar('Botão excluído ✓'); } catch (er) { alert(erro(er)); } });
+  }
+  function editarRapido(r, P, F) {
+    const RC = P.filter(p => p.tipo === 'R' && p.analitica && p.ativo), FA = F.filter(f => f.ativo);
+    X.abrirModal(`<h2>${r ? 'Editar' : 'Novo'} botão</h2><div class="grade fin-g"><div class="fin-span"><label for="rpN">Nome</label><input id="rpN" maxlength="40" value="${e(r ? r.nome : '')}" placeholder="Ex.: Dízimo, Oferta, Construção"></div>
+        <div class="fin-span"><label for="rpP">Conta de receita</label><select id="rpP">${RC.map(p => `<option value="${p.id}" ${r && r.plano_id === p.id ? 'selected' : ''}>${e(p.codigo + ' ' + p.nome)}</option>`).join('')}</select></div>
+        <div><label for="rpF">Fundo</label><select id="rpF">${FA.map(f => `<option value="${f.id}" ${(r ? r.fundo_id === f.id : f.padrao) ? 'selected' : ''}>${e(f.nome)}${f.restrito ? ' (destino certo)' : ''}</option>`).join('')}</select></div>
+        <div><label for="rpO">Ordem</label><input id="rpO" type="number" min="0" max="99" value="${r ? r.ordem : CU.rapidos.length + 1}"></div></div>
+      <label class="fin-chk"><input type="checkbox" id="rpM" ${r && r.pede_membro ? 'checked' : ''}> Pede a pessoa (dízimo, para o recibo)</label>${r ? `<label class="fin-chk"><input type="checkbox" id="rpA" ${r.ativo ? 'checked' : ''}> Ativo</label>` : ''}
+      <p class="erro" id="rpErro"></p><div class="linha-acoes"><button type="button" class="btn pri" id="rpOk">Salvar</button><button type="button" class="btn" id="rpCanc">Cancelar</button></div>`);
+    $('rpCanc').onclick = X.fecharModal;
+    $('rpOk').onclick = async () => { $('rpOk').disabled = true;
+      try { await rpc('fin_rapido_salvar', { p_id: r ? r.id : null, p_nome: $('rpN').value, p_plano: $('rpP').value || null, p_fundo: $('rpF').value || null, p_pede_membro: $('rpM').checked, p_ordem: +$('rpO').value || 0, p_ativo: $('rpA') ? $('rpA').checked : true }); recarregar('Botão salvo ✓'); }
+      catch (er) { $('rpOk').disabled = false; $('rpErro').textContent = erro(er); } };
   }
 
   window.GID_FIN = { abrir, _t: { valorTxt, cent, brlC } };
