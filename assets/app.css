@@ -1716,3 +1716,14 @@ html[data-tema="escuro"] .dsh-falt h3{color:#F08A8A}
 .dsh-sem2>div{justify-content:flex-start}
 .ac-chip .tt-ic,.ac-tl b .tt-ic,.ac-priv .tt-ic{width:15px;height:15px;margin:0 6px 0 0;vertical-align:-2px}
 .ac-chip.on .tt-ic{--tt-c:#fff}
+/* 1.61 · estudos: modo escuro e tabelas */
+.conteudo th a.ref,.conteudo th a.lk{color:inherit!important;text-decoration-color:currentColor}
+.conteudo .jesus table{border-color:rgba(255,255,255,.18)}
+.conteudo .jesus th{background:rgba(255,255,255,.14);color:var(--ouro2)}
+.conteudo .jesus td,.conteudo .jesus tr:nth-child(even) td{color:#fff;background:transparent;border-color:rgba(255,255,255,.12)}
+.conteudo .jesus tr:nth-child(even) td{background:rgba(255,255,255,.07)}
+.conteudo .jesus td a.ref,.conteudo .jesus td a.lk{color:var(--ouro2)}
+html[data-tema="escuro"] .conteudo .jesus{background:linear-gradient(145deg,#142F70,#1B3F9A);border:1px solid #2A4A9E}
+html[data-tema="escuro"] .conteudo .jesus h2,html[data-tema="escuro"] .conteudo .jesus h3,html[data-tema="escuro"] .conteudo .jesus th,
+html[data-tema="escuro"] .conteudo .jesus a.ref,html[data-tema="escuro"] .conteudo .jesus a.lk{color:var(--ouro2)}
+html[data-tema="escuro"] .conteudo .jesus .lk-off{color:#C9D3E1}
