@@ -1047,11 +1047,11 @@
     // ---- escala do mês
     q('[data-mes]').forEach(b => b.onclick = () => { escMes = new Date(escMes.getFullYear(), escMes.getMonth() + +b.dataset.mes, 1); telaEscala(); });
     if ($('escFDep')) $('escFDep').onchange = () => { escDep = $('escFDep').value; telaEscala(); };
-    if ($('escGerar')) $('escGerar').onclick = async () => { const { data, error } = await sb.rpc('esc_gerar_mes', { p_mes: isoMes(escMes) });
+    if ($('escGerar')) $('escGerar').onclick = async () => { $('escGerar').disabled = true; alTarefa('Gerando os cultos de ' + tit + '…'); const { data, error } = await sb.rpc('esc_gerar_mes', { p_mes: isoMes(escMes) }); alTarefa(); if ($('escGerar')) $('escGerar').disabled = false;
       recarregar(error, data ? `${data} culto(s) criado(s)` : 'Nenhum culto novo (já existem ou não há cultos fixos ativos)'); };
     if ($('escCopiar')) $('escCopiar').onclick = async () => { const ant = new Date(escMes.getFullYear(), escMes.getMonth() - 1, 1);
       if (!confirm(`Copiar a escala de ${MESES_N[ant.getMonth()]} para ${tit}?\n\nOs cultos fixos de ${MESES_N[escMes.getMonth()]} são criados e cada pessoa vai para o mesmo culto na mesma semana (ex.: 2º domingo). Quem já está escalado continua. Todos recebem aviso para confirmar.`)) return;
-      const { data, error } = await sb.rpc('esc_copiar_mes', { p_de: isoMes(ant), p_para: isoMes(escMes) });
+      $('escCopiar').disabled = true; alTarefa('Copiando a escala de ' + MESES_N[ant.getMonth()] + '…'); const { data, error } = await sb.rpc('esc_copiar_mes', { p_de: isoMes(ant), p_para: isoMes(escMes) }); alTarefa(); if ($('escCopiar')) $('escCopiar').disabled = false;
       recarregar(error, data ? `${data} escalação(ões) copiada(s)` : 'Nada para copiar do mês anterior'); };
     const formEvento = e => { const d = e ? new Date(e.inicio) : null, p2 = n => String(n).padStart(2, '0');
       abrirModal(`<h2>${e ? 'Editar culto' : 'Culto avulso'}</h2><form id="fEv" class="grade" style="align-items:end"><div style="grid-column:1/-1"><label for="evN">Nome</label><input id="evN" maxlength="60" required value="${esc(e ? e.nome : '')}" placeholder="Ex.: Santa ceia, Vigília"></div>
@@ -1674,22 +1674,20 @@
     if (eM) ({ data: m } = await sb.from('membros').select('id,igreja_id,nome,papel').eq('user_id', session.user.id).maybeSingle());
     if (!m) { app.innerHTML = '<div class="card"><h2>Acesso restrito</h2><p>Esta área é para administradores e líderes.</p><p><a href="index.html">Voltar ao estudo</a></p></div>'; return; }
     contarAlertasP(); setInterval(contarAlertasP, 60000);
-    // 1.46 · o sino abre os alertas do Início; a lista se atualiza sozinha a cada 60 s enquanto o Início está aberto
+    // 1.70 · o sino abre a central de alertas por cima de qualquer tela
     const sinoP = $('btSinoP'); if (sinoP) sinoP.addEventListener('click', e => { e.preventDefault(); alAbrir(); });
-    setInterval(() => { if (aba === 'inicio' && document.visibilityState === 'visible' && $('dshAlc') && $('dashIni') && $('modal').classList.contains('oculto')) montarDash($('dashIni'), true); }, 60000);
-    matchMedia('(min-width:1200px)').addEventListener('change', () => alGaveta(false));
     await lerAcesso(m); eu = m;
     const { data: ig } = await sb.from('igrejas').select('*').eq('id', m.igreja_id).maybeSingle();
     if (ig) { nomeIgreja = ig.nome; BS.marcaIgreja(ig.nome); if (ig.cor) BS.aplicarCorIgreja(ig.cor); if (ig.vinculo_modo) igrejaModo = ig.vinculo_modo; igCfg = ig; recursosOff = ig.recursos_off || []; }
     await lerEscPode();
     titulos();
     if (souAdmin) { const { data: sa } = await sb.from('superadmins').select('user_id').eq('user_id', session.user.id).maybeSingle(); souSuper = !!sa; }
-    await carregarTudo(); render();
+    await carregarTudo(); render(); alIniciar();
     // perfil ou permissão mudou no Painel: remonta o menu sem sair e entrar
     if (acessoIni && BS.vigiarAcesso) BS.vigiarAcesso(acessoIni, async () => {
       await lerAcesso(eu); await lerEscPode(); titulos();
       if (souAdmin && !souSuper) { const { data: sa } = await sb.from('superadmins').select('user_id').eq('user_id', session.user.id).maybeSingle(); souSuper = !!sa; }
-      await carregarTudo(); render(); });
+      await carregarTudo(); render(); alNomes = null; alAtualizar(); });
   }
 
   // quem pode receber um recado individual meu (o banco confere de novo)
@@ -1698,10 +1696,10 @@
   }
   function irRecado(pre) { recPre = pre || {}; recEdit = null; irAba('recados'); }
   // 🔔 no topo do painel (mesmos alertas do app)
-  let alertasP = 0;
+  let alertasP = 0, alertasIds = [];
   async function contarAlertasP() {
-    const { count, error } = await sb.from('alertas').select('id', { count: 'exact', head: true }).eq('lido', false); if (error) return;
-    alertasP = count || 0; alSino();
+    const { data, count, error } = await sb.from('alertas').select('id', { count: 'exact' }).eq('lido', false).limit(200); if (error) return;
+    alertasP = count || 0; alertasIds = (data || []).map(x => x.id); alSino();
     const c = $('alertaIni'); if (c) c.classList.toggle('oculto', !alertasP), c.querySelector('b').textContent = alertasP;
   }
   async function carregarMembros() {
@@ -1927,7 +1925,7 @@
   const podePlaca = () => souAdmin || funcoes.has('midia') || funcoes.has('estacionamento');
   // 1.63 · Financeiro (assets/financeiro.js): ver, lançar ou gerir; o banco confere tudo de novo
   const finPode = () => !recursosOff.includes('financeiro') && (souAdmin || ['fin_contar', 'fin_ver', 'fin_lancar', 'fin_gerir'].some(k => perms.has(k)));
-  const finCtx = () => ({ sb, esc, abrirModal, fecharModal, alertaRapido, souAdmin, unidades, nomeUnid, multi: multiUnid(), unidGestor: unidGestor(), eu });
+  const finCtx = () => ({ sb, esc, tarefa: alTarefa, abrirModal, fecharModal, alertaRapido, souAdmin, unidades, nomeUnid, multi: multiUnid(), unidGestor: unidGestor(), eu });
   function render() {
     const tela = (id, fn) => { app.innerHTML = abas() + `<div id="${id}"></div>`; ligarAbas(); fn(); };
     if (centralCanal && aba !== 'central') pararCentral();
@@ -2384,6 +2382,7 @@
   }
   const dshAttr = o => o.aba ? `data-aba="${o.aba}"` : o.href ? `data-href="${o.href}"` : 'data-dadd';
   function dshExec(o) {
+    if (o.fn) return o.fn();
     if (o.dadd) return dshAddPessoa();
     if (o.href) { location.href = o.href; return; }
     if (o.pessoa) { if (podeAcomp()) { acSel = o.pessoa; acAba = 'geral'; acD = null; return irAba('acomp', aba === 'acomp'); } return irAba('membros'); }
@@ -2403,6 +2402,7 @@
     const tmp = document.createElement('div'); tmp.innerHTML = abas();
     tmp.querySelectorAll('[data-aba],a[href]').forEach(b => { const t = b.textContent.trim(); if (!t || vistos.has(t)) return; vistos.add(t); L.push({ t, k: 'tela', aba: b.dataset.aba, href: b.dataset.aba ? null : b.getAttribute('href') }); });
     dshNovoItens().forEach(o => L.push({ ...o, k: 'ação' }));
+    const ct = alLer().culto; L.push({ t: 'Abrir alertas', ic: 'bell', k: 'ação', fn: () => alAbrir() }, { t: ct ? 'Desligar o Modo culto' : 'Ligar o Modo culto por 2 horas', ic: 'belloff', k: 'ação', fn: () => alCulto(ct ? 0 : 2) });
     return L;
   }
   function cmdAbre() {
@@ -2475,15 +2475,40 @@
     });
     return out.sort((x, y) => (x.d + x.h).localeCompare(y.d + y.h));
   }
-  // ---------- 1.46 · alertas do Início: coluna à direita (computador) ou gaveta pelo sino (celular) ----------
-  let dshFiltro = 'todos', dshGav = false, dshAL = null, dshVisto = null, dshUlt = null;
-  const AL_CAT = [['todos', 'Todos'], ['urg', 'Urgentes'], ['hoje', 'Hoje'], ['cel', 'Celebrações']];
-  const AL_NV = { urg: 'urgente', hoje: 'hoje', cel: 'celebração' };
-  const alLado = () => matchMedia('(min-width:1200px)').matches;
-  const alChave = () => 'gid-ciente-' + (eu && eu.id || '');
-  function alCiente() { try { return JSON.parse(localStorage.getItem(alChave()) || '{}') || {}; } catch (e) { return {}; } }
-  function alGravar(o) { try { localStorage.setItem(alChave(), JSON.stringify(o)); } catch (e) {} }
-  function alVis() { const c = alCiente(); return (dshAL || []).filter(a => c[a.id] !== a.sig); }
+  // ---------- 1.70 · central de alertas: abre por cima de qualquer tela, com as ações no próprio alerta ----------
+  // Cada alerta: { id, cat urg|hoje|cel, ic, t, s, ids[], bts, det, mod, em, trava, loc, pes[] }.
+  //  ids  = o que ele representa (pedido, pessoa, item). "Concluir" guarda os ids: se chegar um id novo, o alerta volta.
+  //  trava = só sai quando o problema for resolvido no banco (sem Concluir nem Lembrar depois); loc = ids que podem sair por aqui mesmo assim.
+  //  pes  = linhas com ação: { k (id), n, d, id (membro), tel, msg, ops[] }.
+  let dshAL = null, alVistos = null, alAba = 'aberto', alFil = 'todos', alPan = null, alSub = null, alMenu = null, alNovo = null, alFoco = null, alGuard = 0, alOcup = false, alDeNovo = false, alUlt = 0, alCav = null, alNomes = null, alNts = new Map();
+  const AL_MOD = { pessoas: 'Pessoas', celulas: 'Células', cuidado: 'Cuidado', kids: 'Kids', midia: 'Mídia', escala: 'Escala', fin: 'Financeiro', sis: 'Sistema', voce: 'Para você' };
+  const AL_DE = { kids: 'kids', sala: 'kids', cuidesp: 'kids', central: 'midia', cuid: 'cuidado', cuidand: 'cuidado', ora: 'cuidado', envios: 'sis', erros: 'sis', app: 'voce', pedcel: 'celulas', celsem: 'celulas', aus: 'celulas', cem: 'celulas' };
+  const alMod = id => AL_DE[id] || (/^(pres_|hojecel_)/.test(id) ? 'celulas' : /^esc/.test(id) ? 'escala' : /^fin/.test(id) ? 'fin' : 'pessoas');
+  const alTxt = h => { const d = document.createElement('div'); d.innerHTML = h; return d.textContent; };
+  const alAch = id => (dshAL || []).find(a => a.id === id);
+  const alOn = () => !!($('alCen') && $('alCen').classList.contains('on'));
+  // o que a pessoa concluiu, adiou e o modo culto ficam neste aparelho, separados por conta
+  const alChave = () => 'gid-alertas-' + (eu && eu.id || '');
+  function alLer() {
+    let p = null; try { p = JSON.parse(localStorage.getItem(alChave()) || 'null'); } catch (e) {}
+    const s = { ok: {}, ad: {}, log: [], som: false, culto: 0, ...(p || {}) }, lim = Date.now() - 3 * 864e5;
+    s.log = s.log.filter(x => x.f > lim); if (s.culto > 0 && s.culto < Date.now()) s.culto = 0;
+    return s;
+  }
+  function alGravar(s) { try { localStorage.setItem(alChave(), JSON.stringify(s)); } catch (e) {} }
+  const alFeito = (a, k, s) => (!a.trava || a.loc.has(k)) && !!(s.ok[a.id] || {})[k];
+  function alEst(a, s) {
+    const pend = a.ids.filter(k => !alFeito(a, k, s)); if (!pend.length) return 'feito';
+    const ad = s.ad[a.id]; return !a.trava && ad && ad.ate > Date.now() && pend.every(k => ad.ids.includes(k)) ? 'adiado' : 'aberto';
+  }
+  function alVis(q) { const s = alLer(); return (dshAL || []).filter(a => alEst(a, s) === (q || 'aberto')); }
+  const alIds = L => { const s = alLer(), r = []; L.forEach(a => a.ids.forEach(k => { if (!alFeito(a, k, s)) r.push(a.id + '|' + k); })); return r; };
+  function alMarcar(s, id, ks, txt) {
+    const o = { ...(s.ok[id] || {}) }; ks.forEach(k => { delete o[k]; o[k] = txt; });
+    s.ok[id] = Object.fromEntries(Object.entries(o).slice(-300));
+  }
+  const alLog = (s, a, ks, t, r) => { s.log.unshift({ i: a.id, k: ks, t, r, f: Date.now(), m: a.mod }); s.log = s.log.slice(0, 60); };
+
   function alSpark(v) {
     if (!v || v.length < 2 || !v.some(Boolean)) return '';
     const w = 96, h = 34, mx = Math.max(...v), mn = Math.min(...v), r = mx - mn || 1;
@@ -2491,17 +2516,13 @@
     return `<svg class="dsh-spark" viewBox="0 0 ${w} ${h}" aria-hidden="true"><path d="${d} L${w} ${h} L0 ${h}Z" fill="currentColor" opacity=".12"/><path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${u[0].toFixed(1)}" cy="${u[1].toFixed(1)}" r="3" fill="currentColor"/></svg>`;
   }
   const alBt = ([t, attr, c]) => `<button type="button" class="btn peq ${c || ''}" ${attr}>${t}</button>`;
-  function alItem(a) {
-    return `<div class="dsh-al ${a.cat}" data-al="${esc(a.id)}"><span class="ic"><i class="tt-ic" data-i="${a.ic}" aria-hidden="true"></i></span><button type="button" class="t" data-acomp="${esc(a.id)}" title="Ver detalhes"><b>${a.t}</b><small>${a.s}</small></button>
-      <span class="acs">${a.bts[0] ? alBt(a.bts[0]) : ''}<button type="button" class="dsh-vi" data-ciente="${esc(a.id)}" title="Marcar como visto" aria-label="Marcar como visto"><i class="tt-ic so" data-i="check" aria-hidden="true"></i></button></span></div>`;
-  }
+  const alIc = (n, so) => `<i class="tt-ic${so ? ' so' : ''}" data-i="${n}" aria-hidden="true"></i>`;
+
+  // ---- cartão "Foco de hoje" do Início (computador): resumo; tudo abre a central
   function alCorpo() {
-    const V = alVis(), n = k => k === 'todos' ? V.length : V.filter(a => a.cat === k).length;
-    if (!AL_CAT.some(c => c[0] === dshFiltro) || (dshFiltro !== 'todos' && !n(dshFiltro))) dshFiltro = 'todos';
-    const L = dshFiltro === 'todos' ? V : V.filter(a => a.cat === dshFiltro);
-    return `<div class="dsh-alt"><h3><i class="pulso"></i>Foco de hoje</h3>${V.length ? '<button type="button" class="dsh-tudo" data-tudo>Marcar tudo como visto</button>' : ''}<button type="button" class="dsh-fx" data-fxal aria-label="Fechar"><i class="tt-ic so" data-i="x" aria-hidden="true"></i></button></div>
-      ${V.length ? `<div class="dsh-fl">${AL_CAT.filter(([k]) => k === 'todos' || n(k)).map(([k, t]) => `<button type="button" class="dsh-f ${dshFiltro === k ? 'on' : ''}" data-filtro="${k}">${t} <i>${n(k)}</i></button>`).join('')}</div>` : ''}
-      <div class="dsh-all">${L.length ? L.map(alItem).join('') : '<div class="dsh-emdia"><b><i class="tt-ic so" data-i="check" aria-hidden="true"></i></b>Tudo em dia por aqui.</div>'}</div>`;
+    const V = alVis(), L = V.slice(0, 8);
+    return `<div class="dsh-alt"><h3><i class="pulso"></i>Foco de hoje</h3><button type="button" class="dsh-tudo" data-alabrir="">Abrir alertas</button></div>
+      <div class="dsh-all">${L.length ? L.map(a => `<div class="dsh-al ${a.cat}" data-al="${esc(a.id)}"><span class="ic">${alIc(a.ic)}</span><button type="button" class="t" data-alabrir="${esc(a.id)}"><b>${a.t}</b><small>${a.s}</small></button></div>`).join('') + (V.length > 8 ? `<p class="mut dsh-nota">+${V.length - 8} na central</p>` : '') : `<div class="dsh-emdia"><b>${alIc('check', 1)}</b>Tudo em dia por aqui.</div>`}</div>`;
   }
   function alResumo() {
     const V = alVis(), n = k => V.filter(a => a.cat === k).length, u = n('urg'), h = n('hoje'), c = n('cel');
@@ -2510,112 +2531,258 @@
   }
   function alSino() {
     const b = $('bdSinoP'); if (!b) return;
-    const n = dshAL ? alVis().length : alertasP;
+    const n = dshAL ? alVis().length : alertasP, c = !!(eu && alLer().culto);
     b.textContent = n > 99 ? '99+' : n; b.classList.toggle('oculto', !n);
-  }
-  function alGaveta(abrir) {
-    dshGav = !!abrir; const g = $('dshAlc'), v = $('dshVela');
-    if (g) g.classList.toggle('aberta', dshGav); if (v) v.classList.toggle('on', dshGav);
-    document.body.classList.toggle('al-aberta', dshGav && !alLado());
+    const s = $('btSinoP'); if (s) { s.title = c ? 'Alertas · Modo culto ligado' : 'Alertas (Alt+N)'; s.classList.toggle('culto', c); s.setAttribute('aria-label', `Alertas, ${n} em aberto`); }
   }
   function alPintar() {
     const g = $('dshAlc'); if (g) { g.innerHTML = alCorpo(); alLigar(g); }
     const r = $('dshRes'); if (r) r.innerHTML = alResumo();
     alSino(); dshTabsPintar();
+    if (alOn() && !alSub) alCentral(); // com um formulário aberto, não repinta (a pessoa está escrevendo)
   }
-  function alDesfaz() { const c = alCiente(); (dshUlt || []).forEach(i => { delete c[i]; }); alGravar(c); dshUlt = null; alPintar(); }
-  function alOk(id) {
-    const a = (dshAL || []).find(x => x.id === id); if (!a) return;
-    const c = alCiente(); c[id] = a.sig; alGravar(c); dshUlt = [id];
-    const el = document.querySelector(`#dshAlc [data-al="${CSS.escape(id)}"]`);
-    if (el) { el.classList.add('sai'); setTimeout(alPintar, 260); } else alPintar();
-    dshAviso('Marcado como visto', alDesfaz);
-  }
-  // os botões de ação dos alertas (e dos cartões do Início)
-  function alAcoes(root, box) {
-    const fecha = () => { if (!alLado()) alGaveta(false); if (!$('modal').classList.contains('oculto')) fecharModal(); };
+  function alLigar(g) { g.querySelectorAll('[data-alabrir]').forEach(b => b.onclick = () => alAbrir(b.dataset.alabrir || undefined)); }
+  // os botões de navegação dos alertas e dos cartões do Início
+  function alAcoes(root) {
+    const fecha = () => { alFechar(true); if (!$('modal').classList.contains('oculto')) fecharModal(); };
     root.querySelectorAll('[data-aba]').forEach(b => b.onclick = ev => { ev.preventDefault(); fecha(); if (b.dataset.finsub && window.GID_FIN) window.GID_FIN.ir(b.dataset.finsub); irAba(b.dataset.aba); });
     root.querySelectorAll('[data-href]').forEach(b => b.onclick = () => { location.href = b.dataset.href; });
-    root.querySelectorAll('[data-ir]').forEach(b => b.onclick = () => { fecha(); if (b.dataset.tab && dshTab !== b.dataset.tab) dshIrTab(b.dataset.tab);
-      const el = document.querySelector(b.dataset.ir); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
-    root.querySelectorAll('[data-et]').forEach(b => b.onclick = () => { if (!$('modal').classList.contains('oculto')) fecharModal(); if (!alLado()) alGaveta(false); dshEtapa(b.dataset.et); });
+    root.querySelectorAll('[data-et]').forEach(b => b.onclick = () => { fecha(); dshEtapa(b.dataset.et); });
   }
-  function alLigar(g) {
-    alAcoes(g);
-    g.querySelectorAll('[data-filtro]').forEach(b => b.onclick = () => { dshFiltro = b.dataset.filtro; alPintar(); });
-    g.querySelectorAll('[data-ciente]').forEach(b => b.onclick = () => alOk(b.dataset.ciente));
-    g.querySelectorAll('[data-acomp]').forEach(b => b.onclick = () => alAcomp(b.dataset.acomp));
-    g.querySelectorAll('[data-tudo]').forEach(b => b.onclick = () => { const c = alCiente(), V = alVis(); V.forEach(a => { c[a.id] = a.sig; }); alGravar(c); dshUlt = V.map(a => a.id); alPintar(); dshAviso('Tudo marcado como visto', alDesfaz); });
-    g.querySelectorAll('[data-fxal]').forEach(b => b.onclick = () => alGaveta(false));
+
+  // ---- a central
+  const alHa = t => { if (!t) return 'hoje'; const m = Math.max(0, Math.round((Date.now() - new Date(t).getTime()) / 6e4)); return m < 1 ? 'agora' : m < 60 ? `há ${m} min` : m < 1440 ? `há ${Math.floor(m / 60)} h` : m < 2880 ? 'ontem' : `há ${Math.floor(m / 1440)} dias`; };
+  const alQuando = t => new Date(t).toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const AL_OP = { zap: 'WhatsApp', vis: 'Visita', not: 'Anotar', disc: 'Discipulador', ani: 'Parabenizar', apr: 'Aprovar', rec: 'Recusar', rcb: 'Recebido', res: 'Responsável avisado', cui: 'Abrir pedido', sub: 'Escolher substituto' };
+  function alOps(a, p, um) {
+    return p.ops.map((o, i) => { const c = `btn peq ${um && !i ? 'pri' : ''}`, at = `data-alop="${o}" data-alk="${esc(p.k)}"`;
+      return o === 'zap' ? `<a class="${c}" target="_blank" rel="noopener" href="${esc(zap(p.tel, p.msg))}" ${at}>WhatsApp</a>` : `<button type="button" class="${c}" ${at}>${AL_OP[o]}</button>`; }).join('');
   }
-  function alAcomp(id) {
-    const a = (dshAL || []).find(x => x.id === id); if (!a) return;
-    abrirModal(`<div class="dsh-jan"><h2><span class="dsh-al ${a.cat}"><span class="ic"><i class="tt-ic" data-i="${a.ic}" aria-hidden="true"></i></span></span>${a.t}</h2><p class="mut">${a.s}</p>
-      ${a.det.length ? `<div class="dsh-lt">${a.det.slice(0, 30).map(([q, t, mid]) => `<div>${t}<small>${q}</small>${mid ? `<span class="dsh-nts" data-nts="${esc(mid)}"></span><span class="dsh-ntac"><button type="button" class="btn peq" data-ntnova="${esc(mid)}">Anotar</button></span>` : ''}</div>`).join('')}</div>${a.det.length > 30 ? `<p class="mut">+${a.det.length - 30}</p>` : ''}` : ''}
-      <div class="linha-acoes" style="justify-content:flex-end;margin-top:14px"><button type="button" class="btn" data-fechar>Voltar</button><button type="button" class="btn sec" data-ciente2>Visto</button>${a.bts.map(alBt).join('')}</div></div>`);
-    const m = $('modalCorpo'); alAcoes(m);
-    m.querySelector('[data-ciente2]').onclick = () => { fecharModal(); alOk(id); };
-    const mids = [...new Set(a.det.slice(0, 30).map(x => x[2]).filter(Boolean))];
-    if (mids.length) ntLigar(m, mids);
+  function alForm(a, p) {
+    if (!alSub || alSub.a !== a.id || alSub.k !== p.k) return '';
+    const o = alSub.op, fi = (t, ex) => `<p class="erro" id="alErr"></p><div class="al-fi"><button type="button" class="btn peq" data-alcanc>Cancelar</button>${ex || ''}${t ? `<button type="button" class="btn peq pri" data-alok>${t}</button>` : ''}</div>`;
+    const h = new Date(), am = dISO(new Date(h.getFullYear(), h.getMonth(), h.getDate() + 1));
+    if (o === 'vis') return `<div class="al-form"><label for="alCp">Dia da visita</label><input id="alCp" type="date" min="${hojeISO()}" value="${am}"><p class="mut">Fica no Acompanhamento e o lembrete volta nesse dia.</p>${fi('Agendar visita')}</div>`;
+    if (o === 'not') return `<div class="al-form"><label for="alCp">Anotação (só você vê)</label><textarea id="alCp" maxlength="500" rows="3" placeholder="Ex.: liguei, está doente, volta semana que vem"></textarea>${fi('Salvar anotação')}</div>`;
+    if (o === 'disc') return `<div class="al-form"><label for="alCp">Quem vai acompanhar?</label><select id="alCp">${(alNomes || [{ id: eu.id, nome: eu.nome }]).filter(n => n.id !== p.id).map(n => `<option value="${n.id}" ${n.id === eu.id ? 'selected' : ''}>${esc(n.nome)}</option>`).join('')}</select>${fi('Atribuir')}</div>`;
+    if (o === 'ani') return `<div class="al-form"><label for="alCp">Mensagem</label><textarea id="alCp" rows="5">${esc(p.msg)}</textarea>${fi(p.app ? 'Enviar pelo app' : '', p.tel ? '<button type="button" class="btn peq" data-alzap>Abrir no WhatsApp</button>' : '')}</div>`;
+    if (o === 'sub') { const L = p.subs || [], i0 = L.findIndex(x => !x.av); return `<div class="al-form" role="radiogroup" aria-label="Substituto">${L.length ? L.map((x, i) => `<label class="al-opc"><input type="radio" name="alSb" value="${x.id}" ${i === Math.max(0, i0) ? 'checked' : ''}><span>${esc(x.nome)}</span><small>${x.av || 'livre'}</small></label>`).join('') : '<p class="mut">Não há outra pessoa neste departamento.</p>'}${fi(L.length ? 'Escalar e avisar' : '')}</div>`; }
+    return '';
   }
-  // 1.52: notas de acompanhamento por pessoa (SQL 40). Vê: quem escreveu, pastor da unidade, presidente e admin.
-  async function ntLigar(m, mids) {
-    const dt = x => new Date(x).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
-    const carregar = async () => {
-      const { data, error } = await sb.rpc('acomp_notas_de', { p_membros: mids });
-      if (error) { m.querySelectorAll('[data-nts]').forEach(el => el.innerHTML = /acomp_notas/i.test(error.message) ? '<small>Rode o SQL 40 para usar as anotações.</small>' : ''); return; }
-      const por = new Map(); (data || []).forEach(n => { if (!por.has(n.membro_id)) por.set(n.membro_id, []); por.get(n.membro_id).push(n); });
-      m.querySelectorAll('[data-nts]').forEach(el => { const ns = por.get(el.dataset.nts) || [];
-        el.innerHTML = ns.map(n => `<span class="dsh-nt"><b>${dt(n.criado_em)} · ${esc(String(n.autor || '').split(' ')[0])}:</b> ${esc(n.texto)}${n.editado_em ? ' <em>(editada)</em>' : ''}${n.meu ? ` <button type="button" class="lk" data-nted="${n.id}">Editar</button> <button type="button" class="lk" data-ntdel="${n.id}">Excluir</button>` : ''}</span>`).join('');
-        ns.filter(n => n.meu).forEach(n => { el.querySelector(`[data-nted="${n.id}"]`).onclick = () => form(el.dataset.nts, n); el.querySelector(`[data-ntdel="${n.id}"]`).onclick = async () => {
-          if (!confirm('Excluir esta anotação?')) return; const { error: e } = await sb.rpc('acomp_nota_excluir', { p_id: n.id }); if (e) return alert(e.message); carregar(); }; }); });
-    };
-    const form = (mid, n) => { const ac = m.querySelector(`[data-ntnova="${mid}"]`).parentElement;
-      ac.innerHTML = `<span class="dsh-ntf"><textarea maxlength="500" placeholder="Ex.: liguei, está doente, volta semana que vem">${esc(n ? n.texto : '')}</textarea><span class="linha-acoes"><button type="button" class="btn peq pri" data-s>Salvar</button><button type="button" class="btn peq" data-c>Cancelar</button></span></span>`;
-      const ta = ac.querySelector('textarea'); ta.focus();
-      const volta = () => { ac.innerHTML = `<button type="button" class="btn peq" data-ntnova="${esc(mid)}">Anotar</button>`; ac.firstChild.onclick = () => form(mid); };
-      ac.querySelector('[data-c]').onclick = volta;
-      ac.querySelector('[data-s]').onclick = async () => { const t = ta.value.trim(); if (!t) return ta.focus();
-        const { error } = await sb.rpc('acomp_nota_salvar', { p_id: n ? n.id : null, p_membro: mid, p_texto: t });
-        if (error) return alert(/acomp_nota/i.test(error.message) ? 'Rode o SQL 40 no Supabase.' : error.message); volta(); carregar(); };
-    };
-    m.querySelectorAll('[data-ntnova]').forEach(b => b.onclick = () => form(b.dataset.ntnova));
-    carregar();
+  function alItem(a, s, est) {
+    const pend = a.pes.filter(p => !alFeito(a, p.k, s)), um = a.pes.length === 1, ab = alPan === a.id, M = [];
+    if (est === 'adiado') M.push(`<button type="button" class="btn peq" data-alvolta="${esc(a.id)}">Trazer de volta</button>`);
+    else {
+      if (um) M.push(alOps(a, a.pes[0], true));
+      else if (a.pes.length) M.push(`<button type="button" class="btn peq ${ab ? '' : 'pri'}" data-alpan="${esc(a.id)}" aria-expanded="${ab}">${ab ? 'Recolher' : a.bt || 'Cuidar agora'}</button>`);
+      M.push(...a.bts.map(alBt));
+      if (!a.pes.length && a.det.length) M.push(`<button type="button" class="btn peq" data-alpan="${esc(a.id)}" aria-expanded="${ab}">${ab ? 'Recolher' : 'Ver lista'}</button>`);
+      if (!a.trava) M.push(`<button type="button" class="btn peq al-so" data-aldep="${esc(a.id)}" title="Lembrar depois" aria-label="Lembrar depois">${alIc('clock', 1)}</button><button type="button" class="btn peq al-so" data-alfim="${esc(a.id)}" title="Concluir" aria-label="Concluir">${alIc('check', 1)}</button>`);
+    }
+    const nota = p => { const n = p.id && alNts.get(p.id); return n ? `<small>Sua anotação de ${new Date(n.criado_em).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}: ${esc(n.texto)}</small>` : ''; };
+    return `<article class="al-i ${a.cat} ${alNovo === a.id ? 'novo' : ''}" data-al="${esc(a.id)}"><span class="al-ic">${alIc(a.ic, 1)}</span><div class="al-c">
+      <div class="al-m"><span>${AL_MOD[a.mod]}</span><span>${est === 'adiado' ? 'volta ' + esc(alQuando(s.ad[a.id].ate)) : alHa(a.em)}</span></div><h3>${a.t}</h3><p>${a.s}${!um && a.pes.length && pend.length < a.pes.length ? ` · ${a.pes.length - pend.length} de ${a.pes.length} já feitos` : ''}</p>
+      <div class="al-bt">${M.join('')}${alMenu === a.id ? `<div class="al-mn">${[['1h', 'em 1 hora'], ['am', 'amanhã às 8h'], ['sg', 'segunda às 8h']].map(([k, t]) => `<button type="button" data-alad="${k}">Lembrar ${t}</button>`).join('')}</div>` : ''}</div>
+      ${est === 'adiado' ? '' : um ? `${nota(a.pes[0])}${alForm(a, a.pes[0])}` : ab ? `<div class="al-pn">${a.pes.length ? a.pes.slice(0, 40).map(p => { const f = alFeito(a, p.k, s);
+        return `<div class="al-p ${f ? 'ok' : ''}"><span class="al-n"><b>${esc(p.n)}</b><small>${f ? esc(s.ok[a.id][p.k]) : esc(p.d || '')}</small>${nota(p)}</span>${f ? alIc('check', 1) : alOps(a, p)}</div>${f ? '' : alForm(a, p)}`; }).join('') + (a.pes.length > 40 ? `<p class="mut">+${a.pes.length - 40}</p>` : '')
+        : a.det.slice(0, 30).map(([q, t]) => `<div class="al-p"><span class="al-n"><b>${t}</b><small>${q}</small></span></div>`).join('') + (a.det.length > 30 ? `<p class="mut">+${a.det.length - 30}</p>` : '')}</div>` : ''}</div></article>`;
   }
-  function alToast(a) {
-    let z = $('dshToasts'); if (!z) { z = document.createElement('div'); z.id = 'dshToasts'; z.className = 'dsh-toasts'; document.body.appendChild(z); }
-    const t = document.createElement('div'); t.className = 'dsh-toast ' + a.cat;
-    t.innerHTML = `<div class="in"><span class="dsh-al ${a.cat}"><span class="ic"><i class="tt-ic" data-i="${a.ic}" aria-hidden="true"></i></span></span><div class="t"><b>${a.t}</b><small>${a.s}</small>
-      <div class="acs"><button type="button" class="btn peq pri" data-v>Ver</button><button type="button" class="btn peq sec" data-c>Visto</button></div></div><button type="button" class="x" data-x aria-label="Fechar"><i class="tt-ic so" data-i="x" aria-hidden="true"></i></button></div><div class="bar"></div>`;
+  function alCasca() {
+    if ($('alCen')) return;
+    const v = document.createElement('div'); v.id = 'alVela'; v.className = 'al-vela'; v.onclick = () => alFechar();
+    const c = document.createElement('aside'); c.id = 'alCen'; c.className = 'al-cen'; c.tabIndex = -1;
+    c.setAttribute('role', 'dialog'); c.setAttribute('aria-modal', 'true'); c.setAttribute('aria-label', 'Central de alertas'); c.onclick = alClique;
+    document.body.append(v, c);
+  }
+  function alCentral() {
+    alCasca(); const c = $('alCen'), s = alLer(), rol = c.querySelector('.al-ls'), y = rol ? rol.scrollTop : 0;
+    const Q = { aberto: alVis(), adiado: alVis('adiado'), feito: s.log }, L0 = Q[alAba], mo = x => x.mod || x.m;
+    const ms = Object.keys(AL_MOD).filter(m => L0.some(x => mo(x) === m)); if (alFil !== 'todos' && !ms.includes(alFil)) alFil = 'todos';
+    const L = L0.filter(x => alFil === 'todos' || mo(x) === alFil), ct = s.culto ? (s.culto < 0 ? 'até você desligar' : 'até ' + new Date(s.culto).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })) : '';
+    const vz = { aberto: ['Tudo em dia', 'Nenhum alerta esperando por você.'], adiado: ['Nada adiado', 'O que você deixar para depois fica aqui.'], feito: ['Nada concluído ainda', 'O que você resolver fica aqui por 3 dias.'] }[alAba];
+    const G = alAba === 'aberto' ? [['urg', 'Urgente'], ['hoje', 'Para hoje'], ['cel', 'Celebrações']].map(([k, t]) => [k, t, L.filter(a => a.cat === k)]).filter(g => g[2].length) : [];
+    const log = x => { const a = alAch(x.i), pode = a && x.k.some(k => a.ids.includes(k) && alFeito(a, k, s));
+      return `<article class="al-i fim"><span class="al-ic">${alIc('check', 1)}</span><div class="al-c"><div class="al-m"><span>${AL_MOD[x.m] || ''}</span><span>${alHa(x.f)}</span></div><h3>${esc(x.t)}</h3><p>${esc(x.r)}</p>${pode ? `<div class="al-bt"><button type="button" class="btn peq" data-alreab="${s.log.indexOf(x)}">Reabrir</button></div>` : ''}</div></article>`; };
+    c.innerHTML = `<div class="al-cb"><h2>Alertas</h2><button type="button" class="btn peq ${ct ? 'on' : ''}" data-alculto aria-expanded="${alMenu === '#culto'}">${alIc('belloff', 1)}Modo culto</button>
+        <button type="button" class="al-ib" data-alsom aria-pressed="${s.som}" aria-label="Som dos alertas" title="${s.som ? 'Som ligado' : 'Som desligado'}">${alIc(s.som ? 'volume' : 'mudo', 1)}</button><button type="button" class="al-ib" data-alx aria-label="Fechar">${alIc('x', 1)}</button>
+        ${alMenu === '#culto' ? `<div class="al-mn">${ct ? '<button type="button" data-alct="0">Desligar agora</button>' : `<p>Os avisos ficam guardados aqui. Só os urgentes, como chamado do Kids e pedido de ajuda, aparecem na tela, sem som.</p>${[['1', 'Por 1 hora'], ['2', 'Por 2 horas'], ['-1', 'Até eu desligar']].map(([k, t]) => `<button type="button" data-alct="${k}">${t}</button>`).join('')}`}</div>` : ''}</div>
+      <div class="al-sg">${[['aberto', 'Abertos'], ['adiado', 'Adiados'], ['feito', 'Concluídos']].map(([k, t]) => `<button type="button" class="${alAba === k ? 'on' : ''}" data-alseg="${k}" aria-pressed="${alAba === k}">${t}${Q[k].length ? ' · ' + Q[k].length : ''}</button>`).join('')}</div>
+      ${ms.length > 1 ? `<div class="al-fl">${['todos', ...ms].map(m => `<button type="button" class="${alFil === m ? 'on' : ''}" data-alfil="${m}" aria-pressed="${alFil === m}">${m === 'todos' ? 'Todos' : AL_MOD[m]} ${m === 'todos' ? L0.length : L0.filter(x => mo(x) === m).length}</button>`).join('')}</div>` : ''}
+      ${ct ? `<div class="al-fx">${alIc('belloff', 1)}<span>Modo culto ${ct}.${alGuard ? ` ${alGuard} aviso${alGuard > 1 ? 's' : ''} guardado${alGuard > 1 ? 's' : ''}.` : ''}</span><button type="button" data-alct="0">Desligar</button></div>` : ''}
+      <div class="al-ls">${!dshAL && alAba === 'aberto' ? '<p class="mut">Carregando…</p>' : !L.length ? `<div class="dsh-emdia"><b>${alIc('check', 1)}</b><strong>${vz[0]}</strong><br>${vz[1]}</div>`
+        : alAba === 'feito' ? L.map(log).join('') : alAba === 'adiado' ? L.map(a => alItem(a, s, 'adiado')).join('')
+        : G.map(([k, t, l]) => `<div class="al-gr">${t}${l.filter(a => !a.trava).length > 1 ? `<button type="button" data-algrp="${k}">Concluir todos</button>` : ''}</div>${l.map(a => alItem(a, s)).join('')}`).join('')}</div>
+      <div class="al-rd"><span>Problemas urgentes só saem quando resolvidos</span><span class="al-tc"><kbd>Alt</kbd> + <kbd>N</kbd></span></div>`;
+    c.querySelector('.al-ls').scrollTop = y; alNovo = null; alAcoes(c);
+  }
+  async function alNotas(a) { // minhas anotações dessas pessoas (cada um só vê as suas)
+    const ids = a.pes.slice(0, 40).filter(p => p.ops.includes('not')).map(p => p.id); if (!ids.length) return;
+    const d = await dSeg(sb.rpc('acomp_notas_de', { p_membros: ids })); if (!d) return;
+    ids.forEach(i => alNts.delete(i)); d.slice().sort((x, y) => String(y.criado_em).localeCompare(String(x.criado_em))).forEach(n => { if (!alNts.has(n.membro_id)) alNts.set(n.membro_id, n); });
+    if (alOn() && !alSub) alCentral();
+  }
+  function alAbrir(id) {
+    if (!eu) return; alCasca(); if (!alOn()) { alFoco = document.activeElement; alAba = 'aberto'; alSub = alMenu = null; }
+    const a = id && alAch(id); if (a) { alAba = 'aberto'; alFil = 'todos'; alSub = alMenu = null; alNovo = id; alPan = a.pes.length > 1 || (!a.pes.length && a.det.length) ? id : null; alNotas(a); }
+    const z = $('dshToasts'); if (z) z.innerHTML = '';
+    document.body.classList.remove('menu-aberto'); alCentral(); $('alCen').classList.add('on'); $('alVela').classList.add('on'); document.body.classList.add('al-aberta');
+    $('alCen').focus({ preventScroll: true });
+    if (a) { const el = $('alCen').querySelector(`[data-al="${CSS.escape(id)}"]`); if (el) el.scrollIntoView({ block: 'center' }); }
+    if (Date.now() - alUlt > 60000) alAtualizar();
+  }
+  function alFechar(semFoco) {
+    if (!alOn()) return; $('alCen').classList.remove('on'); $('alVela').classList.remove('on'); document.body.classList.remove('al-aberta'); alPan = alSub = alMenu = null;
+    if (!semFoco) (alFoco && alFoco.isConnected ? alFoco : $('btSinoP')).focus();
+  }
+  function alSair(id, depois) { const el = alOn() && $('alCen').querySelector(`[data-al="${CSS.escape(id)}"]`); if (el) { el.classList.add('sai'); setTimeout(depois, 230); } else depois(); }
+  // concluir ou adiar sem mexer no banco: dá para desfazer
+  function alGuardar(ids, f, msg) {
+    const s = alLer(), ant = JSON.stringify({ ok: s.ok, ad: s.ad, log: s.log }), L = ids.map(alAch).filter(a => a && !a.trava); if (!L.length) return;
+    L.forEach(a => f(s, a)); alGravar(s); alPan = alSub = alMenu = null;
+    alSair(L[0].id, alPintar); dshAviso(msg, () => { alGravar({ ...alLer(), ...JSON.parse(ant) }); alPintar(); });
+  }
+  const alFim = ids => alGuardar(ids, (s, a) => { const ks = a.ids.filter(k => !alFeito(a, k, s)); alMarcar(s, a.id, ks, 'Concluído'); alLog(s, a, ks, alTxt(a.t), 'Concluído sem ação'); }, ids.length > 1 ? 'Grupo concluído' : 'Concluído');
+  function alAdiar(id, q) {
+    const d = new Date(); let ate = Date.now() + 36e5;
+    if (q !== '1h') { d.setHours(8, 0, 0, 0); d.setDate(d.getDate() + (q === 'am' ? 1 : (8 - d.getDay()) % 7 || 7)); ate = d.getTime(); }
+    alGuardar([id], (s, a) => { s.ad[a.id] = { ids: a.ids, ate }; if (alVistos) alIds([a]).forEach(k => alVistos.delete(k)); }, 'Volta ' + alQuando(ate));
+  }
+  // uma linha resolvida. banco = a ação mudou o dado que gera o alerta (ele sai mesmo se for urgente)
+  function alPronto(a, p, res, banco) {
+    const s = alLer(); alMarcar(s, a.id, [p.k], res); alLog(s, a, [p.k], p.n && p.n !== a.t ? p.n : alTxt(a.t), res); alGravar(s); alSub = null;
+    if (banco) { a.ids = a.ids.filter(k => k !== p.k); if (a.pes.length > 1) a.pes = a.pes.filter(x => x !== p); if (!a.ids.length) dshAL = dshAL.filter(x => x !== a); }
+    if (!alAch(a.id) || alEst(a, s) === 'feito') { alPan = null; alSair(a.id, alPintar); } else alPintar();
+    dshAviso(res); if (banco) alAtualizar();
+  }
+  async function alOp(a, p, op) {
+    if (op === 'zap') return alPronto(a, p, 'Conversa aberta no WhatsApp');
+    if (op === 'cui') { if (a.loc.has(p.k)) { const s = alLer(); alMarcar(s, a.id, [p.k], 'Pedido aberto'); alGravar(s); } location.href = 'index.html#c-' + p.ped; return; }
+    if (['vis', 'not', 'disc', 'ani', 'sub'].includes(op)) {
+      if (op === 'disc' && !alNomes && pode('discipulado')) { const d = await dSeg(sb.rpc('membros_nomes')); if (d) alNomes = d.filter(n => n.papel !== 'membro'); }
+      alSub = { a: a.id, k: p.k, op }; alMenu = null; alCentral(); const f = $('alCp') || $('alCen').querySelector('[name=alSb]'); if (f) { f.focus(); f.scrollIntoView({ block: 'nearest' }); } return;
+    }
+    if (op === 'rec' && !confirm(`Recusar a entrada de ${p.n} na célula?`)) return;
+    const bs = $('alCen').querySelectorAll(`[data-alk="${CSS.escape(p.k)}"]`); bs.forEach(b => b.disabled = true);
+    const { error } = await (op === 'apr' || op === 'rec' ? sb.rpc('responder_vinculo', { p_id: p.k, p_aceitar: op === 'apr' }) : sb.rpc('central_status', { p_id: p.k, p_status: op === 'res' ? 'resolvido' : 'recebido' }));
+    if (error) { bs.forEach(b => b.disabled = false); return alert(error.message); }
+    if (op === 'apr') carregarMembros();
+    alPronto(a, p, { apr: 'Entrada na célula aprovada', rec: 'Pedido recusado', res: 'Responsável avisado', rcb: 'Aviso recebido' }[op], true);
+  }
+  async function alSalvar(wpp) {
+    const a = alAch(alSub.a), p = a && a.pes.find(x => x.k === alSub.k), op = alSub.op, v = $('alCp') ? $('alCp').value.trim() : '', er = t => { const e = $('alErr'); if (e) e.textContent = t; ok.forEach(b => b.disabled = false); };
+    const ok = [...$('alCen').querySelectorAll('[data-alok],[data-alzap]')]; if (!p) { alSub = null; return alCentral(); }
+    if (op !== 'sub' && !v) return $('alCp').focus(); ok.forEach(b => b.disabled = true);
+    if (op === 'vis' || op === 'not') {
+      if (op === 'vis' && v < hojeISO()) return er('Escolha hoje ou uma data futura.');
+      const dia = v.split('-').reverse().slice(0, 2).join('/'), { error } = await sb.rpc('acomp_nota_salvar', { p_id: null, p_membro: p.id, p_texto: op === 'vis' ? 'Visita marcada para ' + dia : v, p_tipo: op === 'vis' ? 'visita' : 'nota', p_retomar: op === 'vis' ? v : null });
+      if (error) return er(error.message); alPronto(a, p, op === 'vis' ? 'Visita marcada para ' + dia : 'Anotação salva'); return alNotas(a);
+    }
+    if (op === 'disc') {
+      const { error } = await sb.from('discipulados').insert({ igreja_id: eu.igreja_id, discipulador_id: v, discipulo_id: p.id });
+      if (error) return er(/um_ativo|duplicate/.test(error.message) ? 'Esta pessoa já tem um discipulado ativo.' : error.message);
+      return alPronto(a, p, 'Discipulador: ' + $('alCp').selectedOptions[0].textContent);
+    }
+    if (op === 'ani') {
+      if (wpp) { window.open(zap(p.tel, v), '_blank', 'noopener'); await sb.rpc('marcar_parabens', { p_membro: p.id }); return alPronto(a, p, 'Parabéns aberto no WhatsApp', true); }
+      const { data, error } = await sb.rpc('enviar_mensagem_app', { p_membro: p.id, p_tipo: 'aniversario', p_texto: v });
+      if (error || data === 'sem_app') return er(error ? error.message : 'Esta pessoa ainda não usa o app.');
+      return alPronto(a, p, 'Parabéns enviado pelo app', true);
+    }
+    if (op === 'sub') {
+      const r = $('alCen').querySelector('[name=alSb]:checked'); if (!r) return er('Escolha uma pessoa.'); const nome = (p.subs.find(x => x.id === r.value) || {}).nome;
+      const { data, error } = await sb.rpc('esc_por', { p_evento: p.ev, p_funcao: p.fn, p_membro: r.value }); if (error) return er(error.message);
+      const av = []; if (data && data.indisponivel) av.push(nome + ' marcou que não pode servir nesta data.'); if (data && (data.conflitos || []).length) av.push(nome + ' também está na escala em:\n' + data.conflitos.join('\n'));
+      alPronto(a, p, nome + ' na escala, esperando confirmar', true); if (aba === 'escala') telaEscala();
+      if (av.length) alert('Atenção:\n\n' + av.join('\n\n') + '\n\nA escala foi salva. Se for um problema, troque a pessoa na tela Escala.');
+    }
+  }
+  function alClique(e) {
+    const b = e.target.closest('button,a'); if (!b) { if (alMenu) { alMenu = null; alCentral(); } return; }
+    const d = b.dataset, art = b.closest('[data-al]'), a = art && alAch(art.dataset.al), lim = () => { alSub = null; alCentral(); };
+    if ('alx' in d) return alFechar();
+    if ('alsom' in d) { const s = alLer(); s.som = !s.som; alGravar(s); lim(); return alBip(false, true); }
+    if ('alculto' in d) { alMenu = alMenu === '#culto' ? null : '#culto'; return lim(); }
+    if (d.alct) return alCulto(+d.alct);
+    if (d.alseg) { alAba = d.alseg; alPan = alMenu = null; return lim(); }
+    if (d.alfil) { alFil = d.alfil; alMenu = null; return lim(); }
+    if (d.algrp) return alFim(alVis().filter(x => x.cat === d.algrp && !x.trava && (alFil === 'todos' || x.mod === alFil)).map(x => x.id));
+    if (d.alpan) { alPan = alPan === d.alpan ? null : d.alpan; alMenu = null; lim(); if (alPan && a) alNotas(a); return; }
+    if (d.aldep) { alMenu = alMenu === d.aldep ? null : d.aldep; return lim(); }
+    if (d.alad) return alAdiar(alMenu, d.alad);
+    if (d.alfim) return alFim([d.alfim]);
+    if (d.alvolta) { const s = alLer(); delete s.ad[d.alvolta]; alGravar(s); if (alVistos && a) alIds([a]).forEach(k => alVistos.add(k)); return alPintar(); }
+    if (d.alreab) { const s = alLer(), x = s.log.splice(+d.alreab, 1)[0]; if (x) { x.k.forEach(k => { if (s.ok[x.i]) delete s.ok[x.i][k]; }); delete s.ad[x.i]; alGravar(s); } return alPintar(); }
+    if ('alcanc' in d) return lim();
+    if ('alok' in d) return alSalvar(); if ('alzap' in d) return alSalvar(true);
+    if (d.alop && a) { const p = a.pes.find(x => x.k === d.alk); if (p) alOp(a, p, d.alop); }
+  }
+  function alCulto(h) {
+    const s = alLer(), g = alGuard; s.culto = h > 0 ? Date.now() + h * 36e5 : h; alGravar(s); alGuard = 0; alMenu = alSub = null; alSino(); if (alOn()) alCentral();
+    dshAviso(h ? 'Modo culto ligado' : g ? `Modo culto desligado · ${g} aviso${g > 1 ? 's' : ''} guardado${g > 1 ? 's' : ''}` : 'Modo culto desligado');
+  }
+  function alBip(urg, teste) {
+    const s = alLer(); if (!s.som || (s.culto && !teste)) return;
+    try { const c = alBip.c = alBip.c || new (window.AudioContext || window.webkitAudioContext)(); if (c.state === 'suspended') c.resume();
+      (urg ? [660, 880] : [880]).forEach((f, i) => { const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + i * .16; o.frequency.value = f; g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(.09, t + .02); g.gain.exponentialRampToValueAtTime(.0001, t + .35); o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + .4); }); } catch (e) {}
+  }
+  // ---- aviso flutuante: urgente que chega fica até a pessoa fechar; os outros somem em 8 s
+  function alToast(a, fixo) {
+    let z = $('dshToasts'); if (!z) { z = document.createElement('div'); z.id = 'dshToasts'; z.className = 'dsh-toasts'; z.setAttribute('aria-live', 'polite'); document.body.appendChild(z); }
+    z.querySelectorAll('[data-av]').forEach(x => { if (x.dataset.av === a.id) x.remove(); });
+    const t = document.createElement('div'); t.className = 'dsh-toast ' + a.cat; t.dataset.av = a.id;
+    t.innerHTML = `<div class="in"><span class="dsh-al ${a.cat}"><span class="ic">${alIc(a.ic)}</span></span><div class="t"><b>${a.t}</b><small>${AL_MOD[a.mod]} · ${a.s}</small>
+      <div class="acs"><button type="button" class="btn peq pri" data-v>Ver</button>${a.trava ? '' : '<button type="button" class="btn peq" data-c>Depois</button>'}</div></div><button type="button" class="x" data-x aria-label="Fechar aviso">${alIc('x', 1)}</button></div>${fixo ? '' : '<div class="bar"></div>'}`;
     const sai = () => { t.classList.add('sai'); setTimeout(() => t.remove(), 260); };
-    t.querySelector('.bar').addEventListener('animationend', sai);
-    t.querySelector('[data-x]').onclick = sai;
-    t.querySelector('[data-c]').onclick = () => { alOk(a.id); sai(); };
-    t.querySelector('[data-v]').onclick = () => { sai(); alAbrir(a.id); };
-    z.prepend(t); while (z.children.length > 3) z.lastChild.remove();
+    if (!fixo) t.querySelector('.bar').addEventListener('animationend', sai);
+    t.querySelector('[data-x]').onclick = sai; t.querySelector('[data-v]').onclick = () => { t.remove(); alAbrir(a.id); };
+    const c = t.querySelector('[data-c]'); if (c) c.onclick = () => { t.remove(); alAdiar(a.id, '1h'); };
+    z.prepend(t); while (z.children.length > 3) ([...z.children].reverse().find(x => !x.classList.contains('urg')) || z.lastChild).remove();
     const s = $('btSinoP'); if (s) { s.classList.remove('pulsa'); void s.offsetWidth; s.classList.add('pulsa'); }
   }
-  // aviso flutuante: na 1ª carga só os urgentes; depois, o que for novo ou tiver mudado
+  // na 1ª carga só os urgentes; depois, o que for novo (ou o que voltou de "lembrar depois")
   function alNovos() {
-    const V = alVis(), prim = dshVisto === null;
-    const novos = V.filter(a => a.cat !== 'cel' && (prim ? a.cat === 'urg' : dshVisto.get(a.id) !== a.sig)).slice(0, 2);
-    dshVisto = new Map((dshAL || []).map(a => [a.id, a.sig]));
-    novos.forEach(alToast);
+    const V = alVis(), prim = !alVistos, s = alLer(); if (prim) alVistos = new Set();
+    const nv = V.filter(a => a.cat === 'urg' || !prim).filter(a => alIds([a]).some(k => !alVistos.has(k))); alIds(V).forEach(k => alVistos.add(k));
+    // o aviso na tela de um alerta que já foi resolvido some sozinho
+    const z = $('dshToasts'); if (z) z.querySelectorAll('[data-av]').forEach(x => { if (!V.some(a => a.id === x.dataset.av)) x.remove(); });
+    const mostra = s.culto ? nv.filter(a => a.cat === 'urg') : nv.filter(a => a.cat !== 'cel'); if (s.culto) alGuard += nv.length - mostra.length;
+    if (!mostra.length) return; if (!prim) alBip(mostra.some(a => a.cat === 'urg'));
+    if (alOn()) { alNovo = mostra[0].id; return; }
+    mostra.slice(0, prim ? 2 : 3).reverse().forEach(a => alToast(a, !prim && a.cat === 'urg'));
   }
-  // sino do topo: abre os alertas (vai para o Início se estiver em outra tela)
-  function alAbrir(id) {
-    if (aba !== 'inicio' || !$('dshAlc')) { dshGav = !alLado(); if (id) dshFiltro = 'todos'; irAba('inicio'); return; }
-    if (id) { dshFiltro = 'todos'; alPintar(); }
-    if (alLado()) { const g = $('dshAlc'); g.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); g.classList.remove('real'); void g.offsetWidth; g.classList.add('real'); }
-    else alGaveta(true);
-    if (id) { const el = document.querySelector(`#dshAlc [data-al="${CSS.escape(id)}"]`); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.add('real'); } }
+  // busca de novo, em qualquer tela, sem mexer no que está aberto
+  async function alAtualizar() {
+    if (!eu) return; if (alOcup) { alDeNovo = true; return; } alOcup = true;
+    try { await montarDash(null, true); } catch (e) { BS.registrarErro('painel', 'alertas: ' + (e && e.message), e && e.stack); }
+    alOcup = false; if (alDeNovo) { alDeNovo = false; alAtualizar(); }
   }
-  function alHtml(AL) {
-    dshAL = AL;
-    return `<aside class="card dsh-alc ${dshGav && !alLado() ? 'aberta' : ''}" id="dshAlc">${alCorpo()}</aside><div class="dsh-vela ${dshGav && !alLado() ? 'on' : ''}" id="dshVela"></div>`;
+  // a cada 30 s: lembretes que venceram, chamado novo do Kids ou da mídia (consulta leve) e, de tempos em tempos, tudo
+  async function alTique() {
+    if (!eu || document.visibilityState !== 'visible') return;
+    if (dshAL) { alNovos(); alPintar(); }
+    if (Date.now() - alUlt > (aba === 'inicio' ? 55000 : 115000)) return alAtualizar();
+    if (podeCentral() || (!recursosOff.includes('infantil') && (perms.has('infantil') || funcoes.has('kids')))) {
+      const d = await dSeg(sb.from('central_avisos').select('id,status').gte('criado_em', new Date(Date.now() - 864e5).toISOString()).order('criado_em', { ascending: false }).limit(80)); if (!d) return;
+      const k = d.map(x => x.id + x.status).join(), mudou = alCav !== null && alCav !== k; alCav = k; if (mudou) alAtualizar();
+    }
   }
+  function alIniciar() { alAtualizar(); setInterval(alTique, 30000); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') alTique(); }); }
+  document.addEventListener('keydown', e => {
+    if (e.altKey && !e.ctrlKey && e.key.toLowerCase() === 'n' && eu) { e.preventDefault(); return alOn() ? alFechar() : alAbrir(); }
+    if (!alOn()) return;
+    if (e.key === 'Escape') { if (alMenu || alSub) { alMenu = alSub = null; alCentral(); $('alCen').focus(); } else alFechar(); }
+    else if (e.key === 'Tab') { const f = [...$('alCen').querySelectorAll('button,a[href],input,select,textarea')].filter(x => !x.disabled), p = f[0], u = f[f.length - 1], at = document.activeElement;
+      if (e.shiftKey && (at === p || at === $('alCen'))) { e.preventDefault(); u.focus(); } else if (!e.shiftKey && at === u) { e.preventDefault(); p.focus(); } }
+  });
+  window.addEventListener('popstate', () => alFechar(true));
+  // ---- tarefa demorada: faixa discreta no topo, some no fim. p = 0 a 100, ou nada quando não dá para medir
+  function alTarefa(t, p) {
+    let z = $('alTar'); if (!z) { z = document.createElement('div'); z.id = 'alTar'; z.className = 'al-tar'; z.setAttribute('role', 'status'); document.body.appendChild(z); }
+    z.classList.toggle('on', !!t); if (!t) return; z.classList.toggle('ind', p == null); z.style.setProperty('--p', (p || 0) + '%'); z.textContent = t;
+  }
+  function alHtml() { return `<aside class="card dsh-alc" id="dshAlc">${alCorpo()}</aside>`; }
   async function montarDash(box, so) {
-    if (!box) return;
+    if (!box && !so) return;
     const pastoral = !eu.restrito, lider = pastoral && !souAdmin && PF.has('lider'); // 1.46: visão de líder só para o perfil Líder
     const vInf = !recursosOff.includes('infantil') && (souAdmin || perms.has('infantil') || funcoes.has('kids'));
     const vMid = podeCentral(), kEmb = vInf && pode('infantil'); // 1.44: Líder do Kids / admin veem o Painel do Kids no Início
@@ -2629,7 +2796,7 @@
       pastoral ? dSeg(sb.rpc('vinculo_pedidos_lista')) : null,
       pastoral && !recursosOff.includes('discipulado') ? dSeg(sb.rpc('painel_discipulados')) : null,
       dSeg(sb.from('agenda').select('*').eq('ativo', true)),
-      souAdmin ? dSeg(sb.from('envios_log').select('tipo,push_falha').gte('criado_em', ontem)) : null,
+      souAdmin ? dSeg(sb.from('envios_log').select('tipo,push_falha,criado_em').gte('criado_em', ontem)) : null,
       souAdmin ? dSeg(sb.from('erros_log').select('id,status,igreja_id').eq('igreja_id', eu.igreja_id).neq('status', 'resolvido')) : null,
       pastoral ? dSeg(sb.rpc('cuidado_lista')) : null,
       vInf ? dSeg(sb.from('infantil_sessoes').select('*').lte('data', hj).order('data', { ascending: false }).order('hora', { ascending: false }).limit(1)) : null,
@@ -2641,7 +2808,11 @@
       pastoral && (souAdmin || PF.has('lider') || PF.has('pastor') || PF.has('presidente')) ? dSeg(sb.rpc('acomp_retomar')) : null,
       finPode() && (souAdmin || perms.has('fin_lancar') || perms.has('fin_gerir')) ? dSeg(sb.rpc('fin_pagar_alertas')) : null]); // 1.66
     const infL = sU && sU[0] ? await dSeg(sb.rpc('infantil_lista', { p_sessao: sU[0].id })) : null;
-    if (!$(box.id)) return; // saiu da tela enquanto carregava
+    if (!so && !$(box.id)) return; // saiu da tela enquanto carregava
+    // 1.70: recusas da escala → quem pode substituir (e se a vaga já foi preenchida por outra pessoa)
+    const recA = (escA || []).filter(x => x.tipo === 'recusa'), escD = [];
+    if (recA.length) { const ms = [...new Set(recA.map(x => isoMes(new Date(x.inicio))))].slice(0, 2);
+      const [dl, ...dd] = await Promise.all([dSeg(sb.rpc('dep_lista')), ...ms.map(m => dSeg(sb.rpc('esc_dados', { p_mes: m })))]); escD.push(dl || [], ...dd.filter(Boolean)); if (!so && !$(box.id)) return; }
 
     // ---- células
     const P = pes || [], E = encs || [], CL = (cels || []).filter(c => souAdmin || pode('celulas') || c.lider_id === eu.id || P.some(p => p.celula_id === c.id));
@@ -2649,7 +2820,7 @@
     const encDe = id => E.filter(e => e.celula_id === id), memDe = id => P.filter(p => p.celula_id === id);
     const semRel = CL.filter(c => { const u = encDe(c.id)[0]; return !u || u.data < dMenos(8); });
     const ausentes = []; CL.forEach(c => { const u3 = encDe(c.id).slice(0, 3); if (u3.length < 3) return;
-      memDe(c.id).forEach(p => { if (p.id !== eu.id && u3.every(e => !(e.presentes || []).includes(p.id))) ausentes.push({ ...p, cel: c.nome }); }); });
+      memDe(c.id).forEach(p => { if (p.id !== eu.id && u3.every(e => !(e.presentes || []).includes(p.id))) ausentes.push({ ...p, cel: c.nome, ue: u3[0].data }); }); });
     const pres = CL.map(c => { const u = encDe(c.id)[0], m = memDe(c.id).length; return u && m && u.data >= dMenos(14) ? [(u.presentes || []).length, m] : null; }).filter(Boolean);
     const presMed = pres.length ? Math.round(pres.reduce((s, x) => s + x[0], 0) * 100 / pres.reduce((s, x) => s + x[1], 0)) : null;
     const semana = (de, ate) => E.filter(e => e.data > dMenos(ate) && e.data <= dMenos(de));
@@ -2663,12 +2834,13 @@
     // ---- membros (painel_admin já respeita a área)
     const M = pastoral ? membros : [], ativ = M.filter(r => r.ativado), d = r => diasDesde(r.ultima_atividade || r.ultimo_acesso) ?? 999;
     const novos30 = M.filter(r => (diasDesde(r.criado_em) ?? 999) <= 30).length, estudaram = ativ.filter(r => d(r) < 7).length;
-    const convites = M.filter(r => !r.ativado && r.membro_id !== eu.id && (diasDesde(r.criado_em) ?? 0) >= 2).length;
+    const convL = M.filter(r => !r.ativado && r.membro_id !== eu.id && (diasDesde(r.criado_em) ?? 0) >= 2), convites = convL.length;
     const discMeus = (disc || []).filter(x => x.status === 'ativo' && (souAdmin || x.discipulador_id === eu.id));
     const discPar = discMeus.filter(x => (diasDesde((x.ultimo || x.inicio) + 'T12:00') ?? 0) >= 15);
     const pedCel = (peds || []).filter(p => p.status === 'pendente' && p.posso_responder);
-    const cuidAb = (cuid || []).filter(x => !/conclu|encerr|fech|arquiv|resolv/i.test(String(x.status || ''))).length;
-    const falhas = (env || []).filter(x => x.push_falha > 0 || x.tipo === 'falha').length;
+    // 1.70: os pedidos que EU fiz não contam; novo, passado para mim ou devolvido para mim = esperando
+    const cuidA = (cuid || []).filter(x => !x.meu && !/conclu|encerr|fech|arquiv|resolv/i.test(String(x.status || ''))), cuidN = cuidA.filter(x => x.status === 'novo' || (x.status === 'encaminhado' && x.pastor_id === eu.id) || (x.status === 'devolvido' && x.lider_id === eu.id)), cuidL = cuidA.filter(x => x.status === 'lido');
+    const envF = (env || []).filter(x => x.push_falha > 0 || x.tipo === 'falha'), falhas = envF.length;
     const CAV = cav || [], kidsAb = CAV.filter(x => x.origem === 'kids' && x.status !== 'resolvido'), ctNovos = CAV.filter(x => x.status === 'novo');
     const L = infL || [], naSala = L.filter(x => x.status === 'presente'), comAlerta = L.filter(x => x.status !== 'reservado' && x.tem_alerta);
     const ultHoje = sU && sU[0] && sU[0].data === hj;
@@ -2680,67 +2852,87 @@
     const ORG = { kids: 'Kids', estacionamento: 'Estacionamento', lideranca: 'Liderança' };
     const AL = [];
     const nm = x => String(x || '').split(' ').slice(0, 2).join(' ');
-    const A = (id, cat, ic, t, s, sig, bts, det) => AL.push({ id, cat, ic, t, s, sig: String(sig), bts: bts || [], det: det || [] });
+    // 1.70: ids = o que o alerta representa; o = { em, trava, loc, pes, bt }
+    const A = (id, cat, ic, t, s, ids, bts, det, o = {}) => AL.push({ id, cat, ic, t, s, ids: [...new Set([].concat(ids).map(String))], bts: bts || [], det: det || [], mod: alMod(id), em: o.em, trava: !!o.trava, loc: o.loc || new Set(), pes: o.pes || [], bt: o.bt });
+    const pri = x => String(x || '').split(' ')[0], euN = pri(eu.nome), ult = l => l.map(x => x.criado_em).filter(Boolean).sort().pop();
+    const opP = tel => [tel && 'zap', podeAcomp() && 'vis', podeAcomp() && 'not'].filter(Boolean), dBR = d => d ? new Date(d + 'T12:00').toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : '';
     const B = (t, attr, pri) => [t, attr, pri ? 'pri' : ''];
     // urgentes
-    if (vInf && kidsAb.length) A('kids', 'urg', 'megaphone', kidsAb.length === 1 ? 'Chamado do Kids em aberto' : kidsAb.length + ' chamados do Kids em aberto', `${esc(String(kidsAb[0].texto || '').slice(0, 70))} · ${hora(kidsAb[0].criado_em)}`, kidsAb.map(x => x.id).join(), [B(vMid ? 'Abrir Central' : 'Ver avisos', `data-aba="${vMid ? 'central' : 'avisar'}"`, 1)], kidsAb.map(x => [hora(x.criado_em), esc(String(x.texto || ''))]));
-    else if (vMid && ctNovos.length) A('central', 'urg', 'megaphone', ctNovos.length + ' aviso(s) novo(s) na Central', nomes(ctNovos, 'texto'), ctNovos.map(x => x.id).join(), [B('Abrir Central', 'data-aba="central"', 1)], ctNovos.map(x => [hora(x.criado_em), (ORG[x.origem] || esc(x.origem)) + ' · ' + esc(String(x.texto || ''))]));
-    if (vInf && ultHoje && naSala.length) A('sala', 'urg', 'baby', naSala.length + ' criança(s) ainda na sala', 'Culto de hoje sem check-out', naSala.length, [B('Abrir leitor de QR', 'data-aba="sala"', 1)], naSala.map(x => [esc(x.turma || 'Sem turma'), esc(x.nome)]));
-    if (cuidAb) A('cuid', 'urg', 'lock', cuidAb + ' pedido(s) de cuidado esperando você', 'Conteúdo protegido', cuidAb, [B('Abrir', 'data-href="index.html#cuidado"', 1)]);
-    if (souAdmin && falhas) A('envios', 'urg', 'mail', falhas + ' envio(s) com falha', 'Push ou e-mail nas últimas 24h', falhas, [B('Ver', 'data-aba="saude"', 1)]);
+    if (vInf && kidsAb.length) A('kids', 'urg', 'megaphone', kidsAb.length === 1 ? 'Chamado do Kids em aberto' : kidsAb.length + ' chamados do Kids em aberto', esc(String(kidsAb[0].texto || '').slice(0, 90)), kidsAb.map(x => x.id), vMid ? [] : [B('Ver avisos', 'data-aba="avisar"', 1)], kidsAb.map(x => [hora(x.criado_em), esc(String(x.texto || ''))]),
+      { em: ult(kidsAb), trava: 1, bt: 'Ver chamados', pes: vMid ? kidsAb.map(x => ({ k: x.id, n: String(x.texto || '').slice(0, 90), d: hora(x.criado_em), ops: ['res'] })) : [] });
+    else if (vMid && ctNovos.length) A('central', 'urg', 'megaphone', ctNovos.length === 1 ? 'Aviso novo na Central' : ctNovos.length + ' avisos novos na Central', nomes(ctNovos, 'texto'), ctNovos.map(x => x.id), [B('Abrir Central', 'data-aba="central"')], [],
+      { em: ult(ctNovos), trava: 1, bt: 'Ver avisos', pes: ctNovos.map(x => ({ k: x.id, n: String(x.texto || '').slice(0, 90), d: (ORG[x.origem] || x.origem) + ' · ' + hora(x.criado_em), ops: ['rcb'] })) });
+    if (vInf && ultHoje && naSala.length) A('sala', 'urg', 'baby', naSala.length + ' criança(s) ainda na sala', 'Culto de hoje sem check-out', naSala.map(x => x.id || x.nome), [B('Abrir leitor de QR', 'data-aba="sala"', 1)], naSala.map(x => [esc(x.turma || 'Sem turma'), esc(x.nome)]), { trava: 1 });
+    // pedidos protegidos: só o tipo e a data (o conteúdo é cifrado). "Esperando" = novo, ou passado para mim; os já lidos viram lembrete comum
+    const cdT = x => (x.tipo === 'ajuda' ? 'Pedido de ajuda' : 'Pedido de oração'), cdP = l => l.map(x => ({ k: x.id + x.status, ped: x.id, n: cdT(x), d: new Date(x.criado_em).toLocaleDateString('pt-BR'), ops: ['cui'] }));
+    if (cuidN.length) A('cuid', 'urg', 'lock', cuidN.length === 1 ? cdT(cuidN[0]) + ' esperando você' : cuidN.length + ' pedidos de cuidado esperando você', 'Conteúdo protegido. Abre com a sua senha de orações.', cuidN.map(x => x.id + x.status), [], [], { em: ult(cuidN), trava: 1, loc: new Set(cuidN.filter(x => x.status !== 'novo').map(x => x.id + x.status)), bt: 'Ver pedidos', pes: cdP(cuidN) });
+    if (cuidL.length) A('cuidand', 'hoje', 'lock', cuidL.length === 1 ? '1 pedido de cuidado em andamento' : cuidL.length + ' pedidos de cuidado em andamento', 'Você já abriu. Falta marcar como concluído.', cuidL.map(x => x.id), [B('Abrir a caixa', 'data-href="index.html#cuidado"', 1)], cuidL.map(x => [new Date(x.criado_em).toLocaleDateString('pt-BR'), cdT(x)]), { em: ult(cuidL) });
+    if (souAdmin && falhas) A('envios', 'hoje', 'mail', falhas + ' envio(s) com falha', 'Push ou e-mail nas últimas 24h', envF.map(x => x.criado_em), [B('Ver', 'data-aba="saude"', 1)], [], { em: ult(envF) });
     // hoje
-    if (vInf && ultHoje && comAlerta.length) A('cuidesp', 'hoje', 'alert', comAlerta.length + ' criança(s) com cuidado especial presente(s)', nomes(comAlerta, 'nome'), comAlerta.map(x => x.nome).join(), [B('Abrir leitor de QR', 'data-aba="sala"')], comAlerta.map(x => [esc(x.turma || 'Sem turma'), esc(x.nome)]));
-    if (pedCel.length) A('pedcel', 'hoje', 'mail', pedCel.length === 1 ? `${esc(pedCel[0].membro)} quer entrar na célula` : pedCel.length + ' pedidos para entrar na célula', pedCel.map(p => esc(String(p.membro).split(' ')[0]) + ' → ' + esc(p.celula)).slice(0, 2).join(' · ') + (pedCel.length > 2 ? ' · +' + (pedCel.length - 2) : ''), pedCel.map(p => p.id).join(), [B('Responder', 'data-ir="[data-resp]" data-tab="pessoas"', 1)], pedCel.map(p => [esc(p.celula), esc(p.membro)]));
-    if (recem.length) A('recem', 'hoje', 'sprout', recem.length + ' pessoa(s) nova(s) chegando', nomes(recem, 'nome') + ' · faça o primeiro contato', recem.map(p => p.id).join(), [B('Ver', `data-et="${esc(recem[0].et.find(e => !e.feito).titulo)}"`)], recem.map(p => [diasDesde(p.criado) ? 'Chegou ontem' : 'Chegou hoje', esc(p.nome), p.id]));
+    if (vInf && ultHoje && comAlerta.length) A('cuidesp', 'hoje', 'alert', comAlerta.length + ' criança(s) com cuidado especial presente(s)', nomes(comAlerta, 'nome'), comAlerta.map(x => hj + (x.id || x.nome)), [B('Abrir leitor de QR', 'data-aba="sala"')], comAlerta.map(x => [esc(x.turma || 'Sem turma'), esc(x.nome)]));
+    if (pedCel.length) A('pedcel', 'hoje', 'mail', pedCel.length === 1 ? `${esc(pedCel[0].membro)} quer entrar na célula` : pedCel.length + ' pedidos para entrar na célula', pedCel.map(p => esc(String(p.membro).split(' ')[0]) + ' → ' + esc(p.celula)).slice(0, 2).join(' · ') + (pedCel.length > 2 ? ' · +' + (pedCel.length - 2) : ''), pedCel.map(p => p.id), [], [], { em: ult(pedCel), bt: 'Responder', pes: pedCel.map(p => ({ k: String(p.id), n: p.membro, d: 'Para a ' + p.celula, ops: ['apr', 'rec'] })) });
+    const podeDisc = !recursosOff.includes('discipulado') && (pode('discipulado') || PF.has('lider')), boas = p => `Oi, ${pri(p.nome)}! Que alegria ter você na ${nomeIgreja}. Posso te ajudar com os próximos passos? 🙏 ${euN}`;
+    if (recem.length) A('recem', 'hoje', 'sprout', recem.length === 1 ? `${esc(recem[0].nome)} acabou de chegar` : recem.length + ' pessoas novas chegando', recem.length === 1 ? 'Faça o primeiro contato' : nomes(recem, 'nome') + ' · faça o primeiro contato', recem.map(p => p.id), [], [],
+      { em: recem.map(p => p.criado).sort().pop(), bt: 'Acolher', pes: recem.map(p => ({ k: p.id, id: p.id, n: p.nome, d: diasDesde(p.criado) ? 'Chegou ontem' : 'Chegou hoje', tel: p.tel, msg: boas(p), ops: [podeDisc && 'disc', p.tel && 'zap', podeAcomp() && 'not'].filter(Boolean) })) });
     // 1.48: dia de célula → abrir o QR de presença
     const hzHoje = c => { const d = new Date().getDay(), hs = (c.horarios || []).length ? c.horarios : (c.dia_semana != null && c.hora ? [{ d: c.dia_semana, h: String(c.hora).slice(0, 5) }] : []); return hs.filter(h => h.d === d).map(h => h.h).sort()[0]; };
     if (lider) minhas.filter(c => hzHoje(c) && (encDe(c.id)[0] || {}).data !== dMenos(0)).forEach(c => A('hojecel_' + c.id, 'hoje', 'clipboard', `Encontro hoje às ${esc(hzHoje(c))}`, `${esc(c.nome)} · abra o QR de presença na hora do encontro`, dMenos(0), [B('Abrir QR de presença', 'data-href="index.html#celqr"', 1)]));
     if (lider) minhas.filter(c => semRel.includes(c) && !hzHoje(c)).forEach(c => A('pres_' + c.id, 'hoje', 'clipboard', `Presença da ${esc(c.nome)}`, 'Nenhum encontro lançado nos últimos 8 dias', (encDe(c.id)[0] || {}).data || '-', [B('Lançar presença', 'data-aba="celulas"', 1)]));
     if (pastoral) {
-      const par = []; pess.forEach(p => { const f = p.et.find(e => !e.feito); if (f && (diasDesde(p.criado) ?? 0) >= 2) par.push([esc(f.titulo), esc(p.nome) + ' · há ' + (diasDesde(p.criado) ?? 0) + ' dias', p.id]); });
-      if (integParados) A('integ', 'hoje', 'sprout', integParados + ' pessoa(s) parada(s) na Integração', 'Há 2 dias ou mais na mesma etapa', integParados, [B('Ver', 'data-ir="#dshInt" data-tab="geral"')], par);
-      if (!lider && semRel.length) A('celsem', 'hoje', 'home', semRel.length + ' célula(s) sem encontro lançado', nomes(semRel, 'nome'), semRel.map(c => c.id).join(), [B('Ver células', 'data-aba="celulas"')], semRel.map(c => [encDe(c.id)[0] ? 'Último: ' + dataBR(encDe(c.id)[0].data) : 'Nenhum lançado', esc(c.nome)]));
-      if (ausentes.length) A('aus', 'hoje', 'trenddown', ausentes.length + ' faltaram 3 encontros seguidos', nomes(ausentes, 'nome'), ausentes.map(p => p.id).join(), [B('Ver lista', 'data-ir="#dshAus" data-tab="pessoas"')], ausentes.map(p => [esc(p.cel), esc(p.nome), p.id]));
-      if ((ora || []).length) A('ora', 'hoje', 'heart', (ora || []).length + ' pedido(s) de oração novo(s)', 'Aguardando a liderança', (ora || []).map(x => x.id).join(), [B('Ver', 'data-aba="oracao"')]);
-      if (discPar.length) A('disc', 'hoje', 'disc', discPar.length + ' discipulado(s) parado(s)', 'Sem encontro há 15 dias ou mais', discPar.map(x => x.discipulo).join(), [B('Ver', 'data-aba="discipulado"')], discPar.map(x => [x.ultimo ? 'Último: ' + dataBR(x.ultimo) : 'Sem encontro', esc(x.discipulo), x.discipulo_id]));
-      if (convites) A('conv', 'hoje', 'feather', convites + ' convite(s) não aceito(s)', 'Cadastrados há 2 dias ou mais sem entrar no app', convites, [B('Ver e reenviar', 'data-aba="membros"')]);
+      const par = []; pess.forEach(p => { const f = p.et.find(e => !e.feito); if (f && (diasDesde(p.criado) ?? 0) >= 2) par.push({ k: p.id + '·' + f.titulo, id: p.id, n: p.nome, d: f.titulo + ' · há ' + diasDesde(p.criado) + ' dias', tel: p.tel, msg: boas(p), ops: opP(p.tel) }); });
+      if (integParados) A('integ', 'hoje', 'sprout', integParados + ' pessoa(s) parada(s) na Integração', 'Há 2 dias ou mais na mesma etapa', par.map(p => p.k), [B('Abrir Integração', 'data-aba="integracao"')], [], { pes: par });
+      if (!lider && semRel.length) A('celsem', 'hoje', 'home', semRel.length + ' célula(s) sem encontro lançado', nomes(semRel, 'nome'), semRel.map(c => c.id + ((encDe(c.id)[0] || {}).data || '')), [B('Ver células', 'data-aba="celulas"')], semRel.map(c => [encDe(c.id)[0] ? 'Último: ' + dataBR(encDe(c.id)[0].data) : 'Nenhum lançado', esc(c.nome)]));
+      if (ausentes.length) A('aus', 'hoje', 'trenddown', ausentes.length === 1 ? `${esc(nm(ausentes[0].nome))} faltou 3 encontros seguidos` : ausentes.length + ' pessoas faltaram 3 encontros seguidos', ausentes.length === 1 ? esc(ausentes[0].cel) : nomes(ausentes, 'nome'), ausentes.map(p => p.id + p.ue), [], [],
+        { pes: ausentes.map(p => ({ k: p.id + p.ue, id: p.id, n: p.nome, d: p.cel + ' · último encontro em ' + dBR(p.ue), tel: p.telefone, msg: `Oi, ${pri(p.nome)}! Sentimos sua falta na ${p.cel}. Está tudo bem? Estamos orando por você. 🙏 ${euN}`, ops: opP(p.telefone) })) });
+      if ((ora || []).length) A('ora', 'hoje', 'heart', (ora || []).length + ' pedido(s) de oração novo(s)', 'Aguardando a liderança', (ora || []).map(x => x.id), [B('Ver', 'data-aba="oracao"')]);
+      if (discPar.length) A('disc', 'hoje', 'disc', discPar.length === 1 ? `Discipulado de ${esc(nm(discPar[0].discipulo))} parado` : discPar.length + ' discipulados parados', 'Sem encontro há 15 dias ou mais', discPar.map(x => x.discipulo_id + (x.ultimo || '')), [], [],
+        { pes: discPar.map(x => ({ k: x.discipulo_id + (x.ultimo || ''), id: x.discipulo_id, n: x.discipulo, d: x.ultimo ? 'Último encontro: ' + dBR(x.ultimo) : 'Sem encontro', tel: x.discipulo_tel, msg: `Oi, ${pri(x.discipulo)}! Vamos marcar nosso próximo encontro? 🙏 ${euN}`, ops: opP(x.discipulo_tel) })) });
+      if (convites) A('conv', 'hoje', 'feather', convites + ' convite(s) não aceito(s)', 'Cadastrados há 2 dias ou mais sem entrar no app', convL.map(r => r.membro_id), [B('Ver e reenviar', 'data-aba="membros"')]);
     }
-    if (souAdmin && (errs || []).length) A('erros', 'hoje', 'pulse', (errs || []).length + ' erro(s) do app em aberto', 'Painel → Saúde', (errs || []).length, [B('Ver', 'data-aba="saude"')]);
-    if (alertasP) A('app', 'hoje', 'bell', alertasP + ' alerta(s) novo(s) para você no app', 'Recados, mensagens e avisos pessoais', alertasP, [B('Abrir', 'data-href="index.html#alertas"', 1)]);
+    if (souAdmin && (errs || []).length) A('erros', 'hoje', 'pulse', (errs || []).length + ' erro(s) do app em aberto', 'Painel → Saúde', (errs || []).map(x => x.id), [B('Ver', 'data-aba="saude"')]);
+    if (alertasP) A('app', 'hoje', 'bell', alertasP + ' alerta(s) novo(s) para você no app', 'Recados, mensagens e avisos pessoais', alertasIds.length ? alertasIds : ['n' + alertasP], [B('Abrir', 'data-href="index.html#alertas"', 1)]);
     // celebrações
-    if (aniHoje.length) A('ani', 'cel', 'cake', aniHoje.length === 1 ? `${esc(aniHoje[0].nome)} faz aniversário hoje` : aniHoje.length + ' aniversariantes hoje', nomes(aniHoje, 'nome'), aniHoje.map(a => a.membro_id).join(), [B('Parabenizar', 'data-ir="[data-parab]" data-tab="pessoas"', 1)], aniHoje.map(a => [a.idade ? a.idade + ' anos' : 'Hoje', esc(a.nome) + (a.celula ? ' · ' + esc(a.celula) : '')]));
+    if (aniHoje.length) A('ani', 'cel', 'cake', aniHoje.length === 1 ? `${esc(aniHoje[0].nome)} faz aniversário hoje` : aniHoje.length + ' aniversariantes hoje', aniHoje.length === 1 ? [aniHoje[0].idade && aniHoje[0].idade + ' anos', esc(aniHoje[0].celula || '')].filter(Boolean).join(' · ') : nomes(aniHoje, 'nome'), aniHoje.map(a => a.membro_id + hj.slice(0, 4)), [], [],
+      { pes: aniHoje.map(a => ({ k: a.membro_id + hj.slice(0, 4), id: a.membro_id, n: a.nome, d: [a.idade && a.idade + ' anos', a.celula].filter(Boolean).join(' · '), tel: a.telefone, app: a.tem_app, msg: textoAniv(a, idxAniv(a)), ops: ['ani'] })) });
     const cem = CL.filter(c => { const u = encDe(c.id)[0], m = memDe(c.id).length; return u && m >= 3 && u.data >= dMenos(7) && (u.presentes || []).length >= m; });
-    if (cem.length) A('cem', 'cel', 'sparkles', cem.length === 1 ? `${esc(cem[0].nome)} teve 100% de presença` : cem.length + ' células com 100% de presença', 'No encontro desta semana', cem.map(c => c.id + (encDe(c.id)[0] || {}).data).join(), [B('Ver células', 'data-aba="celulas"')], cem.map(c => [dataBR(encDe(c.id)[0].data), esc(c.nome)]));
-    if ((tst || []).length) A('test', 'cel', 'sparkles', (tst || []).length === 1 ? 'Testemunho novo para publicar' : (tst || []).length + ' testemunhos novos para publicar', nomes(tst, 'nome'), (tst || []).map(x => x.id).join(), [B('Ler', 'data-aba="testemunhos"', 1)], (tst || []).map(x => [esc(nm(x.nome)), esc(x.titulo || '')]));
+    if (cem.length) A('cem', 'cel', 'sparkles', cem.length === 1 ? `${esc(cem[0].nome)} teve 100% de presença` : cem.length + ' células com 100% de presença', 'No encontro desta semana', cem.map(c => c.id + (encDe(c.id)[0] || {}).data), [B('Ver células', 'data-aba="celulas"')], cem.map(c => [dataBR(encDe(c.id)[0].data), esc(c.nome)]));
+    if ((tst || []).length) A('test', 'cel', 'sparkles', (tst || []).length === 1 ? 'Testemunho novo para publicar' : (tst || []).length + ' testemunhos novos para publicar', nomes(tst, 'nome'), (tst || []).map(x => x.id), [B('Ler', 'data-aba="testemunhos"', 1)], (tst || []).map(x => [esc(nm(x.nome)), esc(x.titulo || '')]));
     // 1.53 · escala de serviço: recusas, vagas abertas e quem não confirmou (próximos 7 dias)
     if (escA && escA.length) {
       const q = x => new Date(x.inicio).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }) + ' ' + hora(x.inicio), eb = [B('Abrir escala', 'data-aba="escala"', 1)];
-      const rec = escA.filter(x => x.tipo === 'recusa'), vag = escA.filter(x => x.tipo === 'vaga'), pen = escA.filter(x => x.tipo === 'pend'), trc = escA.filter(x => x.tipo === 'troca');
-      if (rec.length) A('escrec', 'urg', 'alert', rec.length === 1 ? `${esc(String(rec[0].nome).split(' ')[0])} não pode servir` : rec.length + ' recusas na escala', `${esc(rec[0].dep)} · ${esc(rec[0].evento)} · ${q(rec[0])}`, rec.map(x => x.id).join(), eb,
-        rec.map(x => [q(x), `${esc(x.dep)} · ${esc(x.funcao)} · ${esc(x.nome)}${x.motivo ? ' (' + esc(x.motivo) + ')' : ''}`]));
-      if (vag.length) A('escvag', 'hoje', 'clipboard', vag.length === 1 ? 'Vaga aberta na escala' : vag.length + ' vagas abertas na escala', `${esc(vag[0].dep)} · ${esc(vag[0].funcao)} · ${q(vag[0])}`, vag.map(x => x.id + x.faltam).join(), eb,
+      const [deps = [], ...mD] = escD, rec = []; let recT = true;
+      recA.forEach(x => { const D = mD.find(m => (m.itens || []).some(i => i.id === x.id)), it = D && D.itens.find(i => i.id === x.id), dp = it && deps.find(d => d.funcoes.some(f => f.id === it.funcao_id)), fn = dp && dp.funcoes.find(f => f.id === it.funcao_id), ev = it && D.eventos.find(e => e.id === it.evento_id);
+        if (!fn || !ev) { recT = false; return rec.push({ ...x, ops: [] }); } // não achou o item: só abre a Escala, e dá para concluir
+        const vivos = D.itens.filter(i => i.evento_id === ev.id && i.status !== 'recusado'), na = vivos.filter(i => i.funcao_id === fn.id); if (na.length >= fn.vagas) return; // a vaga já foi preenchida
+        const dia = dISO(new Date(ev.inicio)), t0 = new Date(ev.inicio).getTime(), hrD = id => D.itens.some(i => i.membro_id === id && i.status !== 'recusado' && Math.abs(new Date((D.eventos.find(e => e.id === i.evento_id) || {}).inicio).getTime() - t0) < 108e5);
+        const subs = dp.membros.filter(m => m.id !== it.membro_id && !na.some(i => i.membro_id === m.id)).map(m => ({ id: m.id, nome: m.nome, av: (D.indisp || []).some(z => z.membro_id === m.id && z.de <= dia && dia <= z.ate) ? 'indisponível nesta data' : D.itens.some(i => i.evento_id === ev.id && i.membro_id === m.id && i.status === 'recusado') ? 'recusou este culto' : hrD(m.id) ? 'já serve neste horário' : '' })).sort((a, b) => !!a.av - !!b.av);
+        rec.push({ ...x, ev: ev.id, fn: fn.id, subs, ops: dp.posso ? ['sub'] : [] }); });
+      const vag = escA.filter(x => x.tipo === 'vaga'), pen = escA.filter(x => x.tipo === 'pend'), trc = escA.filter(x => x.tipo === 'troca');
+      if (rec.length) A('escrec', 'urg', 'alert', rec.length === 1 ? `${esc(String(rec[0].nome).split(' ')[0])} não pode servir` : rec.length + ' recusas na escala', `${esc(rec[0].dep)} · ${esc(rec[0].funcao)} · ${q(rec[0])}${rec.length === 1 && rec[0].motivo ? ' · “' + esc(rec[0].motivo) + '”' : ''}`, rec.map(x => x.id), rec.every(x => x.ops.length) ? [B('Abrir escala', 'data-aba="escala"')] : eb, [],
+        { trava: recT, bt: 'Ver recusas', pes: rec.map(x => ({ k: String(x.id), n: x.nome, d: `${x.dep} · ${x.funcao} · ${q(x)}${x.motivo ? ' · ' + x.motivo : ''}`, ev: x.ev, fn: x.fn, subs: x.subs, ops: x.ops })) });
+      if (vag.length) A('escvag', 'hoje', 'clipboard', vag.length === 1 ? 'Vaga aberta na escala' : vag.length + ' vagas abertas na escala', `${esc(vag[0].dep)} · ${esc(vag[0].funcao)} · ${q(vag[0])}`, vag.flatMap(x => Array.from({ length: Math.min(20, +x.faltam || 1) }, (_, n) => x.id + '·' + (x.funcao || '') + n)), eb,
         vag.map(x => [q(x), `${esc(x.dep)} · ${esc(x.funcao)} · falta${x.faltam > 1 ? 'm ' + x.faltam : ' 1'} · ${esc(x.evento)}`]));
-      if (pen.length) A('escpen', 'hoje', 'clipboard', pen.length === 1 ? `${esc(String(pen[0].nome).split(' ')[0])} ainda não confirmou` : pen.length + ' pessoas ainda não confirmaram', 'Escalados para as próximas 48 h', pen.map(x => x.id).join(), eb,
+      if (pen.length) A('escpen', 'hoje', 'clipboard', pen.length === 1 ? `${esc(String(pen[0].nome).split(' ')[0])} ainda não confirmou` : pen.length + ' pessoas ainda não confirmaram', 'Escalados para as próximas 48 h', pen.map(x => x.id), eb,
         pen.map(x => [q(x), `${esc(x.nome)} · ${esc(x.dep)} · ${esc(x.funcao)}`]));
       // 1.56 · troca pedida e ninguém assumiu (próximas 48 h)
-      if (trc.length) A('esctrc', 'hoje', 'clipboard', trc.length === 1 ? `${esc(String(trc[0].nome).split(' ')[0])} pediu troca` : trc.length + ' trocas sem ninguém assumir', 'Ninguém assumiu ainda · próximas 48 h', trc.map(x => x.id).join(), eb,
+      if (trc.length) A('esctrc', 'hoje', 'clipboard', trc.length === 1 ? `${esc(String(trc[0].nome).split(' ')[0])} pediu troca` : trc.length + ' trocas sem ninguém assumir', 'Ninguém assumiu ainda · próximas 48 h', trc.map(x => x.id), eb,
         trc.map(x => [q(x), `${esc(x.nome)} · ${esc(x.dep)} · ${esc(x.funcao)}`]));
     }
     // 1.57 · "me lembrar de retomar" (anotações do Acompanhamento) que venceram
-    if (acR && acR.length) A('acret', 'hoje', 'clock', acR.length === 1 ? `Retomar contato com ${esc(String(acR[0].nome).split(' ')[0])}` : acR.length + ' contatos para retomar', 'Você marcou um lembrete no Acompanhamento', acR.map(x => x.membro_id + x.retomar_em).join(),
+    if (acR && acR.length) A('acret', 'hoje', 'clock', acR.length === 1 ? `Retomar contato com ${esc(String(acR[0].nome).split(' ')[0])}` : acR.length + ' contatos para retomar', 'Você marcou um lembrete no Acompanhamento', acR.map(x => x.membro_id + x.retomar_em),
       [B('Abrir acompanhamento', acR.length === 1 ? `data-aba="acomp" data-acp="${acR[0].membro_id}"` : 'data-aba="acomp" data-acfil="retomar"', 1)], acR.map(x => [new Date(x.retomar_em + 'T12:00:00').toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }), esc(x.nome), x.membro_id]));
     // 1.66 · contas a pagar vencidas, que vencem em 7 dias e contas fixas do mês ainda não lançadas
     if (finA) {
       const R$ = v => (+v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }), dd = d => new Date(d + 'T12:00').toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
       const fb = [B('Abrir contas a pagar', 'data-aba="fin" data-finsub="pagar"', 1)], soma = l => R$(l.reduce((a, x) => a + (+x.s || 0), 0));
       const fl = l => l.map(x => [dd(x.v), `${esc(x.d)} · ${esc(x.f)} · ${R$(x.s)}`]), ven = finA.vencidas || [], prx = finA.proximas || [];
-      if (ven.length) A('finvenc', 'urg', 'alert', ven.length === 1 ? 'Conta vencida: ' + esc(ven[0].d) : ven.length + ' contas vencidas', `${soma(ven)} · ${esc(ven[0].f)}${ven.length > 1 ? ' e outros' : ''}`, ven.map(x => x.id + x.s).join(), fb, fl(ven));
-      if (prx.length) A('finprox', 'hoje', 'fin', prx.length === 1 ? 'Conta a pagar: ' + esc(prx[0].d) : prx.length + ' contas vencem em 7 dias', `${soma(prx)} · a primeira em ${dd(prx[0].v)}`, prx.map(x => x.id + x.s).join(), fb, fl(prx));
-      if (+finA.rec_pend) A('finrec', 'hoje', 'fin', +finA.rec_pend === 1 ? 'Uma conta fixa do mês para lançar' : finA.rec_pend + ' contas fixas do mês para lançar', 'Aluguel, luz, internet… (Contas a pagar → Contas fixas)', 'rec' + new Date().getMonth() + finA.rec_pend, fb);
+      if (ven.length) A('finvenc', 'urg', 'alert', ven.length === 1 ? 'Conta vencida: ' + esc(ven[0].d) : ven.length + ' contas vencidas', `${soma(ven)} · ${esc(ven[0].f)}${ven.length > 1 ? ' e outros' : ''}`, ven.map(x => x.id), fb, fl(ven), { trava: 1 });
+      if (prx.length) A('finprox', 'hoje', 'fin', prx.length === 1 ? 'Conta a pagar: ' + esc(prx[0].d) : prx.length + ' contas vencem em 7 dias', `${soma(prx)} · a primeira em ${dd(prx[0].v)}`, prx.map(x => x.id), fb, fl(prx));
+      if (+finA.rec_pend) A('finrec', 'hoje', 'fin', +finA.rec_pend === 1 ? 'Uma conta fixa do mês para lançar' : finA.rec_pend + ' contas fixas do mês para lançar', 'Aluguel, luz, internet… (Contas a pagar → Contas fixas)', Array.from({ length: Math.min(60, +finA.rec_pend) }, (_, n) => 'rec' + hj.slice(0, 7) + n), fb);
     }
-    dshAL = AL; alNovos();
-    if (so) { if ($('dshAlc')) alPintar(); return; }
-    const agoraHtml = alHtml(AL);
+    dshAL = AL; alUlt = Date.now(); alNovos();
+    if (so) return alPintar();
+    const agoraHtml = alHtml();
 
     // ---- 2) indicadores (1.58: 4 KPIs numa linha; clicar leva à aba)
     const pS = s => s.reduce((t, e) => t + (e.presentes || []).length, 0), cS = s => new Set(s.map(e => e.celula_id)).size;
@@ -2877,9 +3069,7 @@
     if (hd.querySelector('[data-novo]')) hd.querySelector('[data-novo]').onclick = () => $('dshMenu').classList.toggle('on');
     box.querySelectorAll('.dsh-kpis [data-dtab]').forEach(k => k.onclick = () => dshIrTab(k.dataset.dtab, true));
     box.querySelectorAll('.dsh-kpis [data-aba]').forEach(k => k.onclick = () => irAba(k.dataset.aba));
-    dshTabsPintar(); dshPainel();
-    alLigar($('dshAlc')); alSino(); alGaveta(dshGav && !alLado());
-    $('dshVela').onclick = () => alGaveta(false); $('dshRes').onclick = () => alAbrir();
+    dshPainel(); alPintar(); $('dshRes').onclick = () => alAbrir();
   }
   // equipe do Kids e mídia (membro com função): Início próprio
   async function telaInicioKids() {

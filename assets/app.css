@@ -1900,3 +1900,47 @@ html[data-tema="escuro"] .fn-dem th{background:#1D2A3B}
   .fn-dem table{font-size:13px}.fn-dem th,.fn-dem td{padding:6px 8px}.fn-dem .n{width:auto}
   .fn-rlf .fn-sel{flex:1;min-width:0}.fn-rlf .fn-sel select{width:100%}.fn-rlf .fn-sp{display:none}.fn-rlf #rlImp{width:100%}.fn-rld{width:100%}.fn-rld input{flex:1;min-width:0}
 }
+
+/* 1.70 · central de alertas (Painel): abre por cima de qualquer tela */
+.tt-ic[data-i=mudo]{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 5 6 9H3v6h3l5 4z'/%3E%3Cpath d='m16 9 6 6M22 9l-6 6'/%3E%3C/svg%3E")}
+.al-vela{position:fixed;inset:0;z-index:41;background:rgba(10,18,36,.42);opacity:0;pointer-events:none;transition:opacity .2s}.al-vela.on{opacity:1;pointer-events:auto}
+.al-cen{--ur:#C73636;--urc:#FDECEC;--ho:#8A5A08;--hoc:#FFF3DA;position:fixed;z-index:42;top:0;right:0;bottom:0;width:min(470px,100vw);background:var(--card);color:var(--ink);box-shadow:0 18px 50px rgba(15,27,45,.28);display:flex;flex-direction:column;transform:translateX(104%);visibility:hidden;transition:transform .26s cubic-bezier(.2,.8,.2,1),visibility .26s;font:400 15px/1.45 "DM Sans",system-ui,sans-serif;outline:0}
+.al-cen.on{transform:none;visibility:visible}
+html[data-tema="escuro"] .al-cen{--ur:#F59A9A;--urc:#3A1A1F;--ho:#F1C66B;--hoc:#2E2614}
+body.al-aberta{overflow:hidden}
+.al-cen button{font-family:inherit}.al-cen .btn.peq{min-height:36px;padding:6px 12px;font-size:13.5px;border-radius:11px;gap:6px}.al-cen .btn:disabled{opacity:.55}
+.al-cen .tt-ic{--tt-c:currentColor;margin:0;width:17px;height:17px}
+.al-cb{position:relative;display:flex;align-items:center;gap:8px;padding:16px 18px 10px}.al-cb h2{margin:0;font:800 19px Manrope,sans-serif;flex:1;color:var(--ink)}
+.al-cb .btn.on{background:var(--hoc);border-color:var(--ho);color:var(--ho)}
+.al-ib{display:grid;place-items:center;width:38px;height:38px;border-radius:11px;border:1px solid var(--lin);background:var(--card);color:var(--ink);padding:0;cursor:pointer;flex:none}.al-ib:hover{border-color:var(--az);color:var(--az)}
+.al-sg{display:flex;margin:0 18px;background:var(--bg);border-radius:12px;padding:4px;flex:none}
+.al-sg button{flex:1;border:0;background:none;border-radius:9px;padding:8px 4px;font-weight:600;font-size:14px;color:var(--mut);cursor:pointer}.al-sg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 4px rgba(23,35,62,.16)}
+.al-fl{display:flex;gap:6px;overflow-x:auto;padding:12px 18px 4px;flex:none;scrollbar-width:none}
+.al-fl button{border:1px solid var(--lin);background:none;border-radius:99px;padding:6px 12px;font-size:13.5px;font-weight:600;color:var(--mut);white-space:nowrap;cursor:pointer;flex:none}.al-fl button.on{background:var(--azc);border-color:var(--az);color:var(--az)}
+.al-fx{margin:10px 18px 0;padding:10px 12px;border-radius:12px;background:var(--hoc);color:var(--ho);font-size:13.5px;display:flex;gap:10px;align-items:center;flex:none}.al-fx button{margin-left:auto;border:0;background:none;color:inherit;font-weight:700;text-decoration:underline;cursor:pointer}
+.al-ls{flex:1;overflow-y:auto;padding:4px 18px 18px;overscroll-behavior:contain}
+.al-gr{display:flex;align-items:center;font-weight:700;font-size:13px;color:var(--mut);padding:14px 0 2px}.al-gr button{margin-left:auto;border:0;background:none;color:var(--az);font-weight:600;font-size:13px;padding:4px 0;cursor:pointer}
+.al-i{display:grid;grid-template-columns:40px minmax(0,1fr);gap:12px;padding:14px 0;border-bottom:1px solid var(--lin);transition:opacity .22s,transform .22s}.al-i.sai{opacity:0;transform:translateX(40px)}.al-i.novo{animation:alNv 1.6s}
+@keyframes alNv{0%,60%{background:var(--azc);box-shadow:0 0 0 8px var(--azc)}}
+.al-ic{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--azc);color:var(--az)}.al-i.urg>.al-ic{background:var(--urc);color:var(--ur)}.al-i.hoje>.al-ic{background:var(--hoc);color:var(--ho)}.al-i.fim>.al-ic{background:var(--okc);color:var(--ok)}
+.al-m{font-size:12.5px;color:var(--mut);display:flex;justify-content:space-between;gap:8px}.al-i h3{font:700 15px/1.35 "DM Sans",sans-serif;margin:1px 0;color:var(--ink);overflow-wrap:anywhere}.al-c>p{font-size:13.5px;color:var(--mut);margin:0;overflow-wrap:anywhere}.al-c>small{display:block;margin-top:8px;font-size:12.5px;color:var(--mut)}
+.al-bt{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px;position:relative}.al-cen .btn.al-so{width:38px;padding:0}
+.al-mn{position:absolute;left:0;top:calc(100% + 4px);z-index:3;min-width:210px;background:var(--card);border:1px solid var(--lin);border-radius:14px;box-shadow:0 12px 34px rgba(15,27,45,.22);padding:6px}.al-cb .al-mn{left:auto;right:18px;width:270px}
+.al-mn button{display:block;width:100%;text-align:left;border:0;background:none;color:var(--ink);padding:10px 12px;border-radius:9px;font-size:14px;cursor:pointer}.al-mn button:hover{background:var(--azc)}.al-mn p{font-size:13px;color:var(--mut);margin:0;padding:6px 12px 8px}
+.al-pn{border:1px solid var(--lin);background:var(--sf2);border-radius:13px;padding:2px 12px;margin-top:10px}
+.al-p{display:flex;align-items:center;gap:7px;padding:10px 0;border-top:1px solid var(--lin);flex-wrap:wrap}.al-p:first-child{border:0}.al-n{flex:1 1 100%;min-width:0}.al-p.ok .al-n{flex:1 1 0}.al-n b{display:block;font-size:14px;overflow-wrap:anywhere}.al-n small{display:block;color:var(--mut);font-size:12.5px}
+.al-p.ok{color:var(--ok)}.al-p.ok .al-n small:first-of-type{color:var(--ok)}.al-p .btn.peq{min-height:34px;font-size:13px;padding:5px 10px}
+.al-form{border:1px solid var(--lin);background:var(--sf2);border-radius:13px;padding:12px;margin-top:10px}.al-pn .al-form{background:var(--card);margin:0 0 12px}
+.al-form label{font-weight:600;font-size:13px;margin:0 0 4px;display:block}.al-form input:not([type=radio]),.al-form select,.al-form textarea{width:100%;font-size:16px;min-height:0;margin:0}.al-form .mut{font-size:12.5px;margin:6px 0 0}.al-form .erro{margin:6px 0 0;font-size:13px}.al-form .erro:empty{display:none}
+.al-form .al-opc{display:flex;align-items:center;gap:9px;padding:9px 10px;border:1px solid var(--lin);border-radius:10px;background:var(--card);margin-bottom:7px;cursor:pointer;font-size:14px}.al-opc input{width:auto;margin:0;flex:none}.al-opc small{margin-left:auto;font-weight:500;color:var(--mut)}.al-opc:has(:checked){border-color:var(--az);background:var(--azc)}
+.al-fi{display:flex;gap:7px;justify-content:flex-end;margin-top:10px;flex-wrap:wrap}
+.al-cen .dsh-emdia strong{color:var(--ink);font-size:16px}.al-cen .dsh-emdia .tt-ic{--tt-c:var(--ok)}
+.al-rd{border-top:1px solid var(--lin);padding:11px 18px;display:flex;justify-content:space-between;gap:10px;font-size:13px;color:var(--mut);flex:none}.al-rd kbd{border:1px solid var(--lin);border-radius:5px;padding:1px 6px;font:600 12px "DM Sans",sans-serif}
+.dsh-toasts{z-index:40}.dsh-aviso{z-index:46}.dsh-toast.urg{border-color:#D64545}.dsh-toast:focus-within .bar{animation-play-state:paused}
+#btSinoP.culto{opacity:.75}
+.al-tar{position:fixed;z-index:43;top:12px;left:50%;transform:translate(-50%,-70px);background:var(--card);color:var(--ink);border:1px solid var(--lin);border-radius:12px;box-shadow:0 10px 30px rgba(15,27,45,.2);padding:10px 18px 12px;font:600 14px "DM Sans",sans-serif;max-width:calc(100vw - 32px);overflow:hidden;transition:transform .25s}.al-tar.on{transform:translate(-50%,0)}
+.al-tar::after{content:"";position:absolute;left:0;bottom:0;height:3px;width:var(--p,0%);background:var(--az);transition:width .3s}.al-tar.ind::after{width:40%;animation:alInd 1.2s ease-in-out infinite alternate}@keyframes alInd{to{left:60%}}
+/* o cartão do Início agora é só resumo: no celular quem abre é o sino ou a linha de resumo */
+@media(max-width:1199px){.dsh-alc{display:none}}
+@media(max-width:760px){.al-cen{top:8vh;top:8dvh;width:100%;border-radius:22px 22px 0 0;transform:translateY(104%)}.al-tc{display:none}.al-cen .btn.peq{min-height:40px}.al-cen .btn.al-so{width:42px}.al-cb{padding-top:14px}}
+@media(prefers-reduced-motion:reduce){.al-cen,.al-vela,.al-i,.al-tar{transition:none}.al-i.novo,.al-tar.ind::after{animation:none}}

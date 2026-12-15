@@ -1224,8 +1224,8 @@
   async function bcAceitar() {
     const ids = Object.keys(BC.sug); if (!confirm(`Conciliar ${ids.length} linha(s) do extrato com os lançamentos sugeridos (mesmo valor e data parecida)?`)) return;
     $('bcAceita').disabled = true; let ok = 0; const fal = [];
-    for (const id of ids) { try { await rpc('fin_extrato_conciliar', { p_linhas: [id], p_lancs: [BC.sug[id].id] }); ok++; } catch (er) { fal.push(erro(er)); } }
-    if (fal.length) alert(`${ok} conciliada(s). ${fal.length} não deu: ${fal[0]}`);
+    for (const [i, id] of ids.entries()) { X.tarefa(`Conciliando ${i + 1} de ${ids.length}…`, i * 100 / ids.length); try { await rpc('fin_extrato_conciliar', { p_linhas: [id], p_lancs: [BC.sug[id].id] }); ok++; } catch (er) { fal.push(erro(er)); } }
+    X.tarefa(); if (fal.length) alert(`${ok} conciliada(s). ${fal.length} não deu: ${fal[0]}`);
     bcRec(ok ? ok + ' conciliada(s) ✓' : '');
   }
 
@@ -1453,7 +1453,7 @@
 
   async function bcEnviar(fmt, nome, L, saldo, saldoData) {
     const conta = $('biC').value; if (L.length > 5000) return ($('biErro').textContent = 'Arquivo grande demais (máximo 5.000 movimentos). Exporte um período menor.');
-    $('biOk').disabled = true; $('biOk').textContent = 'Importando…';
+    $('biOk').disabled = true; $('biOk').textContent = 'Importando…'; X.tarefa(`Importando ${L.length} movimento(s)…`);
     try {
       const r = await rpc('fin_extrato_importar', { p_conta: conta, p_arquivo: nome.slice(0, 120), p_formato: fmt, p_linhas: L, p_saldo: saldo, p_saldo_data: saldoData });
       const ex = [r.repetidas ? r.repetidas + ' já estavam importados' : '', r.antes_corte ? r.antes_corte + ' antes da data de corte' : '', r.futuras ? r.futuras + ' com data futura' : ''].filter(Boolean);
@@ -1461,7 +1461,7 @@
       const dt = L.map(l => l.data).filter(d => d >= E.data_corte && d <= E.hoje).sort(); if (r.novas && dt.length) mes = dt[dt.length - 1].slice(0, 8) + '01';
       bcRec(`${r.novas} movimento(s) novo(s) ✓${ex.length ? ' · ' + ex.join(', ') : ''}`);
       if (r.parecidas) setTimeout(() => alert(`${r.parecidas} movimento(s) novo(s) têm a mesma data e o mesmo valor de outros já importados por outro arquivo. Se forem repetidos, marque e use Ignorar.`), 300);
-    } catch (er) { $('biOk').disabled = false; $('biOk').textContent = 'Importar'; $('biErro').textContent = erro(er); }
+    } catch (er) { $('biOk').disabled = false; $('biOk').textContent = 'Importar'; $('biErro').textContent = erro(er); } finally { X.tarefa(); }
   }
 
   // ---------- importações ----------
