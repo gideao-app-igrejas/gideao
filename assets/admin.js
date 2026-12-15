@@ -56,7 +56,8 @@
     ['Eventos', [['eventos', 'Eventos e inscrições', ''], ['checkin', 'Check-in dos eventos', ''], ['eventos_caixa', 'Caixa dos eventos', ''], ['eventos_saude', 'Saúde nos eventos', 'Fichas médicas.']]],
     ['Escala', [['departamentos', 'Departamentos e escala', 'Departamentos, cultos fixos e escala de serviço (na unidade dela).']]],
     ['Financeiro', [['fin_contar', 'Contar a oferta do culto', 'Diáconos e voluntários: fazem a contagem do culto e são testemunhas. Não veem saldos nem lançamentos.'], ['fin_ver', 'Ver o financeiro', 'Conselho Fiscal e contadora: lançamentos, saldos, relatórios e exportação.'], ['fin_lancar', 'Lançar no financeiro', 'Tesoureiro: lançar e estornar (na unidade dele).'],
-      ['fin_gerir', 'Gerir o financeiro', 'Tesoureiro geral: plano de contas, caixas e bancos, fundos e fechamento do mês.']]],
+      ['fin_gerir', 'Gerir o financeiro', 'Tesoureiro geral: plano de contas, caixas e bancos, fundos, folha e fechamento do mês.'],
+      ['fin_folha', 'Folha (pastores e autônomos)', 'Contadora: vê quanto cada pessoa recebe, cadastra e monta a folha. Para lançar e pagar, precisa também de Lançar no financeiro.']]],
     ['Em breve', [['relatorios', 'Relatórios', 'Números e acompanhamento.']]]];
   const PADRAO = { pastor: ['membros', 'discipulado', 'oracao', 'testemunhos', 'cuidado_pastoral', 'avisos'], presidente: ['membros', 'celulas', 'discipulado', 'oracao', 'testemunhos', 'cuidado_pastoral', 'avisos', 'fin_ver'], kids: ['sala_kids'], midia: ['central'], tesoureiro: ['fin_lancar'] };
   // 1.44 · rótulo do topo a partir dos perfis (ex.: Líder/Kids)
@@ -1924,7 +1925,7 @@
   const podeSala = () => !recursosOff.includes('infantil') && (souAdmin || perms.has('infantil') || funcoes.has('kids'));
   const podePlaca = () => souAdmin || funcoes.has('midia') || funcoes.has('estacionamento');
   // 1.63 · Financeiro (assets/financeiro.js): ver, lançar ou gerir; o banco confere tudo de novo
-  const finPode = () => !recursosOff.includes('financeiro') && (souAdmin || ['fin_contar', 'fin_ver', 'fin_lancar', 'fin_gerir'].some(k => perms.has(k)));
+  const finPode = () => !recursosOff.includes('financeiro') && (souAdmin || ['fin_contar', 'fin_ver', 'fin_lancar', 'fin_gerir', 'fin_folha'].some(k => perms.has(k)));
   const finCtx = () => ({ sb, esc, tarefa: alTarefa, abrirModal, fecharModal, alertaRapido, souAdmin, unidades, nomeUnid, multi: multiUnid(), unidGestor: unidGestor(), eu });
   function render() {
     const tela = (id, fn) => { app.innerHTML = abas() + `<div id="${id}"></div>`; ligarAbas(); fn(); };

@@ -4,6 +4,7 @@
 // 1.67 · tela organizada: cabeçalho com Novo, menu numa linha (+ Cadastros), sub-abas compactas, resumo em faixa, listas por prazo.
 // 1.66 · etapa 3 (SQL 50): aba Contas a pagar (fornecedores, parcelas, pagamento parcial, contas fixas, comprovantes no Storage).
 // 1.68 · etapa 4 (SQL 51): aba Banco (importa OFX/CSV, concilia com o que já foi lançado, Lançar agora com regras, aviso no fechamento).
+// 1.71 · etapa 6 (SQL 53): aba Folha, em assets/folha.js (este arquivo só abre a aba e empresta os ajudantes).
 // 1.69 · etapa 5 (SQL 52): aba Relatórios (Balanço patrimonial e DSP da ITG 2002, com o mesmo período do ano anterior; imprimir/PDF).
 (function () {
   'use strict';
@@ -12,11 +13,12 @@
   const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
   const TIPOS = { A: 'Ativo', P: 'Passivo', L: 'Patrimônio líquido', R: 'Receita', D: 'Despesa' };
   const T_CONTA = { caixa: 'Caixa', banco: 'Banco', aplicacao: 'Aplicação' };
-  const ORIG = { manual: 'Manual', culto: 'Culto', transf: 'Transferência', abertura: 'Saldo inicial', estorno: 'Estorno', pagar: 'Contas a pagar', ofx: 'Extrato', fundo: 'Entre fundos' };
+  const ORIG = { manual: 'Manual', culto: 'Culto', transf: 'Transferência', abertura: 'Saldo inicial', estorno: 'Estorno', pagar: 'Contas a pagar', ofx: 'Extrato', fundo: 'Entre fundos', folha: 'Folha' };
   const AUD_T = { fin_config: 'Configuração', fin_plano: 'Plano de contas', fin_contas: 'Caixa/banco', fin_fundos: 'Fundo', fin_lancamentos: 'Lançamento', fin_periodos: 'Fechamento', fin_reaberturas: 'Reabertura',
     fin_rapidos: 'Botão do culto', fin_contagens: 'Contagem do culto', fin_contagem_testemunhas: 'Testemunha', fin_cartao_baixas: 'Baixa de cartão',
     fin_fornecedores: 'Fornecedor', fin_pagar: 'Conta a pagar', fin_pagar_baixas: 'Pagamento de conta', fin_pagar_recorrentes: 'Conta fixa', fin_pagar_anexos: 'Comprovante',
-    fin_extrato_imports: 'Importação de extrato', fin_extrato: 'Linha do extrato', fin_extrato_grupos: 'Conciliação', fin_extrato_glanc: 'Conciliação (lançamento)', fin_extrato_regras: 'Regra do extrato' };
+    fin_extrato_imports: 'Importação de extrato', fin_extrato: 'Linha do extrato', fin_extrato_grupos: 'Conciliação', fin_extrato_glanc: 'Conciliação (lançamento)', fin_extrato_regras: 'Regra do extrato',
+    fin_folhas: 'Folha', fin_folha_pessoas: 'Pessoa da folha', fin_folha_tabelas: 'Tabela INSS/IRRF', fin_folha_contas: 'Contas da folha', fin_folha_pagamentos: 'Pagamento da folha' };
 
   // ---------- dinheiro sem float: texto → "1234.56" e centavos em BigInt ----------
   function valorTxt(t) {
@@ -59,15 +61,15 @@
     box.innerHTML = '<h1>Financeiro</h1><p class="mut">Carregando…</p>';
     try { E = await rpc('fin_estado'); }
     catch (er) { box.innerHTML = `<h1>Financeiro</h1><p class="erro">${faltaSql(er) ? 'Rode o supabase/48_fin_base.sql (e depois o 16) no Supabase.' : 'Não foi possível carregar: ' + e(erro(er))}</p>`; return; }
-    if (!E.nivel && !E.contar) { box.innerHTML = '<h1>Financeiro</h1><p class="mut">Você não tem acesso ao financeiro.</p>'; return; }
+    if (!E.nivel && !E.contar && !E.folha) { box.innerHTML = '<h1>Financeiro</h1><p class="mut">Você não tem acesso ao financeiro.</p>'; return; }
     if (!E.iniciado) return E.nivel ? telaIniciar() : (box.innerHTML = '<h1>Financeiro</h1><div class="card"><p>O financeiro ainda não foi iniciado nesta igreja. Peça ao tesoureiro geral ou ao admin.</p></div>');
-    if (!E.nivel) sub = 'culto'; // 1.65: quem só conta a oferta vê só a aba Culto
+    if (!E.nivel && !(sub === 'folha' && E.folha) && !(sub === 'culto' && E.contar)) sub = E.contar ? 'culto' : 'folha'; // 1.65: quem só conta a oferta vê só a aba Culto · 1.71: quem só cuida da folha, só a Folha
     if (E.nivel >= 2) { try { const A = await rpc('fin_pagar_alertas'); venc = A ? (A.vencidas || []).length : 0; } catch (x) { venc = 0; } await bcAtualizaPend(); }
     pintar();
   }
 
   // 1.67 · menu: 5 telas do dia a dia como abas; cadastros e auditoria no menu "Cadastros"
-  const NAV = [['geral', 'Visão geral'], ['culto', 'Culto'], ['pagar', 'Contas a pagar'], ['banco', 'Banco'], ['lanc', 'Lançamentos'], ['rel', 'Relatórios'], ['fech', 'Fechamento']];
+  const NAV = [['geral', 'Visão geral'], ['culto', 'Culto'], ['pagar', 'Contas a pagar'], ['folha', 'Folha'], ['banco', 'Banco'], ['lanc', 'Lançamentos'], ['rel', 'Relatórios'], ['fech', 'Fechamento']];
   const cadItens = () => [['plano', 'Plano de contas', 'Contas contábeis'], ['contas', 'Caixas e bancos', 'Saldos e saldo inicial'], ['fundos', 'Fundos', 'Geral, Missões, Construção…']]
     .concat(E.nivel && (X.souAdmin || !X.unidGestor) ? [['aud', 'Auditoria', 'Quem mudou o quê']] : []);
   let pend = null, venc = 0; // pend: ação do Novo que espera a aba carregar · venc: contas vencidas (selo do menu)
@@ -75,6 +77,7 @@
     const L = [];
     if (E.nivel >= 2) L.push(['ent', 'entra', 'Entrada', 'Dízimo, oferta, doação'], ['sai', 'sai', 'Saída paga agora', 'Já saiu do caixa ou banco'], ['tr', 'troca', 'Transferência', 'Entre caixas e bancos'], ['pagar', 'cal', 'Conta a pagar', 'Boleto, nota, parcelas'], ['ofx', 'imp', 'Importar extrato', 'OFX ou CSV do banco']);
     if (E.contar) L.push(['contagem', 'lista', 'Contagem do culto', 'Com 2 testemunhas']);
+    if (E.folha) L.push(['folha', 'pessoas', 'Folha do mês', 'Pastores, autônomos e CLT']);
     return L;
   }
   const ddHtml = L => `<div class="fn-dd">${L.map(([k, i, t, d]) => `<button type="button" ${k}>${i ? ic(i) : ''}<span>${t}<small>${d}</small></span></button>`).join('')}</div>`;
@@ -85,9 +88,9 @@
     const mesH = comMes ? `<div class="fn-mes"><button type="button" data-fmes="-1" aria-label="Mês anterior">${ic('esq')}</button><b>${mesTitM(mes)}</b><button type="button" data-fmes="1" aria-label="Próximo mês" ${mes >= E.hoje.slice(0, 8) + '01' && !(sub === 'pagar' && pgFil === 'mes') ? 'disabled' : ''}>${ic('dir')}</button></div>` : '';
     const NV = novoItens(), novo = NV.length ? `<div class="fn-ddw"><button type="button" class="fn-pri" data-fdd>${ic('mais')} Novo</button>${ddHtml(NV.map(([k, i, t, d]) => [`data-fnovo="${k}"`, i, t, d]))}</div>` : '';
     const CAD = cadItens(), cadOn = CAD.find(c => c[0] === sub);
-    const nav = !E.nivel ? '' : `<nav class="fn-nav">${NAV.map(([k, t]) => `<button type="button" class="${sub === k ? 'on' : ''}" data-fsub="${k}">${t}${k === 'pagar' && venc ? ` <span class="fn-bdg">${venc}</span>` : ''}${k === 'banco' && bcPend ? ` <span class="fn-bdg az">${bcPend}</span>` : ''}</button>`).join('')}
-      <span class="fn-sp"></span><div class="fn-ddw fn-dir"><button type="button" class="${cadOn ? 'on' : ''}" data-fdd>${ic('cfg')} ${cadOn ? cadOn[1] : 'Cadastros'} ${ic('baixo')}</button>${ddHtml(CAD.map(([k, t, d]) => [`data-fsub="${k}"`, '', t, d]))}</div></nav>`;
-    const papel = E.nivel >= 3 ? 'Tesouraria' : E.nivel === 2 ? 'Lançamentos' : E.nivel ? 'Consulta' : 'Contagem do culto';
+    const nav = !E.nivel && !E.folha ? '' : `<nav class="fn-nav">${NAV.filter(([k]) => k === 'folha' ? E.folha : E.nivel || (k === 'culto' && E.contar)).map(([k, t]) => `<button type="button" class="${sub === k ? 'on' : ''}" data-fsub="${k}">${t}${k === 'pagar' && venc ? ` <span class="fn-bdg">${venc}</span>` : ''}${k === 'banco' && bcPend ? ` <span class="fn-bdg az">${bcPend}</span>` : ''}</button>`).join('')}
+      ${!E.nivel ? '' : `<span class="fn-sp"></span><div class="fn-ddw fn-dir"><button type="button" class="${cadOn ? 'on' : ''}" data-fdd>${ic('cfg')} ${cadOn ? cadOn[1] : 'Cadastros'} ${ic('baixo')}</button>${ddHtml(CAD.map(([k, t, d]) => [`data-fsub="${k}"`, '', t, d]))}</div>`}</nav>`;
+    const papel = E.nivel >= 3 ? 'Tesouraria' : E.nivel === 2 ? 'Lançamentos' : E.nivel ? 'Consulta' : E.contar ? 'Contagem do culto' : 'Folha';
     return `<div class="fn-hd"><div class="fn-hic">${ic('carteira')}</div><div class="fn-ht"><h1>Financeiro</h1><p>${papel}${X.unidGestor ? ' · ' + e(nomeU(X.unidGestor)) : ''} · desde ${dBR(E.data_corte)}</p></div>
       <div class="fn-hac">${mesH}${selU}${novo}</div></div>${nav}<div id="finCorpo"><p class="mut">Carregando…</p></div>`;
   }
@@ -101,7 +104,7 @@
   let ddLig = false;
   function pintar() {
     box.innerHTML = topo();
-    box.querySelectorAll('[data-fsub]').forEach(b => b.onclick = () => { sub = b.dataset.fsub; if (sub === 'culto') { cuSub = 'lista'; CG = null; } if (sub === 'pagar') pgSub = 'lista'; bcSel.clear(); pintar(); });
+    box.querySelectorAll('[data-fsub]').forEach(b => b.onclick = () => { sub = b.dataset.fsub; if (sub === 'culto') { cuSub = 'lista'; CG = null; } if (sub === 'pagar') pgSub = 'lista'; if (sub === 'folha' && window.GID_FOLHA) window.GID_FOLHA.inicio(); bcSel.clear(); pintar(); });
     box.querySelectorAll('[data-fmes]').forEach(b => b.onclick = () => { mes = mesMais(mes, +b.dataset.fmes); pintar(); });
     box.querySelectorAll('[data-fdd]').forEach(b => b.onclick = ev => { ev.stopPropagation(); const d = b.nextElementSibling, ab = !d.classList.contains('on');
       box.querySelectorAll('.fn-dd.on').forEach(x => x.classList.remove('on')); d.classList.toggle('on', ab);
@@ -109,13 +112,14 @@
     if (!ddLig) { ddLig = true; const fe = () => document.querySelectorAll('.fn-dd.on').forEach(x => x.classList.remove('on')); document.addEventListener('click', fe); addEventListener('resize', fe); }
     box.querySelectorAll('[data-fnovo]').forEach(b => b.onclick = () => novoExec(b.dataset.fnovo));
     if ($('finU')) $('finU').onchange = () => { unidF = $('finU').value; pintar(); };
-    const f = { geral: telaGeral, lanc: telaLanc, plano: telaPlano, contas: telaContas, fundos: telaFundos, fech: telaFech, aud: telaAud, culto: telaCulto, pagar: telaPagar, banco: telaBanco, rel: telaRel }[sub] || telaGeral;
+    const f = { geral: telaGeral, lanc: telaLanc, plano: telaPlano, contas: telaContas, fundos: telaFundos, fech: telaFech, aud: telaAud, culto: telaCulto, pagar: telaPagar, banco: telaBanco, rel: telaRel, folha: telaFolha }[sub] || telaGeral;
     f().catch(er => { const c = $('finCorpo'); if (c) c.innerHTML = `<p class="erro">${e(erro(er))}</p>`; });
   }
   // o "Novo" do cabeçalho: lançamento abre direto; conta a pagar e contagem abrem quando a aba carregar
   function novoExec(k) {
     box.querySelectorAll('.fn-dd.on').forEach(x => x.classList.remove('on'));
     if (['ent', 'sai', 'tr'].includes(k)) return novoLanc(k);
+    if (k === 'folha') { pend = k; sub = 'folha'; if (window.GID_FOLHA) window.GID_FOLHA.inicio(); return pintar(); }
     if (k === 'ofx') { pend = k; sub = 'banco'; bcSub = 'conc'; return pintar(); }
     pend = k; sub = k === 'pagar' ? 'pagar' : 'culto'; pgSub = 'lista'; cuSub = 'lista'; CG = null; pintar();
   }
@@ -1588,6 +1592,13 @@
     const ass = '<div class="ass"><span>Presidente</span><span>Tesoureiro(a)</span><span>Contador(a) · CRC</span></div>';
     imprimir(`Demonstrações · ${perTxt(R.de, R.ate)}`, `${st}${cab}<h3>Balanço patrimonial em ${dBR(R.ate)}</h3>${tab(B, dBR(R.ate), dBR(R.ant_ate))}${notas}${ass}
       <div class="pb"></div>${cab}<h3>Demonstração do superávit ou déficit · ${perTxt(R.de, R.ate)}</h3>${tab(S, perTxt(R.de, R.ate), perTxt(R.ant_de, R.ant_ate))}${rlNotas(R, true, true).map(n => `<p class="nota">${n}</p>`).join('')}${ass}`);
+  }
+
+  // 1.71 · Folha (assets/folha.js)
+  async function telaFolha() {
+    if (!window.GID_FOLHA) return corpo('<p class="erro">Falta o arquivo assets/folha.js.</p>');
+    const p = pend === 'folha'; if (p) pend = null;
+    await window.GID_FOLHA.tela({ X, rpc, e, ic, brl, brlC, cent, centTxt, valorTxt, v2, dBR, mesTit, mesTitM, mesMais, plano, selUnid, unidDe, segHtml, vazio, corpo, cpfOk, cpfMask, nomeU, erro, unidF, pend: p, limpa: () => { cache = {}; } });
   }
 
   // 1.66: o Início do painel abre direto numa aba (ex.: alerta de contas vencidas → Contas a pagar)

@@ -10,7 +10,7 @@
     removeItem: k => { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch (e) {} }
   };
   // ---------- log de erros: vai para a igreja da pessoa e para a plataforma ----------
-  const VERSAO = '1.70';
+  const VERSAO = '1.71';
   const origemErro = () => /admin\.html/.test(location.pathname) ? 'painel' : 'app';
   const errosEnviados = new Map(); let errosSessao = 0;
   function registrarErro(origem, mensagem, detalhe) {
@@ -453,7 +453,37 @@
     };
     setInterval(ver, 60000); document.addEventListener('visibilitychange', ver); window.addEventListener('focus', ver);
   }
-  window.BS = { sb, VERSAO, vigiarAcesso, ESCUDO, marcaIgreja, heroGideao, registrarErro, TIPOS_LINK, ytId, dominio, urlOk, tipoSugerido, camposLinks, ligarLinks, lerLinks, cartaoLink, ligarYouTube, salvarLinks, urlDe, carregarScript, qrSvg, lerQR, buscarCep, campoFoto, ligarCampoFoto, esc, norm, telefoneLimpo, emailInterno, telefoneFormatado, markdown, diasDesde, quando, mudarFonte, mudarTema, CORES_IGREJA, aplicarCorIgreja, redimensionar, urlArquivo, esquecerUrl, enviarImagem, carregarConteudo, carregarArquivo, montarAlias, lembrar, setLembrar };
+  // 1.71 · recibo de prebenda ou RPA: abre para imprimir. O CPF inteiro é digitado na janela e não é salvo nem enviado.
+  function extenso(txt) { // "1234.56" → mil, duzentos e trinta e quatro reais e cinquenta e seis centavos
+    const U = ['', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez', 'onze', 'doze', 'treze', 'quatorze', 'quinze', 'dezesseis', 'dezessete', 'dezoito', 'dezenove'],
+      D = ['', '', 'vinte', 'trinta', 'quarenta', 'cinquenta', 'sessenta', 'setenta', 'oitenta', 'noventa'], C = ['', 'cento', 'duzentos', 'trezentos', 'quatrocentos', 'quinhentos', 'seiscentos', 'setecentos', 'oitocentos', 'novecentos'];
+    const c3 = n => n === 100 ? 'cem' : [C[Math.floor(n / 100)], n % 100 < 20 ? U[n % 100] : [D[Math.floor(n % 100 / 10)], U[n % 10]].filter(Boolean).join(' e ')].filter(Boolean).join(' e ');
+    const [i, d] = txt.split('.').map(Number), mi = Math.floor(i / 1e6), ml = Math.floor(i / 1e3) % 1e3, r = i % 1e3, p = [];
+    if (mi) p.push(c3(mi) + (mi > 1 ? ' milhões' : ' milhão')); if (ml) p.push(ml === 1 ? 'mil' : c3(ml) + ' mil');
+    let s = p.join(', '); if (r) s += (s ? (r < 100 || r % 100 === 0 ? ' e ' : ', ') : '') + c3(r);
+    if (i) s += (mi && !ml && !r ? ' de' : '') + (i === 1 ? ' real' : ' reais');
+    return s + (d ? (i ? ' e ' : '') + c3(d) + (d === 1 ? ' centavo' : ' centavos') : '') || 'zero real';
+  }
+  function reciboFolha(R, jan) {
+    const w = jan || window.open('', '_blank'); if (!w) return alert('Libere as janelas (pop-up) para imprimir.');
+    const brl = v => (+v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }), dt = d => d.split('-').reverse().join('/'), rpa = R.tipo === 'rpa', comp = R.competencia.slice(5, 7) + '/' + R.competencia.slice(0, 4);
+    const cnpj = (R.cnpj || '').replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5'), tit = rpa ? 'Recibo de pagamento a autônomo (RPA)' : 'Recibo de prebenda pastoral';
+    const ln = (t, v, m) => `<tr><td>${esc(t)}</td><td class="n">${m ? '- ' : ''}${brl(v)}</td></tr>`;
+    w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${tit} ${comp}</title><style>body{font:14px/1.5 system-ui,sans-serif;color:#17233E;margin:28px auto;max-width:720px;padding:0 16px}h1{font-size:20px;margin:0 0 4px}table{width:100%;border-collapse:collapse;margin:14px 0}td{border-bottom:1px solid #ccd3e0;padding:7px 8px}.n{text-align:right;white-space:nowrap}
+      .t td{font-weight:700;border-top:2px solid #17233E}.mut{color:#555;font-size:13px}.ass{margin-top:64px;max-width:340px;border-top:1px solid #17233E;text-align:center;padding-top:4px}.bar{background:#EAF0FF;border-radius:12px;padding:12px 14px;margin-bottom:20px}.bar input{font:inherit;padding:8px;border:1px solid #9fb0d0;border-radius:8px;width:170px}.bar button{font:inherit;font-weight:700;padding:9px 16px;border:0;border-radius:8px;background:#2457D6;color:#fff;margin-left:6px}.bar p{margin:8px 0 0;font-size:13px}#er{color:#b3261e}@media print{.bar{display:none}body{margin:0}}</style></head>
+      <body><div class="bar"><label>CPF completo <input id="c" inputmode="numeric" autocomplete="off" maxlength="14" placeholder="${esc(R.cpf_mask || '000.000.000-00')}"></label><button type="button" id="i">Imprimir</button><p>O CPF só aparece neste papel: não é salvo nem enviado. Em branco, sai ${R.cpf_mask ? 'mascarado' : 'com espaço para preencher à mão'}. <span id="er"></span></p></div>
+      <h1>${tit}</h1><p class="mut">Referente a ${comp}${R.pago ? '' : ' · pagamento ainda não registrado'}</p><p><b>${esc(R.igreja)}</b>${R.unidade ? '<br>' + esc(R.unidade) : ''}${cnpj ? `<br>${R.cnpj_sede ? 'CNPJ da sede' : 'CNPJ'} ${cnpj}` : ''}</p>
+      <p>Eu, <b>${esc(R.nome)}</b>, CPF <b id="cpf">${esc(R.cpf_mask || '____________________')}</b>, recebi da igreja acima o valor líquido de <b>${brl(R.liquido)}</b> (${extenso((+R.liquido).toFixed(2))}), ${rpa ? 'pela prestação de serviço sem vínculo de emprego: ' + esc(R.servico || 'serviços prestados') : 'para sustento ministerial (prebenda), sem vínculo de emprego' + (R.servico ? ': ' + esc(R.servico) : '')}.</p>
+      <table>${ln(rpa ? 'Valor do serviço' : 'Prebenda', R.bruto)}${(R.ajudas || []).map(a => ln(a.nome, a.valor)).join('')}${+R.inss ? ln('INSS (base ' + brl(R.inss_base) + ')', R.inss, 1) : ''}${+R.irrf ? ln('IRRF (base ' + brl(R.ir_base) + ')', R.irrf, 1) : ''}${+R.iss ? ln('ISS', R.iss, 1) : ''}<tr class="t"><td>Líquido recebido</td><td class="n">${brl(R.liquido)}</td></tr></table>
+      <p>Data: ${R.pago ? dt(R.pagamento) : '____/____/______'}</p><div class="ass">${esc(R.nome)}</div></body></html>`);
+    w.document.close();
+    const d = w.document, c = d.getElementById('c'), ok = s => { if (!/^\d{11}$/.test(s) || /^(\d)\1{10}$/.test(s)) return false; const v = n => { let t = 0; for (let k = 0; k < n; k++) t += +s[k] * (n + 1 - k); t = t * 10 % 11; return t === 10 ? 0 : t; }; return v(9) === +s[9] && v(10) === +s[10]; };
+    d.getElementById('i').onclick = () => { const s = c.value.replace(/\D/g, ''), er = d.getElementById('er'); er.textContent = '';
+      if (c.value.trim() && !ok(s)) { er.textContent = 'CPF inválido.'; return; }
+      if (s && R.cpf_mask && R.cpf_mask !== '***.' + s.slice(3, 6) + '.' + s.slice(6, 9) + '-**') { er.textContent = 'Este CPF não é o do cadastro.'; return; }
+      if (s) d.getElementById('cpf').textContent = s.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4'); w.print(); };
+  }
+  window.BS = { sb, VERSAO, reciboFolha, vigiarAcesso, ESCUDO, marcaIgreja, heroGideao, registrarErro, TIPOS_LINK, ytId, dominio, urlOk, tipoSugerido, camposLinks, ligarLinks, lerLinks, cartaoLink, ligarYouTube, salvarLinks, urlDe, carregarScript, qrSvg, lerQR, buscarCep, campoFoto, ligarCampoFoto, esc, norm, telefoneLimpo, emailInterno, telefoneFormatado, markdown, diasDesde, quando, mudarFonte, mudarTema, CORES_IGREJA, aplicarCorIgreja, redimensionar, urlArquivo, esquecerUrl, enviarImagem, carregarConteudo, carregarArquivo, montarAlias, lembrar, setLembrar };
 })();
 
 // 1.40 · emojis da interface viram ícones SVG (o desenho fica no app.css, .tt-ic[data-i]).

@@ -1944,3 +1944,23 @@ body.al-aberta{overflow:hidden}
 @media(max-width:1199px){.dsh-alc{display:none}}
 @media(max-width:760px){.al-cen{top:8vh;top:8dvh;width:100%;border-radius:22px 22px 0 0;transform:translateY(104%)}.al-tc{display:none}.al-cen .btn.peq{min-height:40px}.al-cen .btn.al-so{width:42px}.al-cb{padding-top:14px}}
 @media(prefers-reduced-motion:reduce){.al-cen,.al-vela,.al-i,.al-tar{transition:none}.al-i.novo,.al-tar.ind::after{animation:none}}
+
+/* 1.71 · Financeiro etapa 6: folha e Meus recibos */
+.menutopo a[data-r=recibos]{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z'/%3E%3Cpath d='M14 3v6h6M8 13h8M8 17h5'/%3E%3C/svg%3E")}
+.fl-res{grid-template-columns:repeat(3,1fr)}
+.fl-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}.fl-tit{flex:1;min-width:200px}.fl-tit h2{margin:0;font:800 20px Manrope,sans-serif}.fl-tit p{margin:0;font-size:13px}
+.fn-sel .fl-dt{border:0;background:none;box-shadow:none;margin:0;min-height:0;height:38px;width:auto;padding:0 6px;font:600 14px 'DM Sans',sans-serif;color:var(--ink)}
+.fl-clt{margin-top:14px}
+.fl-ob{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--lin);flex-wrap:wrap}.fl-ob:last-child{border-bottom:0}
+.fl-ob label{display:flex;align-items:center;gap:12px;flex:1;min-width:190px;margin:0;font-weight:400;color:var(--ink)}.fl-ob label>span{min-width:0}.fl-ob input{width:20px;height:20px;min-height:0;margin:0;flex:none}.fl-ob label i{width:20px;flex:none}
+.fl-ob small{display:block;font-size:13px}.fl-v{white-space:nowrap;font-variant-numeric:tabular-nums}.fl-ob .fn-tag{margin:0}
+.fl-pag{position:sticky;bottom:12px;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;padding:10px 12px 10px 16px;background:var(--card);color:var(--ink);border:1px solid var(--az);border-radius:14px;box-shadow:0 10px 28px rgba(15,27,45,.18)}.fl-pag[hidden]{display:none}
+.fl-aj{display:grid;grid-template-columns:minmax(0,1fr) 110px auto auto auto;gap:8px;align-items:center;margin-bottom:8px}.fl-aj input:not([type=checkbox]){margin:0}
+.fl-aj label,.fl-ck{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:500;margin:0;color:var(--ink)}.fl-aj input[type=checkbox],.fl-ck input{width:18px;height:18px;min-height:0;margin:0;flex:none}.fl-ck{margin:8px 0;font-size:14px}
+.fl-det{margin-top:12px}.fl-det summary{cursor:pointer;font-weight:700;margin-bottom:4px}
+.fl-fx td{padding:6px 8px}.fl-fx input{margin:0;min-width:86px}
+.rec-it{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}.rec-v{text-align:right}.rec-v b{display:block;font:800 17px Manrope,sans-serif;margin-bottom:6px;white-space:nowrap}
+@media(max-width:720px){.fl-res{grid-template-columns:1fr}.fl-res > *{border-right:0;border-bottom:1px solid var(--lin)}.fl-res > *:last-child{border-bottom:0}.fl-aj{grid-template-columns:minmax(0,1fr) 110px 38px;padding-bottom:8px;border-bottom:1px solid var(--lin)}.fl-aj label{grid-column:1/-1}.fl-aj [data-aj=x]{grid-row:1;grid-column:3}.fl-fx td{display:table-cell}}
+/* menu do Financeiro com 8 abas: aperta antes de passar da tela */
+@media(min-width:721px) and (max-width:1380px){.fn-nav > button,.fn-nav .fn-ddw > button{padding:11px 9px;font-size:14px;gap:5px}}
+.fin-aviso[hidden]{display:none}

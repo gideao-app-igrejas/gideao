@@ -513,6 +513,7 @@
     else if (h === 'celqr') celQrTela();
     else if (h === 'escalas') escalasTela();
     else if (h === 'dizimos') dizimosTela();
+    else if (h === 'recibos') recibosTela();
     else if (h === 'presenca') presencaQrTela();
     else if (h === 'passos') passosTela();
     else if (h === 'discipulado') discipuladoTela();
@@ -1209,7 +1210,7 @@
 
   // ---------------- vida da igreja: recados (com aviso de novo), agenda, oração e testemunhos ----------------
   let souAniversariante = false, nParabens = 0;
-  let temDiz = false; // 1.65
+  let temDiz = false, temRec = false; // 1.65 · 1.71
   let recados = null, recadosLidos = new Set(), agendaIg = null, minhaCel = null, meusPassos = null, meuDisc = null, meusPedidos = [], meuPerfil = null;
   var minhasEsc = [], escResp = false, refazPainel = null, minhasInd = null, minhasTrocas = null, trocaItem = null; // 1.53 · escala de serviço · 1.54 indisponibilidade
   async function carregarIgrejaVida() {
@@ -1222,8 +1223,9 @@
       sb.rpc('meu_discipulado')
     ]);
     const dzA = new Date(); dzA.setFullYear(dzA.getFullYear() - 1);
-    const [pv, pf, me, er, mi, tr, dz] = await Promise.all([sb.rpc('vinculo_pedidos_lista'), sb.rpc('meu_perfil'), sb.rpc('minhas_escalas'), sb.rpc('esc_entra'), sb.rpc('minhas_indisp'), sb.rpc('esc_trocas'),
-      sb.rpc('fin_recibo', { p_membro: null, p_de: dzA.toLocaleDateString('sv-SE'), p_ate: new Date().toLocaleDateString('sv-SE') })]);
+    const [pv, pf, me, er, mi, tr, dz, rc] = await Promise.all([sb.rpc('vinculo_pedidos_lista'), sb.rpc('meu_perfil'), sb.rpc('minhas_escalas'), sb.rpc('esc_entra'), sb.rpc('minhas_indisp'), sb.rpc('esc_trocas'),
+      sb.rpc('fin_recibo', { p_membro: null, p_de: dzA.toLocaleDateString('sv-SE'), p_ate: new Date().toLocaleDateString('sv-SE') }), sb.rpc('fin_folha_meus', { p_ano: null })]);
+    temRec = !rc.error && !!(rc.data && rc.data.length); // 1.71 · Meus recibos só aparece para quem recebe pela folha
     temDiz = !dz.error && !!(dz.data && dz.data.itens && dz.data.itens.length); // 1.65 · Meus dízimos só aparece para quem tem algum
     if (!me.error) minhasEsc = me.data || [];
     minhasTrocas = tr.error ? null : tr.data; // 1.56
@@ -1296,7 +1298,7 @@
     v('mtCel', !!minhaCel); if (minhaCel && $('mtCelN')) $('mtCelN').textContent = minhaCel.sou_lider ? 'Minha célula (líder)' : 'Minha célula';
     v('mtDisc', !!meuDisc);
     v('mtEsc', !!((minhasEsc || []).length || trocasP().length || escResp || (minhasInd && (minhasInd.dep || (minhasInd.itens || []).length))));
-    v('mtDiz', temDiz);
+    v('mtDiz', temDiz); v('mtRec', temRec);
     v('mtPassos', !!(meusPassos && meusPassos.length && meusPassos.some(x => !x.feito)));
     v('mtSala', !!soEquipeInfantil());
   }
@@ -1570,6 +1572,22 @@
         <script>onload=()=>setTimeout(()=>print(),200)<\/script></body></html>`);
       w.document.close();
     };
+  }
+  // 1.71 · Meus recibos: prebenda ou serviço lançados na folha no meu nome
+  let recAno = null;
+  async function recibosTela() {
+    const T = 'Meus recibos', a0 = new Date().getFullYear(), ano = recAno || a0;
+    app.innerHTML = topoIg(T) + '<h1>Meus recibos</h1><p class="mut">Carregando…</p>';
+    const { data, error } = await sb.rpc('fin_folha_meus', { p_ano: ano });
+    if (location.hash !== '#recibos') return;
+    if (error) { app.innerHTML = topoIg(T) + '<h1>Meus recibos</h1><p class="mut">Não foi possível carregar agora.</p>'; return; }
+    const brl = v => (+v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }), L = data || [];
+    app.innerHTML = topoIg(T) + `<h1>Meus recibos</h1><p class="mut">O que a igreja lançou para você. Só você e quem cuida da folha veem estes valores.</p>
+      <div class="diz-anos" role="group" aria-label="Ano">${[0, 1, 2, 3].map(k => a0 - k).map(a => `<button type="button" class="btn peq ${a === ano ? 'pri' : ''}" data-rca="${a}">${a}</button>`).join('')}</div>
+      ${L.length ? L.map((r, i) => `<div class="card rec-it"><div><b>${r.competencia.slice(5, 7)}/${r.competencia.slice(0, 4)} · ${r.tipo === 'pastor' ? 'Prebenda' : esc(r.servico || 'Serviço')}</b><br><small class="mut">${r.pago ? 'pago em ' + r.pagamento.split('-').reverse().join('/') : 'ainda não pago'}${+r.inss + +r.irrf + +r.iss ? ' · descontos ' + brl(+r.inss + +r.irrf + +r.iss) : ''}</small></div>
+        <div class="rec-v"><b>${brl(r.liquido)}</b><button type="button" class="btn peq" data-rci="${i}">Recibo</button></div></div>`).join('') : `<div class="card"><p class="mut">Nada em ${ano}.</p></div>`}`;
+    app.querySelectorAll('[data-rca]').forEach(b => b.onclick = () => { recAno = +b.dataset.rca; recibosTela(); });
+    app.querySelectorAll('[data-rci]').forEach(b => b.onclick = () => BS.reciboFolha(L[+b.dataset.rci]));
   }
   async function escalasTela() {
     const T = 'Minhas escalas';
