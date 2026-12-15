@@ -1880,3 +1880,23 @@ label.bc-li input{width:20px;height:20px;margin:0}div.bc-li[data-bclv]{cursor:po
   .bc-it{grid-template-columns:22px 44px minmax(0,1fr) auto}.bc-it .fn-dt{width:44px;height:44px}
   .bc-li .fn-ac{display:block!important}.bc-barra{bottom:72px}
 }
+
+/* 1.69 · Financeiro: Relatórios (Balanço patrimonial e DSP) */
+.fn-rlf{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 14px}.fn-rlf .fn-sp{flex:1}
+.fn-rld{display:flex;align-items:center;gap:6px}.fn-rld input{width:auto;height:40px;margin:0;padding:0 10px}
+.fn-rlt{display:flex;flex-direction:column;gap:2px;margin:0 0 10px}.fn-rlt span{font-size:13px}
+.fn-dem{overflow-x:auto;border:1px solid var(--lin);border-radius:14px;background:var(--card)}
+.fn-dem table{width:100%;border-collapse:collapse;font-size:14px}
+.fn-dem th,.fn-dem td{padding:7px 12px;border-bottom:1px solid var(--lin);text-align:left;color:var(--ink)}
+.fn-dem th{font-size:12px;color:var(--mut);font-weight:700;text-transform:uppercase;letter-spacing:.3px;background:var(--sf2,var(--azc))}
+.fn-dem .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;width:9.5em}
+.fn-dem tr.g1 td{font-weight:800;text-transform:uppercase;font-size:13px;letter-spacing:.3px;padding-top:14px}
+.fn-dem tr.g2 td{font-weight:700}
+.fn-dem tr.tt td{font-weight:800;background:var(--azc);border-top:2px solid var(--az)}
+.fn-dem tr:last-child td{border-bottom:0}
+.fn-rln{margin-top:10px;font-size:13px;color:var(--mut)}.fn-rln p{margin:4px 0}
+html[data-tema="escuro"] .fn-dem th{background:#1D2A3B}
+@media(max-width:720px){
+  .fn-dem table{font-size:13px}.fn-dem th,.fn-dem td{padding:6px 8px}.fn-dem .n{width:auto}
+  .fn-rlf .fn-sel{flex:1;min-width:0}.fn-rlf .fn-sel select{width:100%}.fn-rlf .fn-sp{display:none}.fn-rlf #rlImp{width:100%}.fn-rld{width:100%}.fn-rld input{flex:1;min-width:0}
+}

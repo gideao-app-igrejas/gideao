@@ -4,6 +4,7 @@
 // 1.67 · tela organizada: cabeçalho com Novo, menu numa linha (+ Cadastros), sub-abas compactas, resumo em faixa, listas por prazo.
 // 1.66 · etapa 3 (SQL 50): aba Contas a pagar (fornecedores, parcelas, pagamento parcial, contas fixas, comprovantes no Storage).
 // 1.68 · etapa 4 (SQL 51): aba Banco (importa OFX/CSV, concilia com o que já foi lançado, Lançar agora com regras, aviso no fechamento).
+// 1.69 · etapa 5 (SQL 52): aba Relatórios (Balanço patrimonial e DSP da ITG 2002, com o mesmo período do ano anterior; imprimir/PDF).
 (function () {
   'use strict';
   let X = null, box = null, E = null, sub = 'geral', mes = null, unidF = '', cache = {};
@@ -45,6 +46,7 @@
     cal: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>', calok: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M9 15l2 2 4-4"/>',
     lista: '<path d="M3 7h18M3 12h18M3 17h18"/>', busca: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>', filtro: '<path d="M3 6h18M7 12h10M10 18h4"/>',
     banco: '<path d="M3 21h18M4 10h16M6 10v8M10 10v8M14 10v8M18 10v8M12 3l9 5H3z"/>', imp: '<path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/>',
+    impr: '<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
     pessoas: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>' };
   const ic = k => `<svg class="fin-ic" viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
 
@@ -65,7 +67,7 @@
   }
 
   // 1.67 · menu: 5 telas do dia a dia como abas; cadastros e auditoria no menu "Cadastros"
-  const NAV = [['geral', 'Visão geral'], ['culto', 'Culto'], ['pagar', 'Contas a pagar'], ['banco', 'Banco'], ['lanc', 'Lançamentos'], ['fech', 'Fechamento']];
+  const NAV = [['geral', 'Visão geral'], ['culto', 'Culto'], ['pagar', 'Contas a pagar'], ['banco', 'Banco'], ['lanc', 'Lançamentos'], ['rel', 'Relatórios'], ['fech', 'Fechamento']];
   const cadItens = () => [['plano', 'Plano de contas', 'Contas contábeis'], ['contas', 'Caixas e bancos', 'Saldos e saldo inicial'], ['fundos', 'Fundos', 'Geral, Missões, Construção…']]
     .concat(E.nivel && (X.souAdmin || !X.unidGestor) ? [['aud', 'Auditoria', 'Quem mudou o quê']] : []);
   let pend = null, venc = 0; // pend: ação do Novo que espera a aba carregar · venc: contas vencidas (selo do menu)
@@ -78,7 +80,7 @@
   const ddHtml = L => `<div class="fn-dd">${L.map(([k, i, t, d]) => `<button type="button" ${k}>${i ? ic(i) : ''}<span>${t}<small>${d}</small></span></button>`).join('')}</div>`;
   function topo() {
     const comMes = ['geral', 'lanc'].includes(sub) || (sub === 'culto' && cuSub === 'lista' && !CG) || (sub === 'pagar' && pgSub === 'lista' && pgFil !== 'abertas') || (sub === 'banco' && bcSub === 'conc');
-    const comU = X.multi && !X.unidGestor && sub !== 'banco' && (comMes || sub === 'pagar');
+    const comU = X.multi && !X.unidGestor && sub !== 'banco' && (comMes || sub === 'pagar' || sub === 'rel');
     const selU = comU ? `<label class="fn-sel">${ic('predio')}<select id="finU" aria-label="Unidade"><option value="">Igreja toda</option>${X.unidades.filter(u => u.ativo !== false).map(u => `<option value="${u.id}" ${u.id === unidF ? 'selected' : ''}>${e(u.nome)}</option>`).join('')}</select></label>` : '';
     const mesH = comMes ? `<div class="fn-mes"><button type="button" data-fmes="-1" aria-label="Mês anterior">${ic('esq')}</button><b>${mesTitM(mes)}</b><button type="button" data-fmes="1" aria-label="Próximo mês" ${mes >= E.hoje.slice(0, 8) + '01' && !(sub === 'pagar' && pgFil === 'mes') ? 'disabled' : ''}>${ic('dir')}</button></div>` : '';
     const NV = novoItens(), novo = NV.length ? `<div class="fn-ddw"><button type="button" class="fn-pri" data-fdd>${ic('mais')} Novo</button>${ddHtml(NV.map(([k, i, t, d]) => [`data-fnovo="${k}"`, i, t, d]))}</div>` : '';
@@ -107,7 +109,7 @@
     if (!ddLig) { ddLig = true; const fe = () => document.querySelectorAll('.fn-dd.on').forEach(x => x.classList.remove('on')); document.addEventListener('click', fe); addEventListener('resize', fe); }
     box.querySelectorAll('[data-fnovo]').forEach(b => b.onclick = () => novoExec(b.dataset.fnovo));
     if ($('finU')) $('finU').onchange = () => { unidF = $('finU').value; pintar(); };
-    const f = { geral: telaGeral, lanc: telaLanc, plano: telaPlano, contas: telaContas, fundos: telaFundos, fech: telaFech, aud: telaAud, culto: telaCulto, pagar: telaPagar, banco: telaBanco }[sub] || telaGeral;
+    const f = { geral: telaGeral, lanc: telaLanc, plano: telaPlano, contas: telaContas, fundos: telaFundos, fech: telaFech, aud: telaAud, culto: telaCulto, pagar: telaPagar, banco: telaBanco, rel: telaRel }[sub] || telaGeral;
     f().catch(er => { const c = $('finCorpo'); if (c) c.innerHTML = `<p class="erro">${e(erro(er))}</p>`; });
   }
   // o "Novo" do cabeçalho: lançamento abre direto; conta a pagar e contagem abrem quando a aba carregar
@@ -1507,6 +1509,85 @@
       try { await rpc('fin_extrato_regra_salvar', { p_id: r ? r.id : null, p_conta: $('rgC').value || null, p_texto: $('rgT').value, p_sentido: $('rgS').value || null,
           p_plano: d[0] === 'p' ? d.slice(2) : null, p_contra: d[0] === 'c' ? d.slice(2) : null, p_fundo: $('rgF').value }); bcRec('Regra salva ✓'); }
       catch (er) { $('rgOk').disabled = false; $('rgErro').textContent = erro(er); } };
+  }
+
+  // ---------- 1.69 · Relatórios (SQL 52): Balanço patrimonial e DSP (ITG 2002), com o mesmo período do ano anterior ----------
+  let rlSub = 'bal', rlPer = 'ano', rlDe = '', rlAte = '', rlNiv = 3, RL = null, rlChave = '';
+  const centT = t => { t = String(t == null ? '0' : t); const n = t[0] === '-', c = cent(n ? t.slice(1) : t); return n ? -c : c; }; // "-160.00" → -16000n
+  const numD = c => c === 0n ? '—' : c < 0n ? '(' + brlC(-c).slice(3) + ')' : brlC(c).slice(3); // negativo entre parênteses, como nas demonstrações
+  const perTxt = (de, ate) => de.slice(0, 4) === ate.slice(0, 4) ? `${dBR(de).slice(0, 5)} a ${dBR(ate)}` : `${dBR(de)} a ${dBR(ate)}`;
+  function rlDatas() {
+    const h = E.hoje, y = +h.slice(0, 4);
+    if (rlPer === 'anoant') return [(y - 1) + '-01-01', (y - 1) + '-12-31'];
+    if (rlPer === 'mes') return [h.slice(0, 8) + '01', h];
+    if (rlPer === 'pers') return [rlDe || y + '-01-01', rlAte || h];
+    return [y + '-01-01', h];
+  }
+  // linhas de um grupo (A, P, L, R ou D): cabeçalho com o total do grupo e as contas até o nível escolhido
+  function rlGrupo(R, t, nome, extra) {
+    const C = R.contas.filter(c => c.tipo === t), raiz = C.filter(c => c.nivel === 1);
+    const soma = k => raiz.reduce((a, c) => a + centT(c[k]), 0n) + (extra ? extra.reduce((a, x) => a + x[k], 0n) : 0n);
+    const L = [{ t: raiz.length === 1 ? raiz[0].nome : nome, n: 1, at: soma('at'), an: soma('an'), c: 'g1' }];
+    C.filter(c => c.nivel > 1 && c.nivel <= rlNiv).forEach(c => L.push({ t: (rlNiv > 3 ? c.codigo + ' ' : '') + c.nome, n: c.nivel, at: centT(c.at), an: centT(c.an), c: c.nivel === 2 ? 'g2' : '' }));
+    (extra || []).filter(x => x.at || x.an).forEach(x => L.push({ t: x.t, n: 2, at: x.at, an: x.an, c: 'g2' }));
+    return { L, at: soma('at'), an: soma('an') };
+  }
+  function rlBal(R) {
+    const ex = [{ t: 'Superávits ou déficits acumulados', at: centT(R.res_pre_at), an: centT(R.res_pre_an) }, { t: 'Superávit ou déficit do período', at: centT(R.res_per_at), an: centT(R.res_per_an) }];
+    const A = rlGrupo(R, 'A', 'Ativo'), P = rlGrupo(R, 'P', 'Passivo'), PL = rlGrupo(R, 'L', 'Patrimônio líquido', ex);
+    return { rows: [...A.L, { t: 'Total do ativo', n: 1, at: A.at, an: A.an, c: 'tt' }, ...P.L, ...PL.L,
+      { t: 'Total do passivo e do patrimônio líquido', n: 1, at: P.at + PL.at, an: P.an + PL.an, c: 'tt' }], ok: A.at === P.at + PL.at && A.an === P.an + PL.an };
+  }
+  function rlDsp(R) {
+    const Rc = rlGrupo(R, 'R', 'Receitas'), D = rlGrupo(R, 'D', 'Despesas'), at = centT(R.res_per_at), an = centT(R.res_per_an);
+    return { rows: [...Rc.L, ...D.L, { t: at < 0n ? 'Déficit do período' : 'Superávit do período', n: 1, at, an, c: 'tt' }], ok: Rc.at - D.at === at && Rc.an - D.an === an };
+  }
+  const rlTab = (rows, h1, h2) => `<div class="fn-dem"><table><thead><tr><th>Em R$</th><th class="n">${h1}</th><th class="n">${h2}</th></tr></thead><tbody>${rows.map(r =>
+    `<tr class="${r.c}"><td style="padding-left:${12 + (r.n - 1) * 16}px">${e(r.t)}</td><td class="n">${numD(r.at)}</td><td class="n">${numD(r.an)}</td></tr>`).join('')}</tbody></table></div>`;
+  function rlNotas(R, impr, semFundos) { // semFundos: na DSP a nota dos fundos (saldo) não se aplica
+    const N = [], F = R.fundos.filter(f => +f.at || +f.an);
+    if (R.abertos) N.push(`<b>Prévia:</b> ${R.abertos} mês(es) do período ainda não ${R.abertos > 1 ? 'foram fechados' : 'foi fechado'}. Os valores podem mudar até o fechamento.`);
+    if (R.ant_ate < R.data_corte) N.push(`A coluna do ano anterior fica vazia: o financeiro começa em ${dBR(R.data_corte)} no sistema.`);
+    if (F.length && !semFundos) N.push(`Recursos com restrição (já incluídos no patrimônio líquido): ${F.map(f => `${e(f.nome)} ${numD(centT(f.at))}${impr ? '' : ` <small class="mut">(ano anterior ${numD(centT(f.an))})</small>`}`).join(' · ')}.`);
+    return N;
+  }
+  async function telaRel() {
+    const [de, ate] = rlDatas(), ch = de + '|' + ate + '|' + (unidF || '');
+    const PER = [['ano', 'Este ano até hoje'], ['anoant', 'Ano passado'], ['mes', 'Este mês'], ['pers', 'Outro período']], NIV = [[2, 'Resumido'], [3, 'Padrão'], [9, 'Todas as contas']];
+    const c = corpo(`${segHtml([['bal', 'Balanço patrimonial'], ['dsp', 'Superávit ou déficit']], rlSub, 'data-rls')}
+      <div class="fn-rlf"><label class="fn-sel">${ic('cal')}<select id="rlPer" aria-label="Período">${PER.map(([k, t]) => `<option value="${k}" ${rlPer === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+        ${rlPer === 'pers' ? `<span class="fn-rld"><input type="date" id="rlDe" value="${de}" aria-label="De"><span class="mut">a</span><input type="date" id="rlAte" value="${ate}" max="${E.hoje}" aria-label="Até"></span>` : ''}
+        <label class="fn-sel">${ic('lista')}<select id="rlNiv" aria-label="Detalhe">${NIV.map(([k, t]) => `<option value="${k}" ${rlNiv === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+        <span class="fn-sp"></span><button type="button" class="btn" id="rlImp" disabled>${ic('impr')} Imprimir ou PDF</button></div>
+      <div id="rlCorpo"><p class="mut">Carregando…</p></div>`);
+    c.querySelectorAll('[data-rls]').forEach(b => b.onclick = () => { rlSub = b.dataset.rls; telaRel(); });
+    $('rlPer').onchange = () => { rlPer = $('rlPer').value; if (rlPer === 'pers') { rlDe = de; rlAte = ate; } telaRel(); };
+    $('rlNiv').onchange = () => { rlNiv = +$('rlNiv').value; telaRel(); };
+    if ($('rlDe')) [$('rlDe'), $('rlAte')].forEach(i => i.onchange = () => { if ($('rlDe').value && $('rlAte').value) { rlDe = $('rlDe').value; rlAte = $('rlAte').value; telaRel(); } });
+    const rc = $('rlCorpo');
+    if (rlChave !== ch || !RL) {
+      try { RL = await rpc('fin_demonstracoes', { p_de: de, p_ate: ate, p_unidade: unidF || null }); rlChave = ch; }
+      catch (er) { RL = null; rlChave = ''; if ($('rlCorpo')) $('rlCorpo').innerHTML = `<p class="erro">${/fin_demonstracoes/.test(er.message || '') && /does not exist|schema cache|Could not find/i.test(er.message) ? 'Rode o supabase/52_fin_relatorios.sql (e depois o 16) no Supabase.' : e(erro(er))}</p>`; return; }
+      if (!document.body.contains(rc)) return; // trocou de tela enquanto carregava
+    }
+    const R = RL, B = rlBal(R), S = rlDsp(R), bal = rlSub === 'bal', X1 = bal ? B : S;
+    const h1 = bal ? dBR(R.ate) : perTxt(R.de, R.ate), h2 = bal ? dBR(R.ant_ate) : perTxt(R.ant_de, R.ant_ate), notas = rlNotas(R, false, !bal);
+    rc.innerHTML = `<p class="fn-rlt"><b>${bal ? 'Balanço patrimonial em ' + dBR(R.ate) : 'Demonstração do superávit ou déficit · ' + perTxt(R.de, R.ate)}</b><span class="mut">${e(R.unidade || 'Igreja toda')} · comparado com o mesmo período do ano anterior</span></p>
+      ${X1.ok ? '' : '<p class="fin-aviso neg">Os totais não fecham. Avise o suporte: isso não deveria acontecer.</p>'}
+      ${R.contas.length ? rlTab(X1.rows, h1, h2) : vazio('lista', 'Nada lançado neste período', 'Escolha outro período ou confira a data de corte do financeiro.')}
+      ${notas.length ? `<div class="fn-rln">${notas.map(n => `<p>${n}</p>`).join('')}</div>` : ''}`;
+    $('rlImp').disabled = !R.contas.length;
+    $('rlImp').onclick = () => rlImprimir(R, B, S);
+  }
+  function rlImprimir(R, B, S) {
+    const st = `<style>.dem table td:first-child{text-align:left}.g1 td{font-weight:700;text-transform:uppercase;font-size:13px;padding-top:12px}.g2 td{font-weight:600}.tt td{font-weight:700;border-top:2px solid #17233E;border-bottom:2px solid #17233E}
+      .pb{page-break-before:always}.nota{font-size:12px;color:#444}.cab{border-bottom:2px solid #17233E;padding-bottom:8px;margin-bottom:6px}@media print{body{margin:14mm}}</style>`;
+    const tab = (X1, h1, h2) => rlTab(X1.rows, h1, h2).replace('class="fn-dem"', 'class="dem"');
+    const cab = `<div class="cab"><h1>${e(R.igreja)}</h1><p class="mut">${R.unidade ? e(R.unidade) + ' · ' : ''}${R.cnpj ? 'CNPJ ' + cnpjF(R.cnpj) : R.cnpj_sede ? (R.unidade ? 'CNPJ da sede ' : 'CNPJ ') + cnpjF(R.cnpj_sede) : ''}</p></div>`;
+    const notas = rlNotas(R, true).map(n => `<p class="nota">${n}</p>`).join('');
+    const ass = '<div class="ass"><span>Presidente</span><span>Tesoureiro(a)</span><span>Contador(a) · CRC</span></div>';
+    imprimir(`Demonstrações · ${perTxt(R.de, R.ate)}`, `${st}${cab}<h3>Balanço patrimonial em ${dBR(R.ate)}</h3>${tab(B, dBR(R.ate), dBR(R.ant_ate))}${notas}${ass}
+      <div class="pb"></div>${cab}<h3>Demonstração do superávit ou déficit · ${perTxt(R.de, R.ate)}</h3>${tab(S, perTxt(R.de, R.ate), perTxt(R.ant_de, R.ant_ate))}${rlNotas(R, true, true).map(n => `<p class="nota">${n}</p>`).join('')}${ass}`);
   }
 
   // 1.66: o Início do painel abre direto numa aba (ex.: alerta de contas vencidas → Contas a pagar)
