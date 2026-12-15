@@ -512,7 +512,8 @@
     else if (h === 'celula') celulaTela();
     else if (h === 'celqr') celQrTela();
     else if (h === 'escalas') escalasTela();
-    else if (h === 'dizimos') dizimosTela();
+    else if (h === 'dizimos') { location.replace('#contribuicoes'); return; } // link antigo
+    else if (h === 'contribuicoes') contribuicoesTela();
     else if (h === 'recibos') recibosTela();
     else if (h === 'presenca') presencaQrTela();
     else if (h === 'passos') passosTela();
@@ -1210,7 +1211,7 @@
 
   // ---------------- vida da igreja: recados (com aviso de novo), agenda, oração e testemunhos ----------------
   let souAniversariante = false, nParabens = 0;
-  let temDiz = false, temRec = false; // 1.65 · 1.71
+  let temRec = false; // 1.71
   let recados = null, recadosLidos = new Set(), agendaIg = null, minhaCel = null, meusPassos = null, meuDisc = null, meusPedidos = [], meuPerfil = null;
   var minhasEsc = [], escResp = false, refazPainel = null, minhasInd = null, minhasTrocas = null, trocaItem = null; // 1.53 · escala de serviço · 1.54 indisponibilidade
   async function carregarIgrejaVida() {
@@ -1222,11 +1223,9 @@
       sb.rpc('integracao_situacao', { p_membro: membro.id }),
       sb.rpc('meu_discipulado')
     ]);
-    const dzA = new Date(); dzA.setFullYear(dzA.getFullYear() - 1);
-    const [pv, pf, me, er, mi, tr, dz, rc] = await Promise.all([sb.rpc('vinculo_pedidos_lista'), sb.rpc('meu_perfil'), sb.rpc('minhas_escalas'), sb.rpc('esc_entra'), sb.rpc('minhas_indisp'), sb.rpc('esc_trocas'),
-      sb.rpc('fin_recibo', { p_membro: null, p_de: dzA.toLocaleDateString('sv-SE'), p_ate: new Date().toLocaleDateString('sv-SE') }), sb.rpc('fin_folha_meus', { p_ano: null })]);
+    const [pv, pf, me, er, mi, tr, rc] = await Promise.all([sb.rpc('vinculo_pedidos_lista'), sb.rpc('meu_perfil'), sb.rpc('minhas_escalas'), sb.rpc('esc_entra'), sb.rpc('minhas_indisp'), sb.rpc('esc_trocas'),
+      sb.rpc('fin_folha_meus', { p_ano: null })]);
     temRec = !rc.error && !!(rc.data && rc.data.length); // 1.71 · Meus recibos só aparece para quem recebe pela folha
-    temDiz = !dz.error && !!(dz.data && dz.data.itens && dz.data.itens.length); // 1.65 · Meus dízimos só aparece para quem tem algum
     if (!me.error) minhasEsc = me.data || [];
     minhasTrocas = tr.error ? null : tr.data; // 1.56
     minhasInd = mi.error ? null : mi.data;
@@ -1298,7 +1297,7 @@
     v('mtCel', !!minhaCel); if (minhaCel && $('mtCelN')) $('mtCelN').textContent = minhaCel.sou_lider ? 'Minha célula (líder)' : 'Minha célula';
     v('mtDisc', !!meuDisc);
     v('mtEsc', !!((minhasEsc || []).length || trocasP().length || escResp || (minhasInd && (minhasInd.dep || (minhasInd.itens || []).length))));
-    v('mtDiz', temDiz); v('mtRec', temRec);
+    v('mtRec', temRec);
     v('mtPassos', !!(meusPassos && meusPassos.length && meusPassos.some(x => !x.feito)));
     v('mtSala', !!soEquipeInfantil());
   }
@@ -1544,34 +1543,10 @@
   }
 
   // 1.53 · Minhas escalas: o membro confirma ou avisa que não pode
-  // 1.65 · Meus dízimos: o que a tesouraria registrou no meu nome, por ano, com recibo para imprimir
-  let dizAno = null;
-  async function dizimosTela() {
-    const T = 'Meus dízimos', hoje = new Date(), ano = dizAno || hoje.getFullYear();
-    app.innerHTML = topoIg(T) + '<h1>Meus dízimos</h1><p class="mut">Carregando…</p>';
-    const { data: R, error } = await sb.rpc('fin_recibo', { p_membro: null, p_de: ano + '-01-01', p_ate: ano === hoje.getFullYear() ? hoje.toLocaleDateString('sv-SE') : ano + '-12-31' });
-    if (location.hash !== '#dizimos') return;
-    if (error) { app.innerHTML = topoIg(T) + '<h1>Meus dízimos</h1><p class="mut">A tesouraria ainda não está disponível na sua igreja.</p>'; return; }
-    const brl = v => (+v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }), dBR = d => d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4);
-    const tot = R.itens.reduce((a, i) => a + Math.round(+i.valor * 100), 0) / 100;
-    const cnpj = c => (c || '').replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
-    const anos = [0, 1, 2, 3].map(k => hoje.getFullYear() - k);
-    const tabela = `<table class="diz-tab"><thead><tr><th>Data</th><th>Tipo</th><th class="n">Valor</th></tr></thead><tbody>${R.itens.map(i => `<tr><td>${dBR(i.data)}</td><td>${esc(i.tipo)}</td><td class="n">${brl(i.valor)}</td></tr>`).join('')}
-      <tr class="tot"><td colspan="2"><b>Total</b></td><td class="n"><b>${brl(tot)}</b></td></tr></tbody></table>`;
-    app.innerHTML = topoIg(T) + `<h1>Meus dízimos</h1><p class="mut">O que a tesouraria registrou no seu nome. Só você e a tesouraria veem estes valores.</p>
-      <div class="diz-anos" role="group" aria-label="Ano">${anos.map(a => `<button type="button" class="btn peq ${a === ano ? 'pri' : ''}" data-dza="${a}">${a}</button>`).join('')}</div>
-      <div class="card">${R.itens.length ? tabela : `<p class="mut">Nada registrado em ${ano}.</p>`}</div>
-      ${R.itens.length ? '<div class="linha-acoes"><button type="button" class="btn pri" id="dzImp">Imprimir recibo do ano</button></div>' : ''}
-      <p class="mut" style="font-size:13px">Faltou alguma contribuição? Dízimo entregue sem nome não aparece aqui. Fale com a tesouraria.</p>`;
-    app.querySelectorAll('[data-dza]').forEach(b => b.onclick = () => { dizAno = +b.dataset.dza; dizimosTela(); });
-    if ($('dzImp')) $('dzImp').onclick = () => {
-      const w = window.open('', '_blank'); if (!w) return alert('Libere as janelas (pop-up) para imprimir.');
-      w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Recibo ${ano}</title><style>body{font:14px/1.45 system-ui,sans-serif;color:#17233E;margin:28px}h1{font-size:20px}table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #ccd3e0;padding:6px 8px;text-align:left}.n{text-align:right}.ass{margin-top:60px;width:260px;border-top:1px solid #17233E;text-align:center;font-size:12px;padding-top:4px}</style></head>
-        <body><h1>Recibo de contribuições · ${ano}</h1><p><b>${esc(R.igreja)}</b>${R.unidades.map(u => `<br>${esc(u.nome)} · CNPJ ${esc(cnpj(u.cnpj))}`).join('')}</p>
-        <p>Recebemos de <b>${esc(R.membro)}</b>, de ${dBR(R.de)} a ${dBR(R.ate)}, as contribuições abaixo, no total de <b>${brl(tot)}</b>.</p>${tabela}<p>Emitido em ${hoje.toLocaleDateString('pt-BR')}.</p><div class="ass">Tesouraria</div>
-        <script>onload=()=>setTimeout(()=>print(),200)<\/script></body></html>`);
-      w.document.close();
-    };
+  // 1.72 · Minhas contribuições (assets/contrib.js): controle pessoal + o que a tesouraria registrou (antes, "Meus dízimos")
+  function contribuicoesTela() {
+    if (!window.GID_CONTRIB) { app.innerHTML = topoIg('Minhas contribuições') + '<p class="mut">Não foi possível abrir agora. Atualize a página.</p>'; return; }
+    window.GID_CONTRIB.abrir(app, { sb, esc, nome: membro.nome });
   }
   // 1.71 · Meus recibos: prebenda ou serviço lançados na folha no meu nome
   let recAno = null;

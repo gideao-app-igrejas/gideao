@@ -233,6 +233,18 @@
 
   // ---------- ⛪ Igreja (admin): nome, cidade, logo, cor e história ----------
   let igEdit = null, igLogoBlob = null;
+  // 1.72 · PIX da igreja: aparece para os membros em Minhas contribuições. Só o admin edita; CPF não é aceito.
+  async function telaPix() {
+    const b = $('igPixBox'), { data: x, error } = await sb.rpc('igreja_pix_ler'); if (!b || !b.isConnected || error) return; // sem o SQL 54 ou sem ser admin: não mostra
+    const T = { cnpj: 'CNPJ', email: 'E-mail', telefone: 'Telefone', aleatoria: 'Chave aleatória' };
+    b.innerHTML = `<h2 style="margin-top:28px">PIX da igreja</h2><div class="card"><div class="grade"><div><label for="pxT">Tipo da chave</label><select id="pxT">${Object.entries(T).map(([k, t]) => `<option value="${k}" ${x && x.tipo === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      <div><label for="pxC">Chave</label><input id="pxC" maxlength="100" autocomplete="off" value="${esc(x ? x.chave : '')}"></div></div><label for="pxN">Nome que aparece no banco</label><input id="pxN" maxlength="100" value="${esc(x ? x.titular : '')}" placeholder="Ex.: Igreja Evangélica…">
+      <p class="mut" style="font-size:13px">Aparece para os membros em Minhas contribuições, com o botão Copiar. CPF não é aceito, porque todos os membros veem a chave.${x && x.em ? ` Última mudança: ${new Date(x.em).toLocaleDateString('pt-BR')}${x.por ? ', por ' + esc(x.por) : ''}.` : ''}</p>
+      <p class="erro" id="pxE" role="alert"></p><div class="linha-acoes"><button type="button" class="btn pri" id="pxS">Salvar PIX</button>${x ? '<button type="button" class="btn" id="pxX">Tirar</button>' : ''}</div></div>`;
+    const gravar = async (c, msg) => { const { error: er } = await sb.rpc('igreja_pix_salvar', { p_tipo: $('pxT').value, p_chave: c, p_titular: $('pxN').value }); if (er) return ($('pxE').textContent = er.message); alertaRapido(msg); telaPix(); };
+    $('pxS').onclick = () => { const c = $('pxC').value.trim(); if (!c) return ($('pxE').textContent = 'Digite a chave.'); gravar(c, 'PIX salvo'); };
+    if ($('pxX')) $('pxX').onclick = () => { if (confirm('Tirar o PIX? Os membros deixam de ver a chave.')) gravar('', 'PIX retirado'); };
+  }
   async function telaIgreja() {
     const box = $('igrejaAdm');
     if (!igEdit) {
@@ -259,6 +271,7 @@
       ${I.nome_presidente !== undefined ? `<h2 style="margin-top:28px">👑 Liderança maior</h2>
       <div class="card"><label for="igPres">Como a igreja chama o líder maior</label><input id="igPres" maxlength="40" value="${esc(I.nome_presidente || 'Pastor presidente')}" placeholder="Pastor presidente, Bispo, Apóstolo…">
         <p class="mut" style="font-size:13px;margin-bottom:0">Aparece no perfil 👑 da ficha e nos pedidos protegidos. Quem tem esse perfil recebe os 🆘 e os encaminhamentos, e vê a igreja toda.</p></div>` : ''}
+      <div id="igPixBox"></div>
       <h2 style="margin-top:28px">⛪ Unidades (sede e congregações)</h2>
       <div class="card" id="unBox"></div>
       <h2 style="margin-top:28px">🔗 Quando o líder adiciona alguém que já é membro</h2>
@@ -274,7 +287,7 @@
     const ler = () => { I.nome = $('igN').value; I.cidade = $('igC').value; I.historia = $('igH').value; };
     box.querySelectorAll('[name=vmodo]').forEach(r => r.onchange = async () => { const { error } = await sb.rpc('definir_vinculo_modo', { p_modo: r.value });
       if (error) return alert(/definir_vinculo_modo|function/i.test(error.message) ? 'Rode o arquivo supabase/19_lideranca.sql.' : error.message); I.vinculo_modo = igrejaModo = r.value; alertaRapido('Configuração salva ✓'); });
-    telaWhatsApp(); telaUnidades();
+    telaWhatsApp(); telaUnidades(); telaPix();
     if ($('igPres')) $('igPres').onchange = async () => { const v = $('igPres').value.trim(); const { error } = await sb.rpc('definir_nome_presidente', { p_nome: v });
       if (error) return alert(error.message); I.nome_presidente = v; nomePres = NOME_PERFIL.presidente = v; alertaRapido('Nome salvo ✓'); };
     if ($('igAl')) $('igAl').onchange = async () => { const { error } = await sb.rpc('definir_alerta_dias', { p_dias: +$('igAl').value }); if (error) return alert(error.message); igCfg.alerta_dias = +$('igAl').value; alertaRapido('Prazo salvo ✓'); };
@@ -1892,12 +1905,12 @@
     const vKids = podeSala() && (PF.has('kids') || funcoes.has('kids')), vMid = podeCentral(), vEst = !vMid && funcoes.has('estacionamento');
     const pres = PF.has('presidente') && !souAdmin, pastor = (PF.has('pastor') || pres) && !souAdmin, cuidLk = lk('index.html#cuidado', pastor ? 'Cuidado pastoral' : 'Pedidos protegidos', 'cuidado');
     if (souAdmin) return `${voltar}<div class="linha-acoes abas-adm" style="margin-bottom:8px">
-      ${g('Principal', `${bt('inicio', 'Início')}${lk('index.html', 'Estudo e Bíblia', 'biblia')}${podeCentral() ? bt('central', 'Central') : ''}${bt('avisar', 'Avisar a mídia')}${cuidLk}${bt('membros', 'Membros')}${bt('recados', 'Recados')}${bt('cargos', 'Cargos')}`)}
+      ${g('Principal', `${bt('inicio', 'Início')}${lk('index.html', 'Estudo e Bíblia', 'biblia')}${lk('index.html#contribuicoes', 'Minhas contribuições', 'contrib')}${podeCentral() ? bt('central', 'Central') : ''}${bt('avisar', 'Avisar a mídia')}${cuidLk}${bt('membros', 'Membros')}${bt('recados', 'Recados')}${bt('cargos', 'Cargos')}`)}
       ${g('Pastoreio', `${bt('acomp', 'Acompanhamento')}${off('celulas') ? '' : bt('celulas', 'Células')}${off('discipulado') ? '' : bt('discipulado', 'Discipulado')}${off('integracao') ? '' : bt('integracao', 'Integração')}${bt('oracao', 'Oração')}${bt('testemunhos', 'Testemunhos')}`)}
       ${g('Operação', `${bt('inscricoes', 'Inscrições')}${off('infantil') ? '' : bt('infantil', 'Infantil') + bt('sala', 'Leitor de QR')}${off('departamentos') ? '' : bt('escala', 'Escala')}${bt('biblioteca', 'Biblioteca')}${bt('agenda', 'Agenda')}${bt('placa', 'Buscar placa')}`)}
       ${g('Administração', bt('igreja', 'Igreja') + (off('financeiro') ? '' : bt('fin', 'Financeiro')) + bt('planos', 'Planos') + bt('saude', 'Saúde'))}
       ${g('Plataforma', souSuper ? bt('erros', 'Erros') + bt('igrejas', 'Igrejas') + bt('planosApp', 'Planos do app') + bt('conteudo', 'Conteúdo') : '')}</div>`;
-    const pri = `${bt('inicio', 'Início')}${lk('index.html', 'Estudo e Bíblia', 'biblia')}${podeAvisar() && !vKids ? bt('avisar', 'Avisar a mídia') : ''}${pastor ? '' : cuidLk}${eu.restrito ? '' : bt('recados', 'Recados')}`;
+    const pri = `${bt('inicio', 'Início')}${lk('index.html', 'Estudo e Bíblia', 'biblia')}${lk('index.html#contribuicoes', 'Minhas contribuições', 'contrib')}${podeAvisar() && !vKids ? bt('avisar', 'Avisar a mídia') : ''}${pastor ? '' : cuidLk}${eu.restrito ? '' : bt('recados', 'Recados')}`;
     const lid = PF.has('lider') ? `${bt('acomp', 'Acompanhamento')}${off('celulas') ? '' : bt('celulas', 'Minha célula')}${bt('membros', pode('membros') ? 'Membros' : 'Meus liderados')}${off('discipulado') ? '' : bt('discipulado', 'Discipulado')}${off('integracao') ? '' : bt('integracao', 'Integração')}` : '';
     const pas = pastor ? `${bt('acomp', 'Acompanhamento')}${bt('membros', pres ? 'Membros' : 'Membros da unidade')}${cuidLk}${off('celulas') ? '' : bt('celulas', pres ? 'Células' : 'Células da unidade')}${off('discipulado') ? '' : bt('discipulado', 'Discipulado')}${off('integracao') ? '' : bt('integracao', 'Integração')}` : '';
     const kLid = vKids && pode('infantil'); // Líder do Kids = perfil Kids + Gestão do Infantil
