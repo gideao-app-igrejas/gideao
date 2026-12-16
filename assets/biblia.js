@@ -67,8 +67,8 @@
     do { quebrar(); fs -= 4; } while (linhas.length * fs * 1.4 > 640 && fs > 30);
     g.fillStyle = '#FFFFFF'; g.textBaseline = 'top'; const lh = (fs + 4) * 1.4; let y = 180 + Math.max(0, (640 - linhas.length * lh) / 2);
     linhas.forEach(l => { g.fillText(l, 90, y); y += lh; });
-    g.font = '700 44px Inter, Arial, sans-serif'; g.fillStyle = '#F2C46B'; g.fillText(ref, 90, Math.min(y + 30, 900));
-    g.font = '400 30px Inter, Arial, sans-serif'; g.fillStyle = 'rgba(255,255,255,.7)'; g.fillText('Gideão · texto da Bíblia Livre', 90, 980);
+    g.font = '700 44px "DM Sans", Arial, sans-serif'; g.fillStyle = '#F2C46B'; g.fillText(ref, 90, Math.min(y + 30, 900));
+    g.font = '400 30px "DM Sans", Arial, sans-serif'; g.fillStyle = 'rgba(255,255,255,.7)'; g.fillText('Gideão · texto da Bíblia Livre', 90, 980);
     const blob = await new Promise(r => cv.toBlob(r, 'image/png')), nome = 'versiculo.png';
     const arq = new File([blob], nome, { type: 'image/png' });
     if (navigator.canShare && navigator.canShare({ files: [arq] })) { try { await navigator.share({ files: [arq], text: ref }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }

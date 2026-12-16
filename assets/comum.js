@@ -10,8 +10,8 @@
     removeItem: k => { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch (e) {} }
   };
   // ---------- log de erros: vai para a igreja da pessoa e para a plataforma ----------
-  const VERSAO = '1.72';
-  const origemErro = () => /admin\.html/.test(location.pathname) ? 'painel' : 'app';
+  const VERSAO = '1.73';
+  const origemErro = () => /\/admin(\.html)?$/.test(location.pathname) ? 'painel' : 'app';
   const errosEnviados = new Map(); let errosSessao = 0;
   function registrarErro(origem, mensagem, detalhe) {
     try {
@@ -419,7 +419,7 @@
 
   // 1.36 · ao entrar, todos (admin, líder, equipes e membros) caem no Início do painel; "Estudo e Bíblia" continua no menu
   (function inicioNoPainel() {
-    const pg = location.pathname.split('/').pop() || 'index.html', ehAdm = pg === 'admin.html', ehApp = pg === 'index.html';
+    const pg = (location.pathname.split('/').pop() || 'index').replace(/\.html$/, ''), ehAdm = pg === 'admin', ehApp = pg === 'index'; // 1.72.1: a Cloudflare tira o .html do endereço
     const ss = (k, v) => { try { if (v === undefined) return sessionStorage.getItem(k); if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) { return null; } };
     if (ehAdm) { ss('bs-ini', '1'); return; }
     if (!ehApp) return;
@@ -483,7 +483,19 @@
       if (s && R.cpf_mask && R.cpf_mask !== '***.' + s.slice(3, 6) + '.' + s.slice(6, 9) + '-**') { er.textContent = 'Este CPF não é o do cadastro.'; return; }
       if (s) d.getElementById('cpf').textContent = s.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4'); w.print(); };
   }
-  window.BS = { sb, VERSAO, reciboFolha, vigiarAcesso, ESCUDO, marcaIgreja, heroGideao, registrarErro, TIPOS_LINK, ytId, dominio, urlOk, tipoSugerido, camposLinks, ligarLinks, lerLinks, cartaoLink, ligarYouTube, salvarLinks, urlDe, carregarScript, qrSvg, lerQR, buscarCep, campoFoto, ligarCampoFoto, esc, norm, telefoneLimpo, emailInterno, telefoneFormatado, markdown, diasDesde, quando, mudarFonte, mudarTema, CORES_IGREJA, aplicarCorIgreja, redimensionar, urlArquivo, esquecerUrl, enviarImagem, carregarConteudo, carregarArquivo, montarAlias, lembrar, setLembrar };
+  // 1.73 · o Supabase corta cada consulta em 1.000 linhas, sem dar erro: busca em páginas até acabar.
+  // faz = () => consulta nova a cada página, com ordem fixa. Devolve { data, error } como uma consulta comum.
+  async function todos(faz, tam = 1000) {
+    const tudo = [];
+    for (let i = 0; i < 200000; i += tam) {
+      const { data, error } = await faz().range(i, i + tam - 1);
+      if (error) return { data: null, error };
+      for (const x of data || []) tudo.push(x);
+      if (!data || data.length < tam) break;
+    }
+    return { data: tudo, error: null };
+  }
+  window.BS = { sb, todos, VERSAO, reciboFolha, vigiarAcesso, ESCUDO, marcaIgreja, heroGideao, registrarErro, TIPOS_LINK, ytId, dominio, urlOk, tipoSugerido, camposLinks, ligarLinks, lerLinks, cartaoLink, ligarYouTube, salvarLinks, urlDe, carregarScript, qrSvg, lerQR, buscarCep, campoFoto, ligarCampoFoto, esc, norm, telefoneLimpo, emailInterno, telefoneFormatado, markdown, diasDesde, quando, mudarFonte, mudarTema, CORES_IGREJA, aplicarCorIgreja, redimensionar, urlArquivo, esquecerUrl, enviarImagem, carregarConteudo, carregarArquivo, montarAlias, lembrar, setLembrar };
 })();
 
 // 1.40 · emojis da interface viram ícones SVG (o desenho fica no app.css, .tt-ic[data-i]).

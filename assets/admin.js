@@ -4,7 +4,7 @@
   const app = document.getElementById('app');
   const $ = id => document.getElementById(id);
   let C, eu, membros = [], modelos = [], filtro = { q: '', tipo: 'todos', cel: '', uni: '' }, souSuper = false, souAdmin = false, perms = new Set(), aba = new URLSearchParams(location.search).get('aba') || 'inicio';
-  const BASE = location.href.replace(/admin\.html.*$/, '').replace(/[#?].*$/, '');
+  const BASE = new URL('./', location.href).href; // 1.72.1: vale com e sem .html no endereço (Cloudflare)
   const linkConvite = tok => BASE + 'index.html?convite=' + tok;
   // api.whatsapp.com/send (e não wa.me): o redirecionamento do wa.me estraga emojis no WhatsApp do computador
   const zap = (tel, txt) => tel ? 'https://api.whatsapp.com/send?phone=' + tel + '&text=' + encodeURIComponent(txt) : '#sem-whatsapp';
@@ -18,7 +18,7 @@
   const nomeCargo = id => (cargos.find(c => c.id === id) || {}).nome || 'cargo';
   const nomeMembro = id => ((membros || []).find(m => m.membro_id === id) || {}).nome || 'pessoa';
   async function carregarCargos() {
-    const [c, mc] = await Promise.all([sb.from('cargos').select('*').order('ordem').order('nome'), sb.from('membro_cargos').select('membro_id,cargo_id,desde')]);
+    const [c, mc] = await Promise.all([sb.from('cargos').select('*').order('ordem').order('nome'), BS.todos(() => sb.from('membro_cargos').select('membro_id,cargo_id,desde').order('membro_id').order('cargo_id'))]);
     cargos = c.error ? [] : c.data || []; mcargos = mc.error ? [] : mc.data || [];
   }
 
@@ -504,6 +504,7 @@
 
   // ---------- 🧸 Ministério Infantil (equipe) ----------
   let infAba = 'criancas';
+  const unTx = x => multiUnid() && x.unidade_id && nomeUnid(x.unidade_id) ? ' · ' + esc(nomeUnid(x.unidade_id)) : ''; // 1.73: congregação do culto
   async function telaInfantil() {
     const box = $('infAdm');
     const subs = [['criancas', '🧒 Crianças'], ['turmas', '🏫 Turmas'], ['cronograma', '📅 Cronograma'], ['presenca', '✅ Presença']];
@@ -527,31 +528,37 @@
     if (infAba === 'cronograma') {
       const [sR, aR] = await Promise.all([sb.from('infantil_sessoes').select('*').gte('data', hj).order('data').order('hora').limit(120), sb.from('agenda').select('*').eq('ativo', true)]);
       if (sR.error) { c.innerHTML = '<p class="erro">Rode o arquivo supabase/24_infantil.sql no Supabase.</p>'; return; }
-      const ag = (aR.data || []).filter(a => (a.horarios || []).length);
-      c.innerHTML = `<div class="card"><b>Gerar o mês a partir da Agenda</b><p class="mut" style="margin:4px 0">Cria um culto do Infantil para cada dia e horário da programação escolhida.</p>
-          <div class="grade" style="align-items:end"><div><label for="crA">Programação</label><select id="crA">${ag.map(a => `<option value="${a.id}">${esc(a.titulo)} · ${esc(hzTxt(a.horarios))}</option>`).join('')}</select></div><div><label for="crM">Mês</label><input id="crM" type="month" value="${hj.slice(0, 7)}"></div><div><button class="btn pri" id="crGerar" ${ag.length ? '' : 'disabled'}>Gerar</button></div></div></div>
-        <form id="fCr" class="grade card" style="margin-top:12px;align-items:end"><div><label for="crT">Ou adicione um culto</label><input id="crT" maxlength="120" required placeholder="Ex.: Culto da Família"></div><div><label for="crD">Data</label><input id="crD" type="date" required value="${hj}"></div><div><label for="crH">Hora</label><input id="crH" type="time" required value="18:00"></div><div><button class="btn">Adicionar</button></div></form>
-        <div class="lista" style="margin-top:12px">${sR.data.map(x => `<div class="item" style="cursor:default"><span class="dot">${+x.data.slice(8)}</span><span style="flex:1"><b>${esc(x.titulo)}</b><br><span class="mut">${new Date(x.data + 'T12:00').toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'short' })} · ${String(x.hora).slice(0, 5)}</span></span><button class="btn peq" data-sd="${x.id}">Excluir</button></div>`).join('') || '<p class="mut">Nenhum culto programado.</p>'}</div>`;
-      $('fCr').onsubmit = async e => { e.preventDefault(); const { error: er } = await sb.from('infantil_sessoes').insert({ igreja_id: eu.igreja_id, titulo: $('crT').value.trim(), data: $('crD').value, hora: $('crH').value }); if (er) return alert(/duplicate|unique/.test(er.message) ? 'Esse culto já está no cronograma.' : er.message); telaInfantil(); };
+      const ag = (aR.data || []).filter(a => a.data ? a.data >= hj && a.hora : agHorarios(a).length); // 1.73: também evento de um dia só
+      c.innerHTML = `<div class="card"><b>Gerar a partir da Agenda</b><p class="mut" style="margin:4px 0">Programação semanal: cria um culto do Infantil para cada dia e horário do mês. Evento de um dia só: cria o culto na data dele.</p>
+          <div class="grade" style="align-items:end"><div><label for="crA">Programação</label><select id="crA">${ag.map(a => `<option value="${a.id}">${esc(a.titulo)} · ${a.data ? dataBR(a.data) + ' ' + String(a.hora).slice(0, 5) : esc(hzTxt(agHorarios(a)))}${unTx(a)}</option>`).join('')}</select></div><div id="crMB"><label for="crM">Mês</label><input id="crM" type="month" value="${hj.slice(0, 7)}"></div><div><button class="btn pri" id="crGerar" ${ag.length ? '' : 'disabled'}>Gerar</button></div></div></div>
+        <form id="fCr" class="grade card" style="margin-top:12px;align-items:end"><div><label for="crT">Ou adicione um culto</label><input id="crT" maxlength="120" required placeholder="Ex.: Culto da Família"></div><div><label for="crD">Data</label><input id="crD" type="date" required value="${hj}"></div><div><label for="crH">Hora</label><input id="crH" type="time" required value="18:00"></div>${selUnid('crU', unidGestor() || '', true)}<div><button class="btn">Adicionar</button></div></form>
+        <div class="lista" style="margin-top:12px">${sR.data.map(x => `<div class="item" style="cursor:default"><span class="dot">${+x.data.slice(8)}</span><span style="flex:1"><b>${esc(x.titulo)}</b><br><span class="mut">${new Date(x.data + 'T12:00').toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'short' })} · ${String(x.hora).slice(0, 5)}${unTx(x)}</span></span><button class="btn peq" data-sd="${x.id}">Excluir</button></div>`).join('') || '<p class="mut">Nenhum culto programado.</p>'}</div>`;
+      $('fCr').onsubmit = async e => { e.preventDefault(); const { error: er } = await sb.from('infantil_sessoes').insert({ igreja_id: eu.igreja_id, unidade_id: $('crU') ? $('crU').value || null : unidGestor() || null, titulo: $('crT').value.trim(), data: $('crD').value, hora: $('crH').value }); if (er) return alert(/duplicate|unique/.test(er.message) ? 'Esse culto já está no cronograma.' : er.message); telaInfantil(); };
       c.querySelectorAll('[data-sd]').forEach(b => b.onclick = async () => { if (!confirm('Excluir este culto do cronograma? Os check-ins dele também saem.')) return; await sb.from('infantil_sessoes').delete().eq('id', b.dataset.sd); telaInfantil(); });
+      const crMes = () => { const a = ag.find(x => x.id === $('crA').value); $('crMB').classList.toggle('oculto', !!(a && a.data)); }; $('crA').onchange = crMes; crMes();
       if ($('crGerar')) $('crGerar').onclick = async () => { const a = ag.find(x => x.id === $('crA').value), [y, m] = $('crM').value.split('-').map(Number), regs = [];
-        for (let d = new Date(y, m - 1, 1); d.getMonth() === m - 1; d.setDate(d.getDate() + 1)) { const iso = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-          if (iso < hj || (a.inicio && iso < a.inicio) || (a.fim && iso > a.fim)) continue; a.horarios.filter(h => h.d === d.getDay()).forEach(h => regs.push({ igreja_id: eu.igreja_id, unidade_id: a.unidade_id, titulo: a.titulo, data: iso, hora: h.h })); }
+        if (a.data) regs.push({ igreja_id: eu.igreja_id, unidade_id: a.unidade_id, titulo: a.titulo, data: a.data, hora: String(a.hora).slice(0, 5) });
+        else         for (let d = new Date(y, m - 1, 1); d.getMonth() === m - 1; d.setDate(d.getDate() + 1)) { const iso = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+          if (iso < hj || (a.inicio && iso < a.inicio) || (a.fim && iso > a.fim)) continue; agHorarios(a).filter(h => h.d === d.getDay()).forEach(h => regs.push({ igreja_id: eu.igreja_id, unidade_id: a.unidade_id, titulo: a.titulo, data: iso, hora: h.h })); }
         if (!regs.length) return alert('Nenhum horário dessa programação no mês escolhido.');
-        const { error: er } = await sb.from('infantil_sessoes').upsert(regs, { onConflict: 'igreja_id,data,hora,titulo', ignoreDuplicates: true }); if (er) return alert(er.message); alertaRapido(regs.length + ' culto(s) no cronograma ✓'); telaInfantil(); };
+        const gr = ch => sb.from('infantil_sessoes').upsert(regs, { onConflict: ch, ignoreDuplicates: true }).select('id');
+        let { data: nv, error: er } = await gr('igreja_id,data,hora,titulo,unidade_id');
+        if (er && er.code === '42P10') ({ data: nv, error: er } = await gr('igreja_id,data,hora,titulo')); // antes do SQL 56
+        if (er) return alert(er.message); const ja = regs.length - (nv || []).length;
+        alertaRapido((nv || []).length + ' culto(s) criado(s) ✓' + (ja ? ' · ' + ja + ' já existia(m)' : '')); telaInfantil(); };
       return;
     }
     if (infAba === 'presenca') {
       const { data: ss, error } = await sb.from('infantil_sessoes').select('*').lte('data', hj).order('data', { ascending: false }).order('hora', { ascending: false }).limit(30);
       if (error) { c.innerHTML = '<p class="erro">Rode o arquivo supabase/24_infantil.sql no Supabase.</p>'; return; }
-      c.innerHTML = `<div class="linha-acoes"><select id="prS">${ss.map(x => `<option value="${x.id}">${dataBR(x.data)} · ${String(x.hora).slice(0, 5)} · ${esc(x.titulo)}</option>`).join('')}</select></div><div id="prL" style="margin-top:10px"></div>`;
+      c.innerHTML = `<div class="linha-acoes"><select id="prS">${ss.map(x => `<option value="${x.id}">${dataBR(x.data)} · ${String(x.hora).slice(0, 5)} · ${esc(x.titulo)}${unTx(x)}</option>`).join('')}</select></div><div id="prL" style="margin-top:10px"></div>`;
       const pinta = async () => { if (!ss.length) return ($('prL').innerHTML = '<p class="mut">Nenhum culto ainda.</p>'); const { data: l, error: e2 } = await sb.rpc('infantil_lista', { p_sessao: $('prS').value }); if (e2) return ($('prL').innerHTML = `<p class="erro">${esc(e2.message)}</p>`);
         const st = { reservado: 'não veio', presente: 'ainda na sala', saiu: 'presente' };
         $('prL').innerHTML = `<div class="resumo"><div class="card"><b>${l.filter(x => x.status !== 'reservado').length}</b>presentes</div><div class="card"><b>${l.filter(x => x.status === 'reservado').length}</b>geraram QR e não vieram</div></div>
-          <div class="lista" style="margin-top:10px">${l.map(x => `<div class="item" style="cursor:default"><span style="flex:1"><b>${esc(x.nome)}</b> ${x.tem_alerta ? '⚠️' : ''}<br><span class="mut">${x.idade} anos · ${esc(x.turma || '—')}${x.entrada_em ? ' · entrou ' + new Date(x.entrada_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : ''}${x.saida_em ? ' · saiu ' + new Date(x.saida_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : ''}</span></span><span class="pill ${x.status === 'reservado' ? '' : 'ok'}">${st[x.status]}</span></div>`).join('') || '<p class="mut">Nenhum check-in.</p>'}</div>`; };
+          <div class="lista" style="margin-top:10px">${l.map(x => `<div class="item" style="cursor:default"><span style="flex:1"><b>${esc(x.nome)}</b> ${x.tem_alerta ? '⚠️' : ''}<br><span class="mut">${x.idade} anos · ${esc(x.turma || '—')}${x.unidade ? ' · ⛪ ' + esc(x.unidade) : ''}${x.entrada_em ? ' · entrou ' + new Date(x.entrada_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : ''}${x.saida_em ? ' · saiu ' + new Date(x.saida_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : ''}</span></span><span class="pill ${x.status === 'reservado' ? '' : 'ok'}">${st[x.status]}</span></div>`).join('') || '<p class="mut">Nenhum check-in.</p>'}</div>`; };
       if ($('prS')) $('prS').onchange = pinta; pinta(); return;
     }
-    const { data, error } = await sb.from('criancas').select('*').order('nome');
+    const { data, error } = await BS.todos(() => sb.from('criancas').select('*').order('nome').order('id'));
     if (error) { c.innerHTML = '<p class="erro">Rode o arquivo supabase/24_infantil.sql no Supabase.</p>'; return; }
     const idade = n => Math.floor((Date.now() - new Date(n + 'T12:00')) / 31557600000);
     c.innerHTML = `<div class="linha-acoes"><input id="crQ" placeholder="Buscar criança…" style="flex:1"><button class="btn pri" id="crNova">+ Criança visitante</button></div>
@@ -1194,11 +1201,11 @@
     const tit = emb ? '<h2 class="kd-tit">🧸 Ministério Infantil</h2>' : '<h1>🧸 Ministério Infantil</h1>';
     box.innerHTML = tit + '<p class="mut">Carregando…</p>';
     const hj = hojeISO();
-    const [cri, tur, ses] = await Promise.all([dSeg(sb.from('criancas').select('id,nome,nascimento,alergias,restricoes,medicamentos,atencao,ativo').eq('ativo', true)),
+    const [cri, tur, ses] = await Promise.all([dSeg(BS.todos(() => sb.from('criancas').select('id,nome,nascimento,alergias,restricoes,medicamentos,atencao,ativo').eq('ativo', true).order('id'))),
       dSeg(sb.from('infantil_turmas').select('id,nome,ativo').eq('ativo', true)), dSeg(sb.from('infantil_sessoes').select('*').lte('data', hj).order('data', { ascending: false }).order('hora', { ascending: false }).limit(8))]);
     const prox = await dSeg(sb.from('infantil_sessoes').select('*').gt('data', hj).order('data').order('hora').limit(3));
     const S = ses || [], ids = S.map(x => x.id);
-    const chk = ids.length ? await dSeg(sb.from('infantil_checkins').select('sessao_id,status,turma_id,crianca_id').in('sessao_id', ids)) || [] : [];
+    const chk = ids.length ? await dSeg(BS.todos(() => sb.from('infantil_checkins').select('sessao_id,status,turma_id,crianca_id').in('sessao_id', ids).order('id'))) || [] : [];
     if (!$(id)) return;
     if (!cri) { box.innerHTML = tit + '<p class="erro">Não foi possível carregar o Infantil.</p>'; return; }
     const T = tur || [], nomeT = t => (T.find(x => x.id === t) || {}).nome || 'Sem turma';
@@ -1238,7 +1245,7 @@
     if (error) { box.innerHTML = `<h1>🧸 Sala do Kids</h1><p class="erro">${esc(error.message)}</p>`; return; }
     if (!salaSessao && ss.length === 1) salaSessao = ss[0].id;
     const s = ss.find(x => x.id === salaSessao);
-    if (!s) { box.innerHTML = `<h1>🧸 Sala do Kids</h1><p class="mut">Escolha o culto:</p><div class="lista">${ss.map(x => `<button class="item" data-ses="${x.id}" style="width:100%;text-align:left"><span style="flex:1"><b>${esc(x.titulo)}</b><br><span class="mut">${new Date(x.data + 'T12:00').toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric' })} · ${String(x.hora).slice(0, 5)}</span></span>›</button>`).join('') || `<p class="mut">Nenhum culto do Infantil hoje.${pode('infantil') ? ' Cadastre em Infantil → Cronograma.' : ''}</p>`}</div>`;
+    if (!s) { box.innerHTML = `<h1>🧸 Sala do Kids</h1><p class="mut">Escolha o culto:</p><div class="lista">${ss.map(x => `<button class="item" data-ses="${x.id}" style="width:100%;text-align:left"><span style="flex:1"><b>${esc(x.titulo)}</b><br><span class="mut">${new Date(x.data + 'T12:00').toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric' })} · ${String(x.hora).slice(0, 5)}${unTx(x)}</span></span>›</button>`).join('') || `<p class="mut">Nenhum culto do Infantil hoje.${pode('infantil') ? ' Cadastre em Infantil → Cronograma.' : ''}</p>`}</div>`;
       box.querySelectorAll('[data-ses]').forEach(b => b.onclick = () => { salaSessao = b.dataset.ses; telaSala(); }); return; }
     const { data: lst } = await sb.rpc('infantil_lista', { p_sessao: s.id });
     if (!$('salaAdm')) return;
@@ -1248,7 +1255,7 @@
       <div id="slCam" style="margin-top:10px"></div>
       <form id="slCod" class="linha-acoes" style="margin-top:8px"><input id="slTxt" placeholder="ou digite o código (4 letras)" maxlength="40" style="flex:1;text-transform:uppercase"><button class="btn">OK</button></form>
       <div id="slRes"></div>
-      <h3>Crianças na sala (${pres.length})</h3><div class="lista">${pres.map(x => `<button class="item" data-cod="${esc(x.codigo)}" style="width:100%;text-align:left"><span style="flex:1"><b>${esc(x.nome)}</b> ${x.tem_alerta ? '⚠️' : ''}<br><span class="mut">${x.idade} anos · ${esc(x.turma || '')}</span></span>›</button>`).join('') || '<p class="mut">Ninguém ainda.</p>'}</div>
+      <h3>Crianças na sala (${pres.length})</h3><div class="lista">${pres.map(x => `<button class="item" data-cod="${esc(x.codigo)}" style="width:100%;text-align:left"><span style="flex:1"><b>${esc(x.nome)}</b> ${x.tem_alerta ? '⚠️' : ''}<br><span class="mut">${x.idade} anos · ${esc(x.turma || '')}${x.unidade ? ' · ⛪ ' + esc(x.unidade) : ''}</span></span>›</button>`).join('') || '<p class="mut">Ninguém ainda.</p>'}</div>
       <h3>Com QR gerado, ainda não chegaram (${res.length})</h3><p class="mut">${res.map(x => esc(x.nome.split(' ')[0])).join(', ') || '—'}</p>`;
     $('slTroca').onclick = () => { salaSessao = null; telaSala(); };
     box.querySelectorAll('[data-cod]').forEach(b => b.onclick = () => abrir(b.dataset.cod));
@@ -1265,7 +1272,7 @@
       const foto = x.foto ? await BS.urlDe('infantil', x.foto) : null;
       const al = [x.alergias && '⚠️ ALERGIA: ' + x.alergias, x.restricoes && '🍽️ Restrição: ' + x.restricoes, x.medicamentos && '💊 Medicamento: ' + x.medicamentos, x.atencao && '💛 Atenção: ' + x.atencao].filter(Boolean);
       res.innerHTML = `<div class="card" style="margin-top:12px;border:2px solid var(--az)"><div class="linha-acoes" style="flex-wrap:nowrap;align-items:flex-start"><div class="foto-cri" ${foto ? `style="background-image:url('${esc(foto)}')"` : ''}>${foto ? '' : '🧒'}</div>
-        <div style="flex:1"><h2 style="margin:0">${esc(x.nome)}</h2><p class="mut" style="margin:2px 0">${x.idade} anos · ${esc(x.turma || 'sem turma')} · ${({ reservado: 'chegando', presente: '✅ na sala', saiu: '👋 já saiu' })[x.status] || ''}</p></div></div>
+        <div style="flex:1"><h2 style="margin:0">${esc(x.nome)}</h2><p class="mut" style="margin:2px 0">${x.idade} anos · ${esc(x.turma || 'sem turma')} · ${({ reservado: 'chegando', presente: '✅ na sala', saiu: '👋 já saiu' })[x.status] || ''}</p>${x.unidade ? `<p style="margin:4px 0 0">⛪ Congregação: <b>${esc(x.unidade)}</b></p>` : ''}</div></div>
         ${al.map(t => `<div class="alerta-cri"><b>${esc(t)}</b></div>`).join('')}
         ${(x.responsaveis || []).length ? `<p style="margin:8px 0 0"><b>Responsáveis:</b> ${x.responsaveis.map(r => esc(r.nome) + ' (' + esc(r.parentesco) + ')').join(', ')}</p>` : ''}
         ${(x.autorizados || []).length ? `<p style="margin:4px 0 0"><b>Também podem buscar:</b> ${x.autorizados.map(a => esc(a.nome) + (a.parentesco ? ' (' + esc(a.parentesco) + ')' : '')).join(', ')}</p>` : ''}
@@ -1417,7 +1424,7 @@
   let celSel = null;
   async function telaCelulas() {
     const box = $('celulasAdm');
-    const [cR, pR, eR] = await Promise.all([sb.from('celulas').select('*').order('nome'), sb.rpc('membros_para_celula'), sb.from('celula_encontros').select('id,celula_id,data,presentes,visitantes').gte('data', new Date(Date.now() - 70 * 864e5).toISOString().slice(0, 10)).order('data', { ascending: false })]);
+    const [cR, pR, eR] = await Promise.all([sb.from('celulas').select('*').order('nome'), BS.todos(() => sb.rpc('membros_para_celula').order('nome').order('id')), BS.todos(() => sb.from('celula_encontros').select('id,celula_id,data,presentes,visitantes').gte('data', new Date(Date.now() - 70 * 864e5).toISOString().slice(0, 10)).order('data', { ascending: false }).order('id'))]);
     if (cR.error) { box.innerHTML = `<p class="erro">Não foi possível carregar: ${esc(cR.error.message)}. Rode o arquivo supabase/19_lideranca.sql no Supabase (ele também refaz as permissões das células).</p>`; return; }
     const todas = cR.data || [], pessoas = pR.data || [], encs = eR.data || [];
     const cels = pode('celulas') ? todas : todas.filter(c => c.lider_id === eu.id || (PF.has('pastor') && (!unidGestor() || c.unidade_id === unidGestor())));
@@ -1547,7 +1554,7 @@
 
   async function telaDiscipulado() {
     const box = $('discAdm');
-    const [dR, nR] = await Promise.all([sb.rpc('painel_discipulados'), pode('discipulado') ? sb.rpc('membros_nomes') : Promise.resolve({ data: null })]);
+    const [dR, nR] = await Promise.all([sb.rpc('painel_discipulados'), pode('discipulado') ? BS.todos(() => sb.rpc('membros_nomes')) : Promise.resolve({ data: null })]);
     if (dR.error) { box.innerHTML = `<p class="erro">Não foi possível carregar: ${esc(dR.error.message)}. Rode o arquivo supabase/19_lideranca.sql.</p>`; return; }
     const lista = dR.data || [], nomes = nR.data || membros.map(m => ({ id: m.membro_id, nome: m.nome, papel: m.papel }));
     const ST = { ativo: '<span class="pill ok">ativo</span>', pausado: '<span class="pill pend">pausado</span>', concluido: '<span class="pill">concluído</span>' };
@@ -1701,7 +1708,7 @@
     if (acessoIni && BS.vigiarAcesso) BS.vigiarAcesso(acessoIni, async () => {
       await lerAcesso(eu); await lerEscPode(); titulos();
       if (souAdmin && !souSuper) { const { data: sa } = await sb.from('superadmins').select('user_id').eq('user_id', session.user.id).maybeSingle(); souSuper = !!sa; }
-      await carregarTudo(); render(); alNomes = null; alAtualizar(); });
+      await carregarTudo(); render(); alNomes = null; if (aba !== 'inicio') alAtualizar(); });
   }
 
   // quem pode receber um recado individual meu (o banco confere de novo)
@@ -1717,10 +1724,10 @@
     const c = $('alertaIni'); if (c) c.classList.toggle('oculto', !alertasP), c.querySelector('b').textContent = alertasP;
   }
   async function carregarMembros() {
-    const { data, error } = await sb.rpc('painel_admin');
+    const { data, error } = await BS.todos(() => sb.rpc('painel_admin').order('nome').order('membro_id'));
     if (error) { alert('Erro ao carregar membros: ' + error.message); return; }
     membros = data || [];
-    if (souAdmin) { const { data: pf, error: ep } = await sb.from('membros').select('id,perfis'); if (!ep) { const mp = new Map((pf || []).map(x => [x.id, x.perfis])); membros.forEach(r => { r.perfis = mp.get(r.membro_id) || []; }); } }
+    if (souAdmin) { const { data: pf, error: ep } = await BS.todos(() => sb.from('membros').select('id,perfis').order('id')); if (!ep) { const mp = new Map((pf || []).map(x => [x.id, x.perfis])); membros.forEach(r => { r.perfis = mp.get(r.membro_id) || []; }); } }
   }
   async function carregarModelos() {
     const { data } = await sb.from('mensagens_modelo').select('*').order('ordem');
@@ -1939,6 +1946,20 @@
   const podePlaca = () => souAdmin || funcoes.has('midia') || funcoes.has('estacionamento');
   // 1.63 · Financeiro (assets/financeiro.js): ver, lançar ou gerir; o banco confere tudo de novo
   const finPode = () => !recursosOff.includes('financeiro') && (souAdmin || ['fin_contar', 'fin_ver', 'fin_lancar', 'fin_gerir', 'fin_folha'].some(k => perms.has(k)));
+  // 1.73 · financeiro.js e folha.js só são baixados por quem abre o Financeiro
+  let finArq = null, finSub = null;
+  const baixarJs = f => new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'assets/' + f + '?v=' + BS.VERSAO; s.onload = ok; s.onerror = () => { s.remove(); no(new Error(f)); }; document.head.appendChild(s); });
+  async function abrirFin() {
+    const box = $('finAdm');
+    if (!window.GID_FIN) {
+      box.innerHTML = '<p class="mut">Carregando o Financeiro…</p>';
+      try { await (finArq ||= (async () => { if (!window.GID_FOLHA) await baixarJs('folha.js'); await baixarJs('financeiro.js'); if (!window.GID_FIN) throw new Error('financeiro.js'); })()); }
+      catch (e) { finArq = null; if (box.isConnected) { box.innerHTML = '<p class="erro">Não foi possível carregar o Financeiro. Confira a internet.</p><button type="button" class="btn pri" id="finDeNovo">Tentar de novo</button>'; $('finDeNovo').onclick = abrirFin; } return; }
+      if (!box.isConnected) return; // saiu da tela enquanto baixava
+    }
+    if (finSub) { window.GID_FIN.ir(finSub); finSub = null; }
+    return window.GID_FIN.abrir(box, finCtx());
+  }
   const finCtx = () => ({ sb, esc, tarefa: alTarefa, abrirModal, fecharModal, alertaRapido, souAdmin, unidades, nomeUnid, multi: multiUnid(), unidGestor: unidGestor(), eu });
   function render() {
     const tela = (id, fn) => { app.innerHTML = abas() + `<div id="${id}"></div>`; ligarAbas(); fn(); };
@@ -1950,7 +1971,7 @@
     if (aba === 'kids') aba = 'inicio'; // 1.44: o Painel do Kids agora fica dentro do Início
     if (aba === 'placa' && podePlaca()) return tela('placaAdm', telaPlaca);
     if (aba === 'inicio' && eu.restrito && finPode() && !podeSala() && !podeCentral() && !podeAvisar() && !escPode) aba = 'fin'; // só financeiro (tesoureiro, contadora): abre direto nele
-    if (aba === 'fin' && finPode() && window.GID_FIN) return tela('finAdm', () => window.GID_FIN.abrir($('finAdm'), finCtx()));
+    if (aba === 'fin' && finPode()) return tela('finAdm', abrirFin);
     if (aba === 'inicio') return tela('inicioAdm', eu.restrito ? telaInicioKids : telaInicio);
     if (aba === 'cargos' && !eu.restrito && (souAdmin || pode('avisos') || pode('membros'))) return tela('cargosAdm', telaCargos);
     const livres = eu.restrito ? ['agenda', 'oracao', 'testemunhos', 'inscricoes', 'biblioteca', 'infantil'] : ['membros', 'acomp', 'recados', 'celulas', 'discipulado', 'integracao', 'agenda', 'oracao', 'testemunhos', 'inscricoes', 'biblioteca', 'infantil'];
@@ -2559,7 +2580,7 @@
   // os botões de navegação dos alertas e dos cartões do Início
   function alAcoes(root) {
     const fecha = () => { alFechar(true); if (!$('modal').classList.contains('oculto')) fecharModal(); };
-    root.querySelectorAll('[data-aba]').forEach(b => b.onclick = ev => { ev.preventDefault(); fecha(); if (b.dataset.finsub && window.GID_FIN) window.GID_FIN.ir(b.dataset.finsub); irAba(b.dataset.aba); });
+    root.querySelectorAll('[data-aba]').forEach(b => b.onclick = ev => { ev.preventDefault(); fecha(); if (b.dataset.finsub) finSub = b.dataset.finsub; irAba(b.dataset.aba); });
     root.querySelectorAll('[data-href]').forEach(b => b.onclick = () => { location.href = b.dataset.href; });
     root.querySelectorAll('[data-et]').forEach(b => b.onclick = () => { fecha(); dshEtapa(b.dataset.et); });
   }
@@ -2672,7 +2693,7 @@
     if (op === 'zap') return alPronto(a, p, 'Conversa aberta no WhatsApp');
     if (op === 'cui') { if (a.loc.has(p.k)) { const s = alLer(); alMarcar(s, a.id, [p.k], 'Pedido aberto'); alGravar(s); } location.href = 'index.html#c-' + p.ped; return; }
     if (['vis', 'not', 'disc', 'ani', 'sub'].includes(op)) {
-      if (op === 'disc' && !alNomes && pode('discipulado')) { const d = await dSeg(sb.rpc('membros_nomes')); if (d) alNomes = d.filter(n => n.papel !== 'membro'); }
+      if (op === 'disc' && !alNomes && pode('discipulado')) { const d = await dSeg(BS.todos(() => sb.rpc('membros_nomes'))); if (d) alNomes = d.filter(n => n.papel !== 'membro'); }
       alSub = { a: a.id, k: p.k, op }; alMenu = null; alCentral(); const f = $('alCp') || $('alCen').querySelector('[name=alSb]'); if (f) { f.focus(); f.scrollIntoView({ block: 'nearest' }); } return;
     }
     if (op === 'rec' && !confirm(`Recusar a entrada de ${p.n} na célula?`)) return;
@@ -2780,7 +2801,8 @@
       const k = d.map(x => x.id + x.status).join(), mudou = alCav !== null && alCav !== k; alCav = k; if (mudou) alAtualizar();
     }
   }
-  function alIniciar() { alAtualizar(); setInterval(alTique, 30000); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') alTique(); }); }
+  // 1.73: no Início, o próprio painel já carrega os alertas
+  function alIniciar() { if (aba !== 'inicio') alAtualizar(); setInterval(alTique, 30000); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') alTique(); }); }
   document.addEventListener('keydown', e => {
     if (e.altKey && !e.ctrlKey && e.key.toLowerCase() === 'n' && eu) { e.preventDefault(); return alOn() ? alFechar() : alAbrir(); }
     if (!alOn()) return;
@@ -2795,7 +2817,8 @@
     z.classList.toggle('on', !!t); if (!t) return; z.classList.toggle('ind', p == null); z.style.setProperty('--p', (p || 0) + '%'); z.textContent = t;
   }
   function alHtml() { return `<aside class="card dsh-alc" id="dshAlc">${alCorpo()}</aside>`; }
-  async function montarDash(box, so) {
+  // ja: o que o telaInicio acabou de buscar (1.73: não busca de novo)
+  async function montarDash(box, so, ja = {}) {
     if (!box && !so) return;
     const pastoral = !eu.restrito, lider = pastoral && !souAdmin && PF.has('lider'); // 1.46: visão de líder só para o perfil Líder
     const vInf = !recursosOff.includes('infantil') && (souAdmin || perms.has('infantil') || funcoes.has('kids'));
@@ -2803,12 +2826,12 @@
     const hj = hojeISO(), ontem = new Date(Date.now() - 864e5).toISOString(), agoraD = new Date();
     const [cels, pes, encs, integ, ora, peds, disc, ag, env, errs, cuid, sU, sP, cav, anis, tst, escA, acR, finA] = await Promise.all([
       pastoral && !recursosOff.includes('celulas') ? dSeg(sb.from('celulas').select('id,nome,lider_id,horarios,dia_semana,hora').eq('ativo', true)) : null,
-      pastoral ? dSeg(sb.rpc('membros_para_celula')) : null,
-      pastoral && !recursosOff.includes('celulas') ? dSeg(sb.from('celula_encontros').select('celula_id,data,presentes').gte('data', dMenos(70)).order('data', { ascending: false })) : null,
+      pastoral ? dSeg(ja.pes || BS.todos(() => sb.rpc('membros_para_celula').order('nome').order('id'))) : null,
+      pastoral && !recursosOff.includes('celulas') ? dSeg(BS.todos(() => sb.from('celula_encontros').select('celula_id,data,presentes').gte('data', dMenos(70)).order('data', { ascending: false }).order('id'))) : null,
       pastoral && !recursosOff.includes('integracao') ? dSeg(sb.rpc('integracao_situacao')) : null,
       pode('oracao') ? dSeg(sb.from('pedidos_oracao').select('id').eq('status', 'pendente')) : null,
-      pastoral ? dSeg(sb.rpc('vinculo_pedidos_lista')) : null,
-      pastoral && !recursosOff.includes('discipulado') ? dSeg(sb.rpc('painel_discipulados')) : null,
+      pastoral ? dSeg(ja.peds || sb.rpc('vinculo_pedidos_lista')) : null,
+      pastoral && !recursosOff.includes('discipulado') ? dSeg(ja.disc || sb.rpc('painel_discipulados')) : null,
       dSeg(sb.from('agenda').select('*').eq('ativo', true)),
       souAdmin ? dSeg(sb.from('envios_log').select('tipo,push_falha,criado_em').gte('criado_em', ontem)) : null,
       souAdmin ? dSeg(sb.from('erros_log').select('id,status,igreja_id').eq('igreja_id', eu.igreja_id).neq('status', 'resolvido')) : null,
@@ -2816,13 +2839,13 @@
       vInf ? dSeg(sb.from('infantil_sessoes').select('*').lte('data', hj).order('data', { ascending: false }).order('hora', { ascending: false }).limit(1)) : null,
       vInf ? dSeg(sb.from('infantil_sessoes').select('*').gt('data', hj).order('data').order('hora').limit(3)) : null,
       vInf || vMid ? dSeg(sb.from('central_avisos').select('*').gte('criado_em', ontem).order('criado_em', { ascending: false })) : null,
-      pastoral ? dSeg(sb.rpc('aniversariantes')) : null,
+      pastoral ? dSeg(ja.anis || sb.rpc('aniversariantes')) : null,
       pode('testemunhos') ? dSeg(sb.from('testemunhos').select('id,nome,titulo').eq('status', 'pendente').order('criado_em', { ascending: false }).limit(20)) : null,
       escPode ? dSeg(sb.rpc('esc_alertas')) : null,
       pastoral && (souAdmin || PF.has('lider') || PF.has('pastor') || PF.has('presidente')) ? dSeg(sb.rpc('acomp_retomar')) : null,
       finPode() && (souAdmin || perms.has('fin_lancar') || perms.has('fin_gerir')) ? dSeg(sb.rpc('fin_pagar_alertas')) : null]); // 1.66
     const infL = sU && sU[0] ? await dSeg(sb.rpc('infantil_lista', { p_sessao: sU[0].id })) : null;
-    if (!so && !$(box.id)) return; // saiu da tela enquanto carregava
+    if (!so && !$(box.id)) return alUlt ? undefined : alAtualizar(); // saiu da tela enquanto carregava
     // 1.70: recusas da escala → quem pode substituir (e se a vaga já foi preenchida por outra pessoa)
     const recA = (escA || []).filter(x => x.tipo === 'recusa'), escD = [];
     if (recA.length) { const ms = [...new Set(recA.map(x => isoMes(new Date(x.inicio))))].slice(0, 2);
@@ -3098,7 +3121,7 @@
   async function telaInicio() {
     const box = $('inicioAdm');
     const [aR, pR, dR, cR, mR, eR, igR] = await Promise.all([sb.rpc('aniversariantes'), sb.rpc('vinculo_pedidos_lista'), sb.rpc('painel_discipulados'),
-      sb.from('celulas').select('*').eq('ativo', true), sb.rpc('membros_para_celula'),
+      sb.from('celulas').select('*').eq('ativo', true), BS.todos(() => sb.rpc('membros_para_celula').order('nome').order('id')),
       sb.from('celula_encontros').select('celula_id,data,presentes').order('data', { ascending: false }).limit(80), sb.from('igrejas').select('vinculo_modo').eq('id', eu.igreja_id).maybeSingle()]);
     if (igR.data && igR.data.vinculo_modo) igrejaModo = igR.data.vinculo_modo;
     if (aR.error && /aniversariantes|function/i.test(aR.error.message)) { box.innerHTML = '<h1>Início</h1><p class="erro">Rode o arquivo supabase/19_lideranca.sql no Supabase para liberar esta tela.</p>'; return; }
@@ -3132,7 +3155,7 @@
       ${souAdmin && multiUnid() ? `<section class="card" style="margin-top:12px"><h2 style="margin-top:0">⛪ Por unidade</h2><div class="resumo">${unidades.filter(u => u.ativo).map(u => { const ms = membros.filter(m => m.unidade_id === u.id);
         return `<div class="card"><b>${ms.length}</b>${esc(u.nome)}<br><span class="mut" style="font-size:12px">${ms.filter(m => m.ativado).length} ativos · ${(cR.data || []).filter(c => c.unidade_id === u.id).length} células</span></div>`; }).join('')}</div></section>` : ''}
       </div>`;
-    dshExtraEl = $('dshExtra'); ligarAbas(); montarDash($('dashIni'));
+    dshExtraEl = $('dshExtra'); ligarAbas(); montarDash($('dashIni'), false, { pes: mR, peds: pR, disc: dR, anis: aR });
     box.querySelectorAll('[data-per]').forEach(b => b.onclick = () => { aniPer = b.dataset.per; telaInicio(); });
     box.querySelectorAll('[data-foto]').forEach(el => BS.urlArquivo(el.dataset.foto).then(u => { if (u) el.style.backgroundImage = `url("${u}")`; }));
     box.querySelectorAll('[data-outra]').forEach(b => b.onclick = () => { const a = anis.find(x => x.membro_id === b.dataset.outra); aniMsgIdx[a.membro_id] = idxAniv(a) + 1;
