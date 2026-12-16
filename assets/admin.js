@@ -1946,14 +1946,14 @@
   const podePlaca = () => souAdmin || funcoes.has('midia') || funcoes.has('estacionamento');
   // 1.63 · Financeiro (assets/financeiro.js): ver, lançar ou gerir; o banco confere tudo de novo
   const finPode = () => !recursosOff.includes('financeiro') && (souAdmin || ['fin_contar', 'fin_ver', 'fin_lancar', 'fin_gerir', 'fin_folha'].some(k => perms.has(k)));
-  // 1.73 · financeiro.js e folha.js só são baixados por quem abre o Financeiro
+  // 1.73 · financeiro.js, folha.js e relatorios.js (1.74) só são baixados por quem abre o Financeiro
   let finArq = null, finSub = null;
   const baixarJs = f => new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'assets/' + f + '?v=' + BS.VERSAO; s.onload = ok; s.onerror = () => { s.remove(); no(new Error(f)); }; document.head.appendChild(s); });
   async function abrirFin() {
     const box = $('finAdm');
     if (!window.GID_FIN) {
       box.innerHTML = '<p class="mut">Carregando o Financeiro…</p>';
-      try { await (finArq ||= (async () => { if (!window.GID_FOLHA) await baixarJs('folha.js'); await baixarJs('financeiro.js'); if (!window.GID_FIN) throw new Error('financeiro.js'); })()); }
+      try { await (finArq ||= (async () => { if (!window.GID_FOLHA) await baixarJs('folha.js'); if (!window.GID_REL) await baixarJs('relatorios.js'); await baixarJs('financeiro.js'); if (!window.GID_FIN) throw new Error('financeiro.js'); })()); }
       catch (e) { finArq = null; if (box.isConnected) { box.innerHTML = '<p class="erro">Não foi possível carregar o Financeiro. Confira a internet.</p><button type="button" class="btn pri" id="finDeNovo">Tentar de novo</button>'; $('finDeNovo').onclick = abrirFin; } return; }
       if (!box.isConnected) return; // saiu da tela enquanto baixava
     }
@@ -2817,34 +2817,60 @@
     z.classList.toggle('on', !!t); if (!t) return; z.classList.toggle('ind', p == null); z.style.setProperty('--p', (p || 0) + '%'); z.textContent = t;
   }
   function alHtml() { return `<aside class="card dsh-alc" id="dshAlc">${alCorpo()}</aside>`; }
-  // ja: o que o telaInicio acabou de buscar (1.73: não busca de novo)
-  async function montarDash(box, so, ja = {}) {
+  // 1.74 · dados do Início: uma chamada (inicio_dados, SQL 57) traz vários blocos, com as mesmas permissões de antes.
+  // INI = a consulta de cada bloco, usada só se o SQL 57 ainda não foi rodado ou se um bloco falhar.
+  const iniOntem = () => new Date(Date.now() - 864e5).toISOString();
+  const INI = {
+    cels: () => sb.from('celulas').select('*').eq('ativo', true),
+    pes: () => BS.todos(() => sb.rpc('membros_para_celula').order('nome').order('id')),
+    encs: () => BS.todos(() => sb.from('celula_encontros').select('celula_id,data,presentes').gte('data', dMenos(70)).order('data', { ascending: false }).order('id')),
+    integ: () => sb.rpc('integracao_situacao'),
+    ora: () => sb.from('pedidos_oracao').select('id').eq('status', 'pendente'),
+    peds: () => sb.rpc('vinculo_pedidos_lista'),
+    disc: () => sb.rpc('painel_discipulados'),
+    ag: () => sb.from('agenda').select('*').eq('ativo', true),
+    env: () => sb.from('envios_log').select('tipo,push_falha,criado_em').gte('criado_em', iniOntem()),
+    errs: () => sb.from('erros_log').select('id,status,igreja_id').eq('igreja_id', eu.igreja_id).neq('status', 'resolvido'),
+    cuid: () => sb.rpc('cuidado_lista'),
+    sU: () => sb.from('infantil_sessoes').select('*').lte('data', hojeISO()).order('data', { ascending: false }).order('hora', { ascending: false }).limit(1),
+    sP: () => sb.from('infantil_sessoes').select('*').gt('data', hojeISO()).order('data').order('hora').limit(3),
+    infL: async () => { const s = await INI.sU(); return s.error || !s.data[0] ? { data: [] } : sb.rpc('infantil_lista', { p_sessao: s.data[0].id }); },
+    cav: () => sb.from('central_avisos').select('*').gte('criado_em', iniOntem()).order('criado_em', { ascending: false }),
+    anis: () => sb.rpc('aniversariantes'),
+    tst: () => sb.from('testemunhos').select('id,nome,titulo').eq('status', 'pendente').order('criado_em', { ascending: false }).limit(20),
+    escA: () => sb.rpc('esc_alertas'),
+    acR: () => sb.rpc('acomp_retomar'),
+    finA: () => sb.rpc('fin_pagar_alertas'),
+    modo: () => sb.from('igrejas').select('vinculo_modo').eq('id', eu.igreja_id).maybeSingle().then(r => ({ data: r.data && r.data.vinculo_modo })) };
+  let iniSem = false; // true = o banco ainda não tem o inicio_dados
+  async function iniDados(ch) {
+    const r = {}; if (!ch.length) return r;
+    let d = null;
+    if (!iniSem) { const x = await Promise.resolve(sb.rpc('inicio_dados', { p_chaves: ch, p_hoje: hojeISO() })).catch(() => ({ error: {} }));
+      if (!x.error) d = x.data; else if (x.error.code === 'PGRST202') iniSem = true; }
+    const er = (d && d._erros) || {};
+    await Promise.all(ch.map(async k => { r[k] = d && k in d ? d[k] : d && /Acesso negado/.test(er[k] || '') ? null : await dSeg(INI[k]()); }));
+    return r;
+  }
+  // blocos que cada perfil usa no Início (mesmas condições de sempre)
+  function iniChaves() {
+    const on = k => !recursosOff.includes(k), past = !eu.restrito, vInf = on('infantil') && (souAdmin || perms.has('infantil') || funcoes.has('kids')), c = ['ag'], S = (sim, ...ks) => { if (sim) c.push(...ks); };
+    S(past && on('celulas'), 'cels', 'encs'); S(past, 'pes', 'peds', 'cuid', 'anis'); S(past && on('integracao'), 'integ'); S(pode('oracao'), 'ora'); S(past && on('discipulado'), 'disc');
+    S(souAdmin, 'env', 'errs'); S(vInf, 'sU', 'sP', 'infL'); S(vInf || podeCentral(), 'cav'); S(pode('testemunhos'), 'tst'); S(escPode, 'escA');
+    S(past && (souAdmin || PF.has('lider') || PF.has('pastor') || PF.has('presidente')), 'acR');
+    S(finPode() && (souAdmin || perms.has('fin_lancar') || perms.has('fin_gerir')), 'finA'); // 1.66
+    return c;
+  }
+  // ja: o que o telaInicio já buscou (d) ou está buscando (resto)
+  async function montarDash(box, so, ja) {
     if (!box && !so) return;
     const pastoral = !eu.restrito, lider = pastoral && !souAdmin && PF.has('lider'); // 1.46: visão de líder só para o perfil Líder
     const vInf = !recursosOff.includes('infantil') && (souAdmin || perms.has('infantil') || funcoes.has('kids'));
     const vMid = podeCentral(), kEmb = vInf && pode('infantil'); // 1.44: Líder do Kids / admin veem o Painel do Kids no Início
-    const hj = hojeISO(), ontem = new Date(Date.now() - 864e5).toISOString(), agoraD = new Date();
-    const [cels, pes, encs, integ, ora, peds, disc, ag, env, errs, cuid, sU, sP, cav, anis, tst, escA, acR, finA] = await Promise.all([
-      pastoral && !recursosOff.includes('celulas') ? dSeg(sb.from('celulas').select('id,nome,lider_id,horarios,dia_semana,hora').eq('ativo', true)) : null,
-      pastoral ? dSeg(ja.pes || BS.todos(() => sb.rpc('membros_para_celula').order('nome').order('id'))) : null,
-      pastoral && !recursosOff.includes('celulas') ? dSeg(BS.todos(() => sb.from('celula_encontros').select('celula_id,data,presentes').gte('data', dMenos(70)).order('data', { ascending: false }).order('id'))) : null,
-      pastoral && !recursosOff.includes('integracao') ? dSeg(sb.rpc('integracao_situacao')) : null,
-      pode('oracao') ? dSeg(sb.from('pedidos_oracao').select('id').eq('status', 'pendente')) : null,
-      pastoral ? dSeg(ja.peds || sb.rpc('vinculo_pedidos_lista')) : null,
-      pastoral && !recursosOff.includes('discipulado') ? dSeg(ja.disc || sb.rpc('painel_discipulados')) : null,
-      dSeg(sb.from('agenda').select('*').eq('ativo', true)),
-      souAdmin ? dSeg(sb.from('envios_log').select('tipo,push_falha,criado_em').gte('criado_em', ontem)) : null,
-      souAdmin ? dSeg(sb.from('erros_log').select('id,status,igreja_id').eq('igreja_id', eu.igreja_id).neq('status', 'resolvido')) : null,
-      pastoral ? dSeg(sb.rpc('cuidado_lista')) : null,
-      vInf ? dSeg(sb.from('infantil_sessoes').select('*').lte('data', hj).order('data', { ascending: false }).order('hora', { ascending: false }).limit(1)) : null,
-      vInf ? dSeg(sb.from('infantil_sessoes').select('*').gt('data', hj).order('data').order('hora').limit(3)) : null,
-      vInf || vMid ? dSeg(sb.from('central_avisos').select('*').gte('criado_em', ontem).order('criado_em', { ascending: false })) : null,
-      pastoral ? dSeg(ja.anis || sb.rpc('aniversariantes')) : null,
-      pode('testemunhos') ? dSeg(sb.from('testemunhos').select('id,nome,titulo').eq('status', 'pendente').order('criado_em', { ascending: false }).limit(20)) : null,
-      escPode ? dSeg(sb.rpc('esc_alertas')) : null,
-      pastoral && (souAdmin || PF.has('lider') || PF.has('pastor') || PF.has('presidente')) ? dSeg(sb.rpc('acomp_retomar')) : null,
-      finPode() && (souAdmin || perms.has('fin_lancar') || perms.has('fin_gerir')) ? dSeg(sb.rpc('fin_pagar_alertas')) : null]); // 1.66
-    const infL = sU && sU[0] ? await dSeg(sb.rpc('infantil_lista', { p_sessao: sU[0].id })) : null;
+    const hj = hojeISO(), agoraD = new Date();
+    const ch = iniChaves(), DD = ja ? { ...ja.d, ...await ja.resto } : await iniDados(ch);
+    const [cels, pes, encs, integ, ora, peds, disc, ag, env, errs, cuid, sU, sP, cav, anis, tst, escA, acR, finA, infL] =
+      ['cels', 'pes', 'encs', 'integ', 'ora', 'peds', 'disc', 'ag', 'env', 'errs', 'cuid', 'sU', 'sP', 'cav', 'anis', 'tst', 'escA', 'acR', 'finA', 'infL'].map(k => ch.includes(k) ? DD[k] ?? null : null);
     if (!so && !$(box.id)) return alUlt ? undefined : alAtualizar(); // saiu da tela enquanto carregava
     // 1.70: recusas da escala → quem pode substituir (e se a vaga já foi preenchida por outra pessoa)
     const recA = (escA || []).filter(x => x.tipo === 'recusa'), escD = [];
@@ -3120,16 +3146,14 @@
 
   async function telaInicio() {
     const box = $('inicioAdm');
-    const [aR, pR, dR, cR, mR, eR, igR] = await Promise.all([sb.rpc('aniversariantes'), sb.rpc('vinculo_pedidos_lista'), sb.rpc('painel_discipulados'),
-      sb.from('celulas').select('*').eq('ativo', true), BS.todos(() => sb.rpc('membros_para_celula').order('nome').order('id')),
-      sb.from('celula_encontros').select('celula_id,data,presentes').order('data', { ascending: false }).limit(80), sb.from('igrejas').select('vinculo_modo').eq('id', eu.igreja_id).maybeSingle()]);
-    if (igR.data && igR.data.vinculo_modo) igrejaModo = igR.data.vinculo_modo;
-    if (aR.error && /aniversariantes|function/i.test(aR.error.message)) { box.innerHTML = '<h1>Início</h1><p class="erro">Rode o arquivo supabase/19_lideranca.sql no Supabase para liberar esta tela.</p>'; return; }
+    // 1.74: 2 chamadas ao mesmo tempo. A primeira abre a tela; a segunda completa os cartões e os alertas
+    const ch1 = ['anis', 'peds', 'disc', 'cels', 'pes', 'modo'], resto = iniDados(iniChaves().filter(k => !ch1.includes(k))), d1 = await iniDados(ch1);
+    const [aR, pR, dR, cR] = ['anis', 'peds', 'disc', 'cels'].map(k => ({ data: d1[k] }));
+    if (d1.modo) igrejaModo = d1.modo;
     const anis = (aR.data || []).map(a => ({ ...a, falta: diasAte(a.dia, a.mes) })), mesAtual = new Date().getMonth() + 1;
     const lista = aniPer === 'hoje' ? anis.filter(a => a.falta === 0) : aniPer === 'semana' ? anis.filter(a => a.falta <= 6).sort((x, y) => x.falta - y.falta) : anis.filter(a => a.mes === mesAtual).sort((x, y) => x.dia - y.dia);
     const quandoAniv = a => a.falta === 0 ? '<b style="color:var(--ok)">hoje 🎉</b>' : a.falta === 1 ? 'amanhã' : a.falta <= 6 ? 'em ' + a.falta + ' dias' : String(a.dia).padStart(2, '0') + '/' + String(a.mes).padStart(2, '0');
     const peds = pR.data || [], pend = peds.filter(p => p.status === 'pendente' && !p.e_comigo);
-    const minhas = (cR.data || []).filter(c => c.lider_id === eu.id), pes = mR.data || [], encs = eR.data || [];
     const parados = (dR.data || []).filter(d => d.status === 'ativo' && d.discipulador_id === eu.id && (diasDesde((d.ultimo || d.inicio) + 'T12:00') ?? 0) >= 15);
     const pendAcesso = membros.filter(r => !r.ativado && r.membro_id !== eu.id);
     const mantidos = (() => { try { return JSON.parse(localStorage.getItem('bs-manter-lider') || '[]'); } catch (e) { return []; } })();
@@ -3155,7 +3179,7 @@
       ${souAdmin && multiUnid() ? `<section class="card" style="margin-top:12px"><h2 style="margin-top:0">⛪ Por unidade</h2><div class="resumo">${unidades.filter(u => u.ativo).map(u => { const ms = membros.filter(m => m.unidade_id === u.id);
         return `<div class="card"><b>${ms.length}</b>${esc(u.nome)}<br><span class="mut" style="font-size:12px">${ms.filter(m => m.ativado).length} ativos · ${(cR.data || []).filter(c => c.unidade_id === u.id).length} células</span></div>`; }).join('')}</div></section>` : ''}
       </div>`;
-    dshExtraEl = $('dshExtra'); ligarAbas(); montarDash($('dashIni'), false, { pes: mR, peds: pR, disc: dR, anis: aR });
+    dshExtraEl = $('dshExtra'); ligarAbas(); montarDash($('dashIni'), false, { d: d1, resto });
     box.querySelectorAll('[data-per]').forEach(b => b.onclick = () => { aniPer = b.dataset.per; telaInicio(); });
     box.querySelectorAll('[data-foto]').forEach(el => BS.urlArquivo(el.dataset.foto).then(u => { if (u) el.style.backgroundImage = `url("${u}")`; }));
     box.querySelectorAll('[data-outra]').forEach(b => b.onclick = () => { const a = anis.find(x => x.membro_id === b.dataset.outra); aniMsgIdx[a.membro_id] = idxAniv(a) + 1;
