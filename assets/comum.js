@@ -10,7 +10,7 @@
     removeItem: k => { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch (e) {} }
   };
   // ---------- log de erros: vai para a igreja da pessoa e para a plataforma ----------
-  const VERSAO = '1.74';
+  const VERSAO = '1.75';
   const origemErro = () => /\/admin(\.html)?$/.test(location.pathname) ? 'painel' : 'app';
   const errosEnviados = new Map(); let errosSessao = 0;
   function registrarErro(origem, mensagem, detalhe) {
@@ -268,7 +268,7 @@
     const box = document.getElementById(id); if (!box) return;
     const lig = () => box.querySelectorAll('.lk-l').forEach(l => { l.querySelector('.lk-x').onclick = () => l.remove();
       l.querySelector('.lk-u').onchange = e => { const u = e.target.value.trim(), tp = l.querySelector('.lk-tp'); if (u && tp.value === 'outro') tp.value = tipoSugerido(u); }; });
-    box.querySelector('.lk-mais').onclick = () => { if (box.querySelectorAll('.lk-l').length >= +box.dataset.max) return alert('No máximo ' + box.dataset.max + ' links.'); box.querySelector('.lk-ls').insertAdjacentHTML('beforeend', linhaLink()); lig(); };
+    box.querySelector('.lk-mais').onclick = () => { if (box.querySelectorAll('.lk-l').length >= +box.dataset.max) return BS.alerta('No máximo ' + box.dataset.max + ' links.'); box.querySelector('.lk-ls').insertAdjacentHTML('beforeend', linhaLink()); lig(); };
     lig();
   }
   // devolve os links preenchidos ou lança erro com a mensagem
@@ -311,7 +311,7 @@
     const box = document.getElementById(id); let blob = null;
     box.querySelectorAll('[data-cf]').forEach(inp => inp.onchange = async e => { const f = e.target.files[0]; if (!f) return;
       try { blob = await redimensionar(f, max, 'image/jpeg'); const pv = box.querySelector('.cf-prev'); pv.textContent = ''; pv.style.backgroundImage = `url("${URL.createObjectURL(blob)}")`; pv.classList.add('on'); }
-      catch (err) { alert(err.message); } e.target.value = ''; });
+      catch (err) { BS.alerta(err.message); } e.target.value = ''; });
     return { blob: () => blob };
   }
   async function enviarImagem(caminho, blob, tipo) {
@@ -465,7 +465,7 @@
     return s + (d ? (i ? ' e ' : '') + c3(d) + (d === 1 ? ' centavo' : ' centavos') : '') || 'zero real';
   }
   function reciboFolha(R, jan) {
-    const w = jan || window.open('', '_blank'); if (!w) return alert('Libere as janelas (pop-up) para imprimir.');
+    const w = jan || window.open('', '_blank'); if (!w) return BS.alerta('Libere as janelas (pop-up) para imprimir.');
     const brl = v => (+v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }), dt = d => d.split('-').reverse().join('/'), rpa = R.tipo === 'rpa', comp = R.competencia.slice(5, 7) + '/' + R.competencia.slice(0, 4);
     const cnpj = (R.cnpj || '').replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5'), tit = rpa ? 'Recibo de pagamento a autônomo (RPA)' : 'Recibo de prebenda pastoral';
     const ln = (t, v, m) => `<tr><td>${esc(t)}</td><td class="n">${m ? '- ' : ''}${brl(v)}</td></tr>`;
@@ -496,6 +496,130 @@
     return { data: tudo, error: null };
   }
   window.BS = { sb, todos, VERSAO, reciboFolha, vigiarAcesso, ESCUDO, marcaIgreja, heroGideao, registrarErro, TIPOS_LINK, ytId, dominio, urlOk, tipoSugerido, camposLinks, ligarLinks, lerLinks, cartaoLink, ligarYouTube, salvarLinks, urlDe, carregarScript, qrSvg, lerQR, buscarCep, campoFoto, ligarCampoFoto, esc, norm, telefoneLimpo, emailInterno, telefoneFormatado, markdown, diasDesde, quando, mudarFonte, mudarTema, CORES_IGREJA, aplicarCorIgreja, redimensionar, urlArquivo, esquecerUrl, enviarImagem, carregarConteudo, carregarArquivo, montarAlias, lembrar, setLembrar };
+})();
+
+// ---------- 1.75 · janelas, avisos, Desfazer, cabeçalho e esqueleto (no lugar de alert, confirm, prompt e "Carregando…") ----------
+(function () {
+  const BS = window.BS, esc = BS.esc, ic = i => `<span class="tt-ic" data-i="${i}" aria-hidden="true"></span>`;
+  let seq = 0;
+  // Base: devolve true/false, ou a lista de textos quando há campos (nulo = cancelou)
+  function janela(o) {
+    return new Promise(res => {
+      const d = document.createElement('dialog'), cp = o.campos || [], n = ++seq; let r = cp.length ? null : false;
+      d.className = 'jn ' + (o.tipo || ''); d.setAttribute('aria-labelledby', 'jnT' + n);
+      d.innerHTML = `<form class="in" novalidate><div class="ci">${ic(o.ic || (o.tipo === 'risco' ? 'trash' : o.tipo === 'aten' ? 'alert' : 'help'))}</div><h2 id="jnT${n}">${esc(o.t)}</h2>${o.p ? `<p>${esc(o.p)}</p>` : ''}${(o.lista || []).length ? `<ul>${o.lista.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+        ${cp.map((c, i) => `<div class="cp"><label for="jc${n}_${i}">${esc(c.l)}</label>${c.area ? `<textarea id="jc${n}_${i}" maxlength="${c.max || 1500}">${esc(c.v)}</textarea>` : `<input id="jc${n}_${i}" value="${esc(c.v)}" maxlength="${c.max || 300}" ${c.num ? 'inputmode="numeric"' : ''} ${c.so ? 'readonly' : ''} autocomplete="off">`}<small role="alert"></small></div>`).join('')}
+        ${o.marcar ? `<label class="ok"><input type="checkbox">${esc(o.marcar)}</label>` : ''}
+        <div class="bt">${o.nao === null ? '' : `<button type="button" class="btn" data-n>${esc(o.nao || 'Cancelar')}</button>`}<button type="submit" class="btn ${o.tipo === 'risco' ? 'exc' : 'pri'}" data-s ${o.marcar ? 'disabled' : ''}>${esc(o.sim || 'Confirmar')}</button></div></form>`;
+      document.body.appendChild(d);
+      const el = i => d.querySelector(`#jc${n}_${i}`), bn = d.querySelector('[data-n]'), bs = d.querySelector('[data-s]'), sair = () => d.close();
+      d.querySelector('form').onsubmit = e => { e.preventDefault(); if (bs.disabled) return; let ruim = null;
+        cp.forEach((c, i) => { const v = el(i).value.trim(); let m = '';
+          if (c.obr && !v) m = 'Preencha este campo.'; else if (c.num && (!/^\d+$/.test(v) || +v < c.num[0] || +v > c.num[1])) m = `Use um número de ${c.num[0]} a ${c.num[1]}.`;
+          d.querySelectorAll('.cp small')[i].textContent = m; if (m && !ruim) ruim = el(i); });
+        if (ruim) return ruim.focus(); r = cp.length ? cp.map((c, i) => el(i).value.trim()) : true; d.close(); };
+      if (o.marcar) d.querySelector('.ok input').onchange = e => { bs.disabled = !e.target.checked; };
+      if (bn) bn.onclick = sair;
+      d.addEventListener('keydown', e => e.stopPropagation()); // o Esc fecha só esta janela, não a ficha aberta atrás
+      d.addEventListener('click', e => { e.stopPropagation(); if (e.target === d && !cp.length) d.close(); });
+      window.addEventListener('popstate', sair); window.addEventListener('hashchange', sair);
+      d.addEventListener('close', () => { window.removeEventListener('popstate', sair); window.removeEventListener('hashchange', sair); d.remove(); res(r); });
+      d.showModal(); const f = cp.length ? el(0) : o.tipo === 'risco' && bn ? bn : bs; f.focus(); if (cp.length) f.select();
+    });
+  }
+  const confirmar = (t, o) => janela(Object.assign({ t }, o));
+  const excluir = (t, p, o) => janela(Object.assign({ t, p, tipo: 'risco', sim: 'Excluir' }, o));
+  const perguntar = async (t, c, o) => { const r = await janela(Object.assign({ t, campos: [c], ic: 'msg' }, o)); return r && r[0]; };
+  const avisar = (t, o) => janela(Object.assign({ t, tipo: 'aten', nao: null, sim: 'Entendi' }, o));
+
+  // ---------- avisos curtos no pé da tela ----------
+  function caixa() { // uma janela aberta bloqueia o que está fora dela: o aviso entra nela e volta para a página quando ela fecha
+    let g = document.getElementById('gv'); if (!g) { g = document.createElement('div'); g.id = 'gv'; }
+    const ab = [...document.querySelectorAll('dialog[open]')].pop(), alvo = ab || document.body;
+    if (g.parentNode !== alvo) { alvo.appendChild(g); if (ab) ab.addEventListener('close', () => document.body.appendChild(g), { once: true }); }
+    return g;
+  }
+  function aviso(t, o) {
+    o = o || {}; const g = caixa(); g.querySelectorAll(o.erro ? '.gv.erro' : '.gv.bom').forEach(x => x.remove());
+    const e = document.createElement('div'); e.className = 'gv ' + (o.erro ? 'erro' : 'bom'); e.setAttribute('role', o.erro ? 'alert' : 'status');
+    e.innerHTML = `${ic(o.erro ? 'alert' : 'checkc')}<div class="t">${esc(String(t).replace(/\s*[✓✔✅]\s*/g, ' ').trim())}${o.d ? `<small>${esc(o.d)}</small>` : ''}</div>${o.bt ? `<button type="button" data-b>${esc(o.bt)}</button>` : ''}${o.erro ? '<button type="button" data-f>Fechar</button>' : ''}`;
+    const s = () => e.remove();
+    if (o.bt) e.querySelector('[data-b]').onclick = () => { s(); o.fn(); };
+    if (o.erro) e.querySelector('[data-f]').onclick = s;
+    if (o.ms !== 0) setTimeout(s, o.ms || (o.erro ? 8000 : o.bt ? 6000 : 3000));
+    g.appendChild(e);
+  }
+  // Erro técnico (inglês) vira uma frase clara; mensagem que o próprio sistema escreveu passa como está
+  const ERROS = [[/failed to fetch|networkerror|load failed|network request/i, 'Sem conexão com a internet. Confira e tente de novo.'],
+    [/jwt|refresh token|session (missing|expired)/i, 'Sua sessão terminou. Saia da conta e entre de novo.'],
+    [/^permission (denied|dismissed)\b(?! for)|notallowed/i, 'Libere o uso da câmera nas permissões do navegador.'],
+    [/permission denied for|row-level security/i, 'Você não tem permissão para fazer isso.'],
+    [/duplicate key|unique constraint/i, 'Isso já está cadastrado.'],
+    [/foreign key constraint/i, 'Há outros dados ligados a este registro.'],
+    [/schema cache|does not exist|could not find the/i, 'Falta uma atualização no banco de dados. Avise o administrador.'],
+    [/check constraint|not-null constraint|invalid input syntax|value too long/i, 'Algum campo não foi aceito. Confira e tente de novo.'],
+    [/timeout|canceling statement|timed out/i, 'O servidor demorou para responder. Tente de novo.']];
+  const erroTx = m => { m = String(m == null ? '' : m); const x = ERROS.find(y => y[0].test(m)); return x ? x[1] : m; };
+  function alerta(msg) {
+    const m = String(msg && msg.message || msg || 'Algo deu errado.'), p = /^(Não foi possível[^:]*|Erro ao [^:]*|Os links não foram salvos): ([\s\S]+)$/.exec(m), tx = erroTx(p ? p[2] : m);
+    if (p) aviso(p[1], { erro: 1, d: tx, ms: 0 }); else if (tx !== m) aviso('Não foi possível concluir', { erro: 1, d: tx, ms: 0 }); else aviso(m, { erro: 1 });
+  }
+
+  // ---------- Desfazer: some da tela na hora e só é apagado no banco depois de 6 s (ou ao trocar de tela) ----------
+  // o = { css: seletor do item, txt, plural, apagar: async () => resposta do Supabase, depois: redesenha a tela }
+  let lote = null; const andando = new Set();
+  const estilo = document.createElement('style'); document.head.appendChild(estilo);
+  const escondidos = new Set(), pintaEstilo = () => { estilo.textContent = [...escondidos].map(c => c + '{display:none!important}').join('\n'); };
+  const mexida = () => [...document.querySelectorAll('#app input, #app textarea')].some(x => /checkbox|radio/.test(x.type) ? x.checked !== x.defaultChecked : x.type !== 'file' && x.value !== x.defaultValue);
+  const modalAberto = () => { const m = document.getElementById('modal'); return !!(m && !m.classList.contains('oculto')) || !!document.querySelector('dialog[open]'); };
+  function desfazer(o) {
+    if (escondidos.has(o.css)) return; escondidos.add(o.css); pintaEstilo(); o.url = location.href;
+    const its = lote ? lote.its : []; if (lote) { clearTimeout(lote.h); lote.el.remove(); } its.push(o);
+    const n = its.length, e = document.createElement('div'); e.className = 'gv'; e.setAttribute('role', 'status');
+    e.innerHTML = `${ic('trash')}<div class="t">${esc(n > 1 ? (its.every(x => x.plural === o.plural) ? `${n} ${o.plural}` : `${n} itens excluídos`) : o.txt)}</div><button type="button">Desfazer</button><i class="tp"></i>`;
+    const L = lote = { its, el: e, falta: 6000, ini: Date.now(), h: setTimeout(desfazerJa, 6000) };
+    e.querySelector('button').onclick = () => { if (lote !== L) return; clearTimeout(L.h); lote = null; e.remove(); its.forEach(x => escondidos.delete(x.css)); pintaEstilo(); };
+    const para = () => { if (lote !== L || !L.h) return; clearTimeout(L.h); L.h = 0; L.falta -= Date.now() - L.ini; e.classList.add('pausa'); };
+    const segue = () => { if (lote !== L || L.h) return; L.ini = Date.now(); L.h = setTimeout(desfazerJa, Math.max(L.falta, 800)); e.classList.remove('pausa'); };
+    e.addEventListener('pointerenter', ev => { if (ev.pointerType === 'mouse') para(); }); e.addEventListener('pointerleave', segue);
+    e.addEventListener('focusin', para); e.addEventListener('focusout', segue);
+    caixa().appendChild(e);
+  }
+  async function apagarUm(o) {
+    let er = null; try { const r = await o.apagar(); er = r && r.error; } catch (x) { er = x; }
+    if (er) { escondidos.delete(o.css); pintaEstilo(); aviso('Não foi possível excluir. O item voltou para a lista.', { erro: 1, ms: 0, d: erroTx(er.message || er), bt: 'Tentar de novo', fn: () => desfazer(o) }); return; }
+    document.querySelectorAll(o.css).forEach(x => x.remove()); escondidos.delete(o.css); pintaEstilo(); return o;
+  }
+  function desfazerJa() { // grava agora o que está esperando
+    if (lote) { const L = lote; lote = null; clearTimeout(L.h); L.el.remove();
+      const p = Promise.all(L.its.map(apagarUm)).then(fs => { const o = fs.filter(Boolean).pop(); // redesenha só se a pessoa continua na mesma tela e não está digitando
+        if (o && o.depois && !lote && location.href === o.url && !mexida() && !modalAberto()) return o.depois(); }).catch(() => {});
+      andando.add(p); p.then(() => andando.delete(p)); }
+    return Promise.all([...andando]);
+  }
+  window.addEventListener('hashchange', desfazerJa); window.addEventListener('popstate', desfazerJa);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') desfazerJa(); });
+  document.addEventListener('click', e => { if (!lote) return;
+    if (e.target.closest('[data-aba]')) return void desfazerJa();
+    const a = e.target.closest('a[href]'); if (!a || a.target === '_blank' || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+    const u = new URL(a.href, location.href); if (!/^https?:$/.test(u.protocol) || (u.pathname === location.pathname && u.search === location.search)) return;
+    e.preventDefault(); e.stopPropagation(); // outra página: espera gravar antes de sair (no máximo 3 s)
+    Promise.race([desfazerJa(), new Promise(r => setTimeout(r, 3000))]).then(() => { location.href = a.href; });
+  }, true);
+  // seletor do item que contém um botão: BS.itemDe('.item', 'data-del', id)
+  const itemDe = (cx, at, id, mais) => `${cx}:has([${at}="${CSS.escape(id)}"]${mais || ''})`;
+
+  // ---------- cabeçalho padrão ---------- (t e sub já escapados por quem chama; vt = id do botão voltar da própria tela)
+  const cab = (i, t, sub, o) => { o = o || {};
+    return `<div class="pg-hd"><button type="button" class="vt" ${o.vt ? `id="${o.vt}"` : 'data-pgv'} aria-label="Voltar" title="Voltar"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button><span class="ico">${ic(i)}</span><div class="tx"><h1>${t}${o.ajuda ? `<button type="button" class="aj" data-aj="${esc(o.ajuda)}" aria-label="Como funciona" title="Como funciona">${ic('help')}</button>` : ''}</h1>${sub ? `<p>${sub}</p>` : ''}</div>${o.ac ? `<div class="ac">${o.ac}</div>` : ''}</div>`; };
+  document.addEventListener('click', e => { const b = e.target.closest('[data-aj]'); if (b) janela({ ic: 'help', t: b.closest('h1').textContent.trim(), p: b.dataset.aj, nao: null, sim: 'Entendi' }); });
+
+  // ---------- esqueleto ----------
+  const b = (w, h) => `<b style="width:${w}%${h ? `;height:${h}px` : ''}"></b>`, li = w => `<div class="l"><b class="q"></b><div class="c">${b(w)}${b(w / 2, 10)}</div></div>`;
+  const esq = tipo => `<div class="esq" role="status" aria-label="Carregando">${tipo === 'mini' ? `<div class="c">${b(70)}${b(45)}</div>`
+    : (tipo === 'cartoes' ? `<div class="g">${[1, 2, 3, 4].map(() => `<div class="c">${b(55, 10)}${b(75, 24)}${b(40, 10)}</div>`).join('')}</div>` : '') + [62, 48, 70].map(li).join('')}</div>`;
+
+  Object.assign(BS, { janela, confirmar, excluir, perguntar, avisar, aviso, alerta, erroTx, desfazer, desfazerJa, itemDe, cab, esq });
 })();
 
 // 1.40 · emojis da interface viram ícones SVG (o desenho fica no app.css, .tt-ic[data-i]).

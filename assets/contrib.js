@@ -23,7 +23,7 @@
   async function abrir(app, k) {
     sb = k.sb; esc = k.esc; nome = k.nome; box = app; cache = {}; aba = 'mes'; ano = mes = null;
     try { oculto = localStorage.getItem('bs-ct-oculto') === '1'; } catch (e) {}
-    box.innerHTML = `<div class="mc">${cab(true)}<p class="mut">Carregando…</p></div>`;
+    box.innerHTML = `<div class="mc">${cab(true)}${BS.esq('lista')}</div>`;
     await ler();
   }
   async function ler(a) {
@@ -182,7 +182,7 @@
     if ($('mcP')) { const c = r.config, sv = (o, m) => { const n = { ...c, ...o }; grava('contrib_config_salvar', { p_pct: +n.pct, p_base: n.base, p_dia: n.dia, p_valor: n.valor }, m).then(ok => { if (!ok) pintar(); }); };
       $('mcP').onchange = e => sv({ pct: +e.target.value }, 'Percentual alterado'); box.querySelectorAll('[name=mcB]').forEach(x => x.onchange = () => sv({ base: x.value }, 'Cálculo alterado'));
       $('mcD').onchange = e => sv({ dia: +e.target.value }, 'Lembrete alterado'); $('mcV').onchange = e => sv({ valor: e.target.checked }, e.target.checked ? 'O aviso vai mostrar o valor' : 'O aviso não mostra o valor');
-      $('mcAp').onclick = () => { if (confirm('Apagar todo o seu controle pessoal de contribuições? Não dá para desfazer.')) grava('contrib_apagar_tudo', {}, 'Seu controle foi apagado').then(ok => { if (ok) { cache = {}; ano = mes = null; aba = 'mes'; ler(); } }); }; }
+      $('mcAp').onclick = async () => { if (await BS.excluir('Apagar todo o seu controle de contribuições?', 'Entradas, entregas e programações são apagadas. O registro da tesouraria não muda.', { sim: 'Apagar tudo', marcar: 'Entendo que não dá para desfazer' })) grava('contrib_apagar_tudo', {}, 'Seu controle foi apagado').then(ok => { if (ok) { cache = {}; ano = mes = null; aba = 'mes'; ler(); } }); }; }
   }
 
   // ---------- janelas ----------
@@ -239,7 +239,7 @@
     const x = X().pix, T = { cnpj: 'CNPJ', email: 'E-mail', telefone: 'Telefone', aleatoria: 'Chave aleatória' }, vis = x.tipo === 'cnpj' ? x.chave.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : x.chave;
     janela('PIX da igreja', `<div class="mc-ct"><small>${T[x.tipo]}</small><br><b class="mc-px">${esc(vis)}</b></div><p>No banco, confira se aparece <b>${esc(x.titular)}</b> antes de confirmar.</p>`, `<button type="button" class="mc-bt" id="mcPr">Registrar entrega</button><button type="button" class="mc-bt pri" id="mcPc">${ic('cop')}Copiar chave</button>`);
     $('mcPr').onclick = () => form('g');
-    $('mcPc').onclick = async () => { try { await navigator.clipboard.writeText(x.chave); avisar('Chave PIX copiada'); } catch (e) { prompt('Copie a chave:', x.chave); } };
+    $('mcPc').onclick = async () => { try { await navigator.clipboard.writeText(x.chave); avisar('Chave PIX copiada'); } catch (e) { BS.janela({ t: 'Copie a chave PIX', ic: 'key', campos: [{ l: 'Selecione e copie', v: x.chave, so: 1 }], nao: null, sim: 'Pronto' }); } };
   }
   function formP(p) {
     const r = X(), q = p ? { t: p.t, modo: p.modo, v: p.v, l: p.l } : { t: 'Oferta', modo: 'culto', v: 0, l: 60 }, tem = c => p ? p.c.some(y => y.a === c.a && String(y.d) === String(c.d) && y.h === c.h) : false;
@@ -252,7 +252,7 @@
     const at = () => { const v = cent($('mcVl').value), s = sel(), n = som(s, c => c.datas.filter(d => d >= de).length), M = MES[+hoje.slice(5, 7) - 1];
       $('mcC').innerHTML = !s.length ? 'Escolha pelo menos um culto.' : !n ? `Em ${M} não há mais cultos. Começa a valer no próximo mês.` : !v ? `Em ${M}: ${n} ${n > 1 ? 'cultos' : 'culto'}. Digite o valor.` : q.modo === 'culto' ? `Em ${M}: ${n} ${n > 1 ? 'cultos' : 'culto'} de ${real(v)} = <b>${real(v * n)}</b>` : `Em ${M}: ${real(v)} em ${n} ${n > 1 ? 'cultos' : 'culto'}, cerca de <b>${real(Math.floor(v / n))}</b> em cada`; };
     masc($('mcVl'), at); D.querySelectorAll('[data-c]').forEach(x => x.onchange = at); at(); chLig('mcPt', t => { q.t = t; }); chLig('mcPm', t => { q.modo = t === 'Por culto' ? 'culto' : 'mes'; at(); });
-    if ($('mcEx')) $('mcEx').onclick = () => { if (!confirm('Excluir esta programação? O que você já entregou continua registrado.')) return; D.close(); grava('contrib_prog_excluir', { p_id: p.id }, 'Programação excluída'); };
+    if ($('mcEx')) $('mcEx').onclick = async () => { if (!await BS.excluir('Excluir esta programação?', 'O que você já entregou continua registrado.', { sim: 'Excluir programação' })) return; D.close(); grava('contrib_prog_excluir', { p_id: p.id }, 'Programação excluída'); };
     $('mcSv').onclick = async () => { const v = cent($('mcVl').value), s = sel(); if (!v) { $('mcVl').focus(); return avisar('Digite o valor'); } if (!s.length) return avisar('Escolha pelo menos um culto');
       $('mcSv').disabled = true; aba = 'pro';
       if (await grava('contrib_prog_salvar', { p_id: p ? p.id : null, p_tipo: q.t, p_modo: q.modo, p_valor: v, p_cultos: s.map(c => ({ a: c.a, d: c.d, h: c.h })), p_aviso: +$('mcL').value })) { D.close(); avisar('Programação salva'); } else if ($('mcSv')) $('mcSv').disabled = false; };

@@ -223,7 +223,7 @@
     const minha = ++vez, [de, ate] = rlDatas(), it = ITEM[rel], eMes = rel === 'mes', uTx = unidF ? nomeU(unidF) : 'Igreja toda';
     const c = corpo(`<div class="rl-lay"><nav class="rl-menu" aria-label="Relatórios">${MENU.map(([g, L]) => `<p>${g}</p>${L.map(x => `<button type="button" data-rl="${x[0]}" class="${rel === x[0] ? 'on' : ''}" ${rel === x[0] ? 'aria-current="true"' : ''}>${x[1]}</button>`).join('')}`).join('')}</nav>
       <label class="rl-cel">Relatório<select id="rlCel">${MENU.map(([g, L]) => `<optgroup label="${g}">${L.map(x => `<option value="${x[0]}" ${rel === x[0] ? 'selected' : ''}>${x[1]}</option>`).join('')}</optgroup>`).join('')}</select></label>
-      <section class="rl-sec"><div class="rl-tit"><h2>${it[1]}</h2><p id="rlSub">${it[2]}</p></div><div class="fn-rlf" id="rlFil"></div><div id="rlCorpo" aria-live="polite"><p class="mut">Carregando…</p></div></section></div>`);
+      <section class="rl-sec"><div class="rl-tit"><h2>${it[1]}</h2><p id="rlSub">${it[2]}</p></div><div class="fn-rlf" id="rlFil"></div><div id="rlCorpo" aria-live="polite">${BS.esq('lista')}</div></section></div>`);
     if (!c) return;
     const troca = r => { rel = r; lim = 60; pinta(); };
     c.querySelectorAll('[data-rl]').forEach(b => b.onclick = () => troca(b.dataset.rl)); $('rlCel').onchange = () => troca($('rlCel').value);

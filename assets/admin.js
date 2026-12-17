@@ -9,7 +9,7 @@
   // api.whatsapp.com/send (e não wa.me): o redirecionamento do wa.me estraga emojis no WhatsApp do computador
   const zap = (tel, txt) => tel ? 'https://api.whatsapp.com/send?phone=' + tel + '&text=' + encodeURIComponent(txt) : '#sem-whatsapp';
   // 1.51: cadastro sem WhatsApp não abre link quebrado
-  document.addEventListener('click', ev => { const a = ev.target.closest && ev.target.closest('a[href="#sem-whatsapp"]'); if (!a) return; ev.preventDefault(); ev.stopPropagation(); alert('Esta pessoa não tem WhatsApp cadastrado. Abra o cadastro dela e coloque o número.'); }, true);
+  document.addEventListener('click', ev => { const a = ev.target.closest && ev.target.closest('a[href="#sem-whatsapp"]'); if (!a) return; ev.preventDefault(); ev.stopPropagation(); BS.alerta('Esta pessoa não tem WhatsApp cadastrado. Abra o cadastro dela e coloque o número.'); }, true);
   let nomeIgreja = '';
   // cargos (diácono, obreiro…): lista da igreja e quem tem cada um
   let cargos = [], mcargos = [];
@@ -80,7 +80,7 @@
     if (error) { box.innerHTML = `<p class="erro">Não foi possível carregar os planos: ${esc(error.message)}. Rode o arquivo supabase/05_planos.sql no Supabase.</p>`; return; }
     planosAdm = data || [];
     if (plEdit) return formPlano(box);
-    box.innerHTML = `<h1>Planos da igreja</h1>
+    box.innerHTML = `${BS.cab('layers', 'Planos da igreja', 'Leituras criadas para a sua igreja')}
       <p class="mut">Crie planos com os estudos do app e capítulos da Bíblia. O app divide a leitura pelos dias. Os planos publicados aparecem para todos os membros em "Planos". Os planos automáticos (Bíblia em ordem, Bíblia inteira, Novo Testamento…) já aparecem sozinhos.</p>
       <p class="linha-acoes"><button class="btn pri" id="plNovo">+ Novo plano</button><button class="btn" id="plPdf">📄 Criar de PDF ou texto</button></p>
       <div class="lista">${planosAdm.map(p => `<div class="item" style="cursor:default"><span style="flex:1"><b>${esc(p.titulo)}</b><br><span class="mut">${(p.itens || []).length} leituras · ${p.dias} dias</span></span>
@@ -130,17 +130,17 @@
     box.querySelectorAll('[data-dn]').forEach(b => b.onclick = () => { const i = +b.dataset.dn; if (i < P.itens.length - 1) [P.itens[i + 1], P.itens[i]] = [P.itens[i], P.itens[i + 1]]; redesenhar(); });
     $('plSalvar').onclick = async () => {
       ler();
-      if (P.titulo.length < 2) return alert('Dê um título ao plano.');
-      if (!P.itens.length) return alert('Adicione pelo menos uma leitura.');
+      if (P.titulo.length < 2) return BS.alerta('Dê um título ao plano.');
+      if (!P.itens.length) return BS.alerta('Adicione pelo menos uma leitura.');
       const rec = { igreja_id: eu.igreja_id, titulo: P.titulo, descricao: P.descricao, dias: P.dias, itens: P.itens, publicado: P.publicado, atualizado_em: new Date().toISOString() };
       const { error } = P.id ? await sb.from('planos').update(rec).eq('id', P.id) : await sb.from('planos').insert(rec);
-      if (error) return alert('Não foi possível salvar: ' + error.message);
+      if (error) return BS.alerta('Não foi possível salvar: ' + error.message);
       plEdit = null; alertaRapido('Plano salvo ✓'); telaPlanos();
     };
     if ($('plExcluir')) $('plExcluir').onclick = async () => {
-      if (!confirm('Excluir este plano? Quem estiver seguindo deixará de vê-lo.')) return;
+      if (!await BS.excluir('Excluir este plano?', 'Quem estiver seguindo deixa de vê-lo.', { sim: 'Excluir plano' })) return;
       const { error } = await sb.from('planos').delete().eq('id', P.id);
-      if (error) return alert('Não foi possível excluir: ' + error.message);
+      if (error) return BS.alerta('Não foi possível excluir: ' + error.message);
       plEdit = null; telaPlanos();
     };
   }
@@ -151,14 +151,14 @@
   const ritmoTxtA = d => d === 7 ? '1 semana' : d % 7 === 0 ? (d / 7) + ' semanas' : d + ' dias';
   async function salvarCfgApp(cfg) {
     const { error } = await sb.from('conteudo_config').upsert({ chave: 'planos_app', valor: JSON.stringify(cfg) });
-    if (error) { alert('Não foi possível salvar: ' + error.message); return false; }
+    if (error) { BS.alerta('Não foi possível salvar: ' + error.message); return false; }
     try { C = await carregarConteudo(true); } catch (e) { C.planosApp = JSON.stringify(cfg); }
     return true;
   }
   function telaPlanosApp() {
     const box = $('planosApp'); if (appEdit) return formPlanoApp(box);
     const lista = BS_PLANOS.catalogo(C), cfg = BS_PLANOS.config(C);
-    box.innerHTML = `<h1>Planos do app</h1><p class="mut">Valem para todas as igrejas. Oculte o que não quer mostrar, edite título, ritmos e leituras, ou crie planos novos. Os planos de cada igreja continuam na aba "Planos".</p>
+    box.innerHTML = `${BS.cab('phone', 'Planos do app', 'Valem para todas as igrejas', { ajuda: 'Valem para todas as igrejas. Oculte o que não quer mostrar, edite título, ritmos e leituras, ou crie planos novos. Os planos de cada igreja continuam na aba "Planos".' })}
       <p><button class="btn pri" id="paNovo">+ Novo plano do app</button></p>
       ${GRUPO_APP.map(([g, rot]) => { const its = lista.filter(x => x.grupo === g); return its.length ? `<h3>${esc(rot)}</h3><div class="lista">${its.map(x => `<div class="item" style="cursor:default${x.oculto ? ';opacity:.55' : ''}"><span style="flex:1"><b>${esc(x.titulo)}</b><br><span class="mut">${x.itens.length} leituras · ${x.ritmos.map(ritmoTxtA).join(', ')}</span></span>
         ${x.oculto ? '<span class="pill pend">oculto</span>' : ''}${x.editado ? '<span class="pill">editado</span>' : ''}
@@ -207,9 +207,9 @@
     box.querySelectorAll('[data-dn]').forEach(b => b.onclick = () => { const i = +b.dataset.dn; if (i < P.itens.length - 1) [P.itens[i + 1], P.itens[i]] = [P.itens[i], P.itens[i + 1]]; redesenhar(); });
     $('paSalvar').onclick = async () => {
       ler();
-      if (P.titulo.length < 2) return alert('Dê um título ao plano.');
-      if (!P.itens.length) return alert('Adicione pelo menos uma leitura.');
-      if (!P.ritmos.length) return alert('Informe pelo menos um ritmo, em dias.');
+      if (P.titulo.length < 2) return BS.alerta('Dê um título ao plano.');
+      if (!P.itens.length) return BS.alerta('Adicione pelo menos uma leitura.');
+      if (!P.ritmos.length) return BS.alerta('Informe pelo menos um ritmo, em dias.');
       const cfg = BS_PLANOS.config(C);
       if (P.novo) cfg.novos = [...cfg.novos.filter(n => n.id !== P.id), { id: P.id, titulo: P.titulo, desc: P.desc, ritmos: P.ritmos, itens: P.itens }];
       else {
@@ -220,12 +220,12 @@
       if (await salvarCfgApp(cfg)) { appEdit = null; alertaRapido('Plano salvo ✓'); telaPlanosApp(); }
     };
     if ($('paPadrao')) $('paPadrao').onclick = async () => {
-      if (!confirm('Voltar este plano ao original? Título, ritmos e leituras voltam ao automático.')) return;
+      if (!await BS.confirmar('Voltar este plano ao original?', { p: 'Título, ritmos e leituras voltam ao automático.', sim: 'Voltar ao original', ic: 'rotate' })) return;
       const cfg = BS_PLANOS.config(C); delete cfg.edits[P.id];
       if (await salvarCfgApp(cfg)) { appEdit = null; telaPlanosApp(); }
     };
     if ($('paExcluir')) $('paExcluir').onclick = async () => {
-      if (!confirm('Excluir este plano do app? Quem estiver seguindo deixará de vê-lo.')) return;
+      if (!await BS.excluir('Excluir este plano do app?', 'Quem estiver seguindo deixa de vê-lo, em todas as igrejas.', { sim: 'Excluir plano' })) return;
       const cfg = BS_PLANOS.config(C); cfg.novos = cfg.novos.filter(n => n.id !== P.id); cfg.ocultos = cfg.ocultos.filter(x => x !== P.id);
       if (await salvarCfgApp(cfg)) { appEdit = null; telaPlanosApp(); }
     };
@@ -243,7 +243,7 @@
       <p class="erro" id="pxE" role="alert"></p><div class="linha-acoes"><button type="button" class="btn pri" id="pxS">Salvar PIX</button>${x ? '<button type="button" class="btn" id="pxX">Tirar</button>' : ''}</div></div>`;
     const gravar = async (c, msg) => { const { error: er } = await sb.rpc('igreja_pix_salvar', { p_tipo: $('pxT').value, p_chave: c, p_titular: $('pxN').value }); if (er) return ($('pxE').textContent = er.message); alertaRapido(msg); telaPix(); };
     $('pxS').onclick = () => { const c = $('pxC').value.trim(); if (!c) return ($('pxE').textContent = 'Digite a chave.'); gravar(c, 'PIX salvo'); };
-    if ($('pxX')) $('pxX').onclick = () => { if (confirm('Tirar o PIX? Os membros deixam de ver a chave.')) gravar('', 'PIX retirado'); };
+    if ($('pxX')) $('pxX').onclick = async () => { if (await BS.excluir('Tirar o PIX?', 'Os membros deixam de ver a chave.', { sim: 'Tirar PIX' })) gravar('', 'PIX retirado'); };
   }
   async function telaIgreja() {
     const box = $('igrejaAdm');
@@ -254,7 +254,7 @@
       igEdit = data; igLogoBlob = null;
     }
     const I = igEdit, cores = BS.CORES_IGREJA;
-    box.innerHTML = `<h1>Nossa igreja</h1><p class="mut">Estes dados aparecem para os membros no app: o logo e o nome no topo, a cor nos botões e a história na tela "Nossa igreja".</p>
+    box.innerHTML = `${BS.cab('church', 'Nossa igreja', 'Dados que os membros veem no app', { ajuda: 'Estes dados aparecem para os membros no app: o logo e o nome no topo, a cor nos botões e a história na tela "Nossa igreja".' })}
       <div class="card"><label for="igN">Nome da igreja</label><input id="igN" maxlength="120" value="${esc(I.nome)}">
         <label for="igC">Cidade</label><input id="igC" maxlength="80" value="${esc(I.cidade || '')}" placeholder="Ex.: Mesquita, RJ">
         <label>Logo</label><div class="foto-linha"><div class="igreja-logo peq" id="igLogoPrev">⛪</div>
@@ -280,17 +280,17 @@
         <label class="perm"><input type="radio" name="vmodo" value="auto" ${I.vinculo_modo === 'auto' ? 'checked' : ''}><span><b>Automático</b><small>O líder adiciona e a pessoa já entra na célula dele.</small></span></label></div>
         <p class="mut" style="font-size:13px;margin-bottom:0">Nos dois casos, tirar alguém de outra célula só acontece com a aprovação do administrador.</p></div>
       <h2 style="margin-top:28px">💬 WhatsApp Business (API paga, opcional)</h2>
-      <div class="card" id="waBox"><p class="mut">Carregando…</p></div>`;
+      <div class="card" id="waBox">${BS.esq('mini')}</div>`;
     const prev = $('igLogoPrev');
     if (igLogoBlob) prev.innerHTML = `<img src="${URL.createObjectURL(igLogoBlob)}" alt="">`;
     else if (I.logo) BS.urlArquivo(I.logo).then(u => { if (u && prev.isConnected) prev.innerHTML = `<img src="${esc(u)}" alt="">`; });
     const ler = () => { I.nome = $('igN').value; I.cidade = $('igC').value; I.historia = $('igH').value; };
     box.querySelectorAll('[name=vmodo]').forEach(r => r.onchange = async () => { const { error } = await sb.rpc('definir_vinculo_modo', { p_modo: r.value });
-      if (error) return alert(/definir_vinculo_modo|function/i.test(error.message) ? 'Rode o arquivo supabase/19_lideranca.sql.' : error.message); I.vinculo_modo = igrejaModo = r.value; alertaRapido('Configuração salva ✓'); });
+      if (error) return BS.alerta(/definir_vinculo_modo|function/i.test(error.message) ? 'Rode o arquivo supabase/19_lideranca.sql.' : error.message); I.vinculo_modo = igrejaModo = r.value; alertaRapido('Configuração salva ✓'); });
     telaWhatsApp(); telaUnidades(); telaPix();
     if ($('igPres')) $('igPres').onchange = async () => { const v = $('igPres').value.trim(); const { error } = await sb.rpc('definir_nome_presidente', { p_nome: v });
-      if (error) return alert(error.message); I.nome_presidente = v; nomePres = NOME_PERFIL.presidente = v; alertaRapido('Nome salvo ✓'); };
-    if ($('igAl')) $('igAl').onchange = async () => { const { error } = await sb.rpc('definir_alerta_dias', { p_dias: +$('igAl').value }); if (error) return alert(error.message); igCfg.alerta_dias = +$('igAl').value; alertaRapido('Prazo salvo ✓'); };
+      if (error) return BS.alerta(error.message); I.nome_presidente = v; nomePres = NOME_PERFIL.presidente = v; alertaRapido('Nome salvo ✓'); };
+    if ($('igAl')) $('igAl').onchange = async () => { const { error } = await sb.rpc('definir_alerta_dias', { p_dias: +$('igAl').value }); if (error) return BS.alerta(error.message); igCfg.alerta_dias = +$('igAl').value; alertaRapido('Prazo salvo ✓'); };
     sb.rpc('uso_anexos').then(({ data, error }) => { const el = $('igUso'); if (!el) return; el.textContent = error ? 'Rode o 22_alertas_anexos.sql.' : `${(data / 1048576).toFixed(1)} MB de ${I.cota_anexos_mb || 300} MB usados`; });
     box.querySelectorAll('[data-cor]').forEach(b => b.onclick = () => { ler(); I.cor = b.dataset.cor; telaIgreja(); });
     $('igLogoArq').onchange = async e => { const f = e.target.files[0]; if (!f) return; ler();
@@ -328,10 +328,10 @@
         <div><label for="unJ">CNPJ <span class="mut" style="font-weight:400">(opcional)</span></label><input id="unJ" inputmode="numeric" maxlength="18" placeholder="00.000.000/0000-00" value="${esc(ed && ed.cnpj ? fmtCnpj(ed.cnpj) : '')}"></div>
         <div class="linha-acoes"><button class="btn pri">${ed ? 'Salvar' : '+ Adicionar'}</button>${ed ? '<button type="button" class="btn" id="unCanc">Cancelar</button>' : ''}</div></form><p class="erro" id="unErro"></p>`;
     box.querySelectorAll('[data-uned]').forEach(b => b.onclick = () => { unEdit = b.dataset.uned; telaUnidades(); });
-    box.querySelectorAll('[data-undel]').forEach(b => b.onclick = async () => { if (!confirm('Excluir esta unidade?')) return;
-      const { error } = await sb.rpc('excluir_unidade', { p_id: b.dataset.undel }); if (error) return alert(/excluir_unidade/.test(error.message) ? 'Rode o 30_funcoes_cargo_excluir.sql.' : error.message);
+    box.querySelectorAll('[data-undel]').forEach(b => b.onclick = async () => { if (!await BS.excluir('Excluir esta unidade?', 'A unidade sai da lista da igreja.', { sim: 'Excluir unidade' })) return;
+      const { error } = await sb.rpc('excluir_unidade', { p_id: b.dataset.undel }); if (error) return BS.alerta(/excluir_unidade/.test(error.message) ? 'Rode o 30_funcoes_cargo_excluir.sql.' : error.message);
       await carregarUnidades(); telaUnidades(); });
-    box.querySelectorAll('[data-unat]').forEach(b => b.onclick = async () => { const { error } = await sb.from('unidades').update({ ativo: b.dataset.v === '1' }).eq('id', b.dataset.unat); if (error) return alert(error.message); telaUnidades(); });
+    box.querySelectorAll('[data-unat]').forEach(b => b.onclick = async () => { const { error } = await sb.from('unidades').update({ ativo: b.dataset.v === '1' }).eq('id', b.dataset.unat); if (error) return BS.alerta(error.message); telaUnidades(); });
     if ($('unCanc')) $('unCanc').onclick = () => { unEdit = null; telaUnidades(); };
     $('fUn').onsubmit = async e => { e.preventDefault(); const reg = { nome: $('unN').value.trim(), cidade: $('unC').value.trim(), endereco: $('unE').value.trim() };
       const cnpj = $('unJ').value.replace(/\D/g, '');
@@ -367,7 +367,7 @@
         p_numero: $('waNum').value.trim(), p_modelo: $('waMod').value.trim().toLowerCase(), p_idioma: $('waId').value.trim() || 'pt_BR', p_token: $('waTk').value.trim() || null });
       if (e) return ($('waErro').textContent = e.message); alertaRapido('WhatsApp salvo ✓'); telaWhatsApp();
     };
-    if ($('waTirar')) $('waTirar').onclick = async () => { if (!confirm('Apagar o token? O envio automático será desligado.')) return; const { error: e } = await sb.rpc('whatsapp_apagar_token'); if (e) return alert(e.message); telaWhatsApp(); };
+    if ($('waTirar')) $('waTirar').onclick = async () => { if (!await BS.excluir('Apagar o token?', 'O envio automático pelo WhatsApp é desligado.', { sim: 'Apagar token' })) return; const { error: e } = await sb.rpc('whatsapp_apagar_token'); if (e) return BS.alerta(e.message); telaWhatsApp(); };
   }
 
   // ---------- 📝 Inscrições por link (cadastro de membro e eventos) ----------
@@ -390,10 +390,10 @@
   async function telaInscricoes() {
     const box = $('inscAdm');
     const [fR, iR] = await Promise.all([sb.from('formularios').select('*').order('criado_em', { ascending: false }), sb.from('inscricoes').select('formulario_id,status')]);
-    if (fR.error) { box.innerHTML = '<h1>📝 Inscrições</h1><p class="erro">Rode o arquivo supabase/23_inscricoes.sql no Supabase.</p>'; return; }
+    if (fR.error) { box.innerHTML = BS.cab('clipboard', 'Inscrições', '') + '<p class="erro">Rode o arquivo supabase/23_inscricoes.sql no Supabase.</p>'; return; }
     const forms = fR.data || [], cont = id => (iR.data || []).filter(x => x.formulario_id === id && !['cancelada', 'recusada'].includes(x.status)).length;
     if (inscVer) { const f = forms.find(x => x.id === inscVer); if (f) return telaInscritos(f); inscVer = null; }
-    box.innerHTML = `<h1>📝 Inscrições por link</h1><p class="mut">Crie um formulário, mande o link no WhatsApp e as pessoas se inscrevem sozinhas, com foto pela câmera e CEP. Tudo já entra no sistema.</p>
+    box.innerHTML = `${BS.cab('clipboard', 'Inscrições por link', 'A pessoa abre o link e se inscreve sozinha', { ajuda: 'Crie um formulário, mande o link no WhatsApp e as pessoas se inscrevem sozinhas, com foto pela câmera e CEP. Tudo já entra no sistema.' })}
       <div class="linha-acoes">${Object.entries(MODELOS_INSC).filter(([k, m]) => m[1] === 'membro' ? pode('membros') : pode('eventos')).map(([k, m]) => `<button class="btn ${k === 'encontro' ? 'pri' : ''}" data-novo="${k}">+ ${esc(m[0])}</button>`).join('')}</div>
       <div class="lista" style="margin-top:12px">${forms.map(f => `<div class="item" style="cursor:default"><span style="flex:1"><b>${esc(f.titulo)}</b> <span class="pill ${f.aberto ? 'ok' : ''}">${f.aberto ? 'aberto' : 'fechado'}</span> <span class="tag">${f.tipo === 'membro' ? 'cadastro de membro' : esc((MODELOS_INSC[f.modelo] || ['evento'])[0])}</span><br>
         <span class="mut">${cont(f.id)} inscrito(s)${f.vagas ? ' de ' + f.vagas + ' vagas' : ''}${f.data_evento ? ' · ' + dataBR(f.data_evento) : ''}${f.unidade_id && multiUnid() ? ' · ' + esc(nomeUnid(f.unidade_id)) : ''}</span></span>
@@ -435,7 +435,7 @@
       if (error) return ($('fmErro').textContent = error.message);
       fecharModal(); alertaRapido('Formulário salvo ✓'); await telaInscricoes(); if (!f) compartilharForm(g);
     };
-    if ($('fmApagar')) $('fmApagar').onclick = async () => { if (!confirm('Excluir o formulário e TODAS as inscrições dele?')) return; const { error } = await sb.from('formularios').delete().eq('id', f.id); if (error) return alert(error.message); fecharModal(); telaInscricoes(); };
+    if ($('fmApagar')) $('fmApagar').onclick = async () => { if (!await BS.excluir('Excluir o formulário ' + f.titulo + '?', 'Todas as inscrições dele são apagadas junto.', { sim: 'Excluir tudo', marcar: 'Entendo que não dá para desfazer' })) return; const { error } = await sb.from('formularios').delete().eq('id', f.id); if (error) return BS.alerta(error.message); fecharModal(); telaInscricoes(); };
   }
   async function telaInscritos(f) {
     const box = $('inscAdm');
@@ -444,7 +444,7 @@
     const todos = data || [], q = inscFiltro, lista = todos.filter(x => !q || (q === 'presentes' ? x.presente_em : x.status === q || x.pagamento === q));
     const ativos = todos.filter(x => !['cancelada', 'recusada'].includes(x.status)), xr = (f.campos || []).filter(c => /^x\d$/.test(c.k));
     const idade = n => n ? Math.floor((Date.now() - new Date(n + 'T12:00')) / 31557600000) : null;
-    box.innerHTML = `<p><button class="btn peq" id="isVolta">← Formulários</button></p><h1 style="margin-bottom:4px">${esc(f.titulo)}</h1>
+    box.innerHTML = `${BS.cab('clipboard', esc(f.titulo), 'Inscritos', { vt: 'isVolta' })}
       <div class="resumo"><div class="card"><b>${ativos.length}</b>inscritos${f.vagas ? ' de ' + f.vagas : ''}</div>${f.tipo === 'evento' ? `<div class="card"><b>${ativos.filter(x => x.pagamento === 'pago' || x.pagamento === 'isento').length}</b>pagos</div><div class="card"><b>${todos.filter(x => x.presente_em).length}</b>presentes (check-in)</div>` : `<div class="card"><b>${todos.filter(x => x.status === 'pendente').length}</b>aguardando aprovação</div>`}</div>
       <div class="linha-acoes" style="margin:12px 0"><button class="btn" id="isLink">🔗 Link</button>${f.tipo === 'evento' ? '<button class="btn pri" id="isCheck">📷 Check-in</button><button class="btn" id="isCracha">🪪 Imprimir crachás</button>' : ''}<button class="btn" id="isCsv">⬇️ Planilha (CSV)</button>
         <select id="isF"><option value="">Todos</option>${Object.keys(ST_INSC).map(k => `<option value="${k}" ${q === k ? 'selected' : ''}>${ST_INSC[k]}</option>`).join('')}${f.tipo === 'evento' ? Object.keys(PAG).map(k => `<option value="${k}" ${q === k ? 'selected' : ''}>pagamento: ${PAG[k]}</option>`).join('') + `<option value="presentes" ${q === 'presentes' ? 'selected' : ''}>fizeram check-in</option>` : ''}</select></div>
@@ -459,20 +459,20 @@
     $('isVolta').onclick = () => { inscVer = null; inscFiltro = ''; if (checkParar) { checkParar(); checkParar = null; } telaInscricoes(); };
     $('isLink').onclick = () => compartilharForm(f);
     $('isF').onchange = e => { inscFiltro = e.target.value; telaInscritos(f); };
-    const upd = async (id, v) => { const { error: er } = await sb.from('inscricoes').update(v).eq('id', id); if (er) return alert(er.message); alertaRapido('Salvo ✓'); };
+    const upd = async (id, v) => { const { error: er } = await sb.from('inscricoes').update(v).eq('id', id); if (er) return BS.alerta(er.message); alertaRapido('Salvo ✓'); };
     box.querySelectorAll('[data-st]').forEach(el => el.onchange = () => upd(el.dataset.st, { status: el.value }));
     box.querySelectorAll('[data-pg]').forEach(el => el.onchange = () => upd(el.dataset.pg, { pagamento: el.value }));
     box.querySelectorAll('[data-vp]').forEach(el => el.onchange = () => upd(el.dataset.vp, { valor_pago: +el.value || 0 }));
-    box.querySelectorAll('[data-foto]').forEach(b => b.onclick = async () => { const u = await BS.urlDe('inscricoes', b.dataset.foto); if (!u) return alert('Foto indisponível.'); abrirModal(`<img src="${esc(u)}" alt="Foto" style="max-width:100%;border-radius:14px"><div class="linha-acoes" style="margin-top:10px"><button class="btn" data-fechar>Fechar</button></div>`); });
-    box.querySelectorAll('[data-sd]').forEach(b => b.onclick = async () => { const { data: sd, error: er } = await sb.rpc('inscricao_saude', { p_id: b.dataset.sd }); if (er) return alert(er.message);
+    box.querySelectorAll('[data-foto]').forEach(b => b.onclick = async () => { const u = await BS.urlDe('inscricoes', b.dataset.foto); if (!u) return BS.alerta('Foto indisponível.'); abrirModal(`<img src="${esc(u)}" alt="Foto" style="max-width:100%;border-radius:14px"><div class="linha-acoes" style="margin-top:10px"><button class="btn" data-fechar>Fechar</button></div>`); });
+    box.querySelectorAll('[data-sd]').forEach(b => b.onclick = async () => { const { data: sd, error: er } = await sb.rpc('inscricao_saude', { p_id: b.dataset.sd }); if (er) return BS.alerta(er.message);
       const T = { alergias: 'Alergias', medicamentos: 'Medicamentos', restricoes: 'Restrições alimentares', condicoes: 'Condições de saúde', plano_saude: 'Plano de saúde' };
       abrirModal(`<h2 style="margin-top:0">🩺 Ficha de saúde</h2>${Object.entries(sd || {}).filter(([, v]) => v).map(([k, v]) => `<p><b>${esc(T[k] || k)}:</b> ${esc(v)}</p>`).join('') || '<p class="mut">Nada informado.</p>'}<button class="btn" data-fechar>Fechar</button>`); });
-    box.querySelectorAll('[data-apr]').forEach(b => b.onclick = async () => { const { data: tok, error: er } = await sb.rpc('aprovar_inscricao_membro', { p_id: b.dataset.apr, p_celula: null }); if (er) return alert(er.message);
+    box.querySelectorAll('[data-apr]').forEach(b => b.onclick = async () => { const { data: tok, error: er } = await sb.rpc('aprovar_inscricao_membro', { p_id: b.dataset.apr, p_celula: null }); if (er) return BS.alerta(er.message);
       const x = todos.find(y => y.id === b.dataset.apr); await carregarMembros();
       if (tok) { const l = linkConvite(tok); abrirModal(`<h2 style="margin-top:0">✓ ${esc(x.nome)} agora é membro</h2><p>Mande o link de primeiro acesso:</p><input readonly value="${esc(l)}" onclick="this.select()"><div class="linha-acoes" style="margin-top:10px"><a class="btn zap" target="_blank" rel="noopener" href="${esc(zap(x.telefone, `Olá, ${x.nome.split(' ')[0]}! 🙏 Seu cadastro na ${nomeIgreja} foi aprovado. Crie sua senha pelo link:\n${l}`))}">Enviar convite no WhatsApp</a><button class="btn" data-fechar>Fechar</button></div>`); }
       else alertaRapido('Ligado ao cadastro que já existia ✓'); telaInscritos(f); });
-    box.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { if (!confirm('Excluir esta inscrição?')) return; const x = todos.find(y => y.id === b.dataset.del);
-      if (x.foto) await sb.storage.from('inscricoes').remove([x.foto]); const { error: er } = await sb.from('inscricoes').delete().eq('id', x.id); if (er) return alert(er.message); telaInscritos(f); });
+    box.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { if (!await BS.excluir('Excluir esta inscrição?', 'Os dados e a foto da pessoa são apagados.', { sim: 'Excluir inscrição' })) return; const x = todos.find(y => y.id === b.dataset.del);
+      if (x.foto) await sb.storage.from('inscricoes').remove([x.foto]); const { error: er } = await sb.from('inscricoes').delete().eq('id', x.id); if (er) return BS.alerta(er.message); telaInscritos(f); });
     $('isCsv').onclick = () => { const cols = ['nome', 'telefone', 'email', 'nascimento', 'sexo', 'cep', 'status', 'pagamento', 'valor_pago', 'presente_em', 'criado_em'];
       const ex = [...new Set(todos.flatMap(x => Object.keys(x.dados || {})))], en = ['logradouro', 'numero', 'complemento', 'bairro', 'cidade', 'uf'];
       const q2 = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
@@ -483,12 +483,12 @@
       if (checkParar) { checkParar(); checkParar = null; $('isCheck').textContent = '📷 Check-in'; return; }
       try { checkParar = await BS.lerQR($('isCam'), async cod => { const { data: r, error: er } = await sb.rpc('evento_checkin', { p_form: f.id, p_codigo: cod }); const x = r && r[0];
         $('isRes').innerHTML = er ? `<div class="alerta-cri">❌ ${esc(er.message)}</div>` : `<div class="card" style="border:2px solid var(--ok);margin:10px 0"><h2 style="margin:0">${x.ja_estava ? '⚠️ Já tinha feito check-in' : '✅ Check-in feito'}</h2><p style="font-size:20px;margin:6px 0"><b>${esc(x.nome)}</b></p><p class="mut" style="margin:0">Pagamento: <b>${PAG[x.pagamento]}</b></p>${x.saude && (x.saude.alergias || x.saude.condicoes) ? `<div class="alerta-cri">⚠️ ${esc([x.saude.alergias, x.saude.condicoes].filter(Boolean).join(' · '))}</div>` : ''}</div>`; });
-        $('isCheck').textContent = '⏹ Fechar câmera'; } catch (err) { alert(err.message || 'Não foi possível abrir a câmera.'); }
+        $('isCheck').textContent = '⏹ Fechar câmera'; } catch (err) { BS.alerta(err.message || 'Não foi possível abrir a câmera.'); }
     };
   }
   async function imprimirCrachas(f, lista) {
-    if (!lista.length) return alert('Nenhum inscrito ainda.');
-    const w = window.open('', '_blank'); if (!w) return alert('Libere as janelas (pop-up) para imprimir.');
+    if (!lista.length) return BS.alerta('Nenhum inscrito ainda.');
+    const w = window.open('', '_blank'); if (!w) return BS.alerta('Libere as janelas (pop-up) para imprimir.');
     w.document.write('<p style="font:16px sans-serif">Preparando crachás…</p>');
     const itens = [];
     for (const x of lista) itens.push({ x, foto: x.foto ? await BS.urlDe('inscricoes', x.foto) : null, qr: await BS.qrSvg(x.codigo, 90) });
@@ -508,7 +508,7 @@
   async function telaInfantil() {
     const box = $('infAdm');
     const subs = [['criancas', '🧒 Crianças'], ['turmas', '🏫 Turmas'], ['cronograma', '📅 Cronograma'], ['presenca', '✅ Presença']];
-    const topo = `<h1>🧸 Ministério Infantil</h1><p class="mut">Os pais cadastram os filhos pelo app (Igreja → Meus filhos) e geram o QR no dia do culto. A professora lê o QR no <a href="admin.html?aba=sala">Leitor de QR</a> do painel, pelo celular.</p>
+    const topo = `${BS.cab('baby', 'Ministério Infantil', 'Crianças, turmas e cronograma', { ajuda: 'Os pais cadastram os filhos pelo app (Igreja → Meus filhos) e geram o QR no dia do culto. A professora lê o QR no Leitor de QR do painel, pelo celular.' })}
       <div class="linha-acoes" style="margin-bottom:12px">${subs.map(([k, t]) => `<button class="btn ${infAba === k ? 'pri' : ''}" data-ia="${k}">${t}</button>`).join('')}</div><div id="infC"></div>`;
     box.innerHTML = topo; box.querySelectorAll('[data-ia]').forEach(b => b.onclick = () => { infAba = b.dataset.ia; telaInfantil(); });
     const c = $('infC'), hj = hojeISO();
@@ -517,12 +517,12 @@
       if (error) { c.innerHTML = '<p class="erro">Rode o arquivo supabase/24_infantil.sql no Supabase.</p>'; return; }
       c.innerHTML = `<div class="lista">${data.map(t => `<div class="item" style="cursor:default${t.ativo ? '' : ';opacity:.55'}"><span style="flex:1"><b>${esc(t.nome)}</b><br><span class="mut">${t.idade_min} a ${t.idade_max} anos${t.sala ? ' · ' + esc(t.sala) : ''}</span></span><button class="btn peq" data-te="${t.id}">✏️ Editar</button><button class="btn peq" data-td="${t.id}">Excluir</button></div>`).join('') || '<p class="mut">Nenhuma turma. Crie por idade, ex.: Berçário 0–2, Kids 3–5, Juniores 6–9.</p>'}</div>
         <form id="fTu" class="grade card" style="margin-top:12px;align-items:end"><div><label for="tuN">Nova turma</label><input id="tuN" maxlength="60" required placeholder="Ex.: Kids 3–5"></div><div><label for="tuA">Idade de</label><input id="tuA" type="number" min="0" max="17" value="3"></div><div><label for="tuB">até</label><input id="tuB" type="number" min="0" max="17" value="5"></div><div><label for="tuS">Sala</label><input id="tuS" maxlength="60"></div><div><button class="btn pri">Adicionar</button></div></form>`;
-      $('fTu').onsubmit = async e => { e.preventDefault(); const { error: er } = await sb.from('infantil_turmas').insert({ igreja_id: eu.igreja_id, nome: $('tuN').value.trim(), idade_min: +$('tuA').value, idade_max: +$('tuB').value, sala: $('tuS').value.trim() }); if (er) return alert(er.message); telaInfantil(); };
-      c.querySelectorAll('[data-td]').forEach(b => b.onclick = async () => { if (!confirm('Excluir esta turma?')) return; await sb.from('infantil_turmas').delete().eq('id', b.dataset.td); telaInfantil(); });
+      $('fTu').onsubmit = async e => { e.preventDefault(); const { error: er } = await sb.from('infantil_turmas').insert({ igreja_id: eu.igreja_id, nome: $('tuN').value.trim(), idade_min: +$('tuA').value, idade_max: +$('tuB').value, sala: $('tuS').value.trim() }); if (er) return BS.alerta(er.message); telaInfantil(); };
+      c.querySelectorAll('[data-td]').forEach(b => b.onclick = async () => { if (!await BS.excluir('Excluir esta turma?', '', { sim: 'Excluir turma' })) return; await sb.from('infantil_turmas').delete().eq('id', b.dataset.td); telaInfantil(); });
       c.querySelectorAll('[data-te]').forEach(b => b.onclick = () => { const t = data.find(x => x.id === b.dataset.te);
         abrirModal(`<h2 style="margin-top:0">✏️ ${esc(t.nome)}</h2><label for="teN">Nome</label><input id="teN" maxlength="60" value="${esc(t.nome)}"><div class="grade"><div><label for="teA">Idade de</label><input id="teA" type="number" min="0" max="17" value="${t.idade_min}"></div><div><label for="teB">até</label><input id="teB" type="number" min="0" max="17" value="${t.idade_max}"></div><div><label for="teS">Sala</label><input id="teS" maxlength="60" value="${esc(t.sala)}"></div></div>
           <label class="perm"><input type="checkbox" id="teAt" ${t.ativo ? 'checked' : ''}><span>Turma ativa</span></label><div class="linha-acoes"><button class="btn pri" id="teOk">Salvar</button><button class="btn" data-fechar>Cancelar</button></div>`);
-        $('teOk').onclick = async () => { const { error: er } = await sb.from('infantil_turmas').update({ nome: $('teN').value.trim(), idade_min: +$('teA').value, idade_max: +$('teB').value, sala: $('teS').value.trim(), ativo: $('teAt').checked }).eq('id', t.id); if (er) return alert(er.message); fecharModal(); telaInfantil(); }; });
+        $('teOk').onclick = async () => { const { error: er } = await sb.from('infantil_turmas').update({ nome: $('teN').value.trim(), idade_min: +$('teA').value, idade_max: +$('teB').value, sala: $('teS').value.trim(), ativo: $('teAt').checked }).eq('id', t.id); if (er) return BS.alerta(er.message); fecharModal(); telaInfantil(); }; });
       return;
     }
     if (infAba === 'cronograma') {
@@ -533,18 +533,18 @@
           <div class="grade" style="align-items:end"><div><label for="crA">Programação</label><select id="crA">${ag.map(a => `<option value="${a.id}">${esc(a.titulo)} · ${a.data ? dataBR(a.data) + ' ' + String(a.hora).slice(0, 5) : esc(hzTxt(agHorarios(a)))}${unTx(a)}</option>`).join('')}</select></div><div id="crMB"><label for="crM">Mês</label><input id="crM" type="month" value="${hj.slice(0, 7)}"></div><div><button class="btn pri" id="crGerar" ${ag.length ? '' : 'disabled'}>Gerar</button></div></div></div>
         <form id="fCr" class="grade card" style="margin-top:12px;align-items:end"><div><label for="crT">Ou adicione um culto</label><input id="crT" maxlength="120" required placeholder="Ex.: Culto da Família"></div><div><label for="crD">Data</label><input id="crD" type="date" required value="${hj}"></div><div><label for="crH">Hora</label><input id="crH" type="time" required value="18:00"></div>${selUnid('crU', unidGestor() || '', true)}<div><button class="btn">Adicionar</button></div></form>
         <div class="lista" style="margin-top:12px">${sR.data.map(x => `<div class="item" style="cursor:default"><span class="dot">${+x.data.slice(8)}</span><span style="flex:1"><b>${esc(x.titulo)}</b><br><span class="mut">${new Date(x.data + 'T12:00').toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'short' })} · ${String(x.hora).slice(0, 5)}${unTx(x)}</span></span><button class="btn peq" data-sd="${x.id}">Excluir</button></div>`).join('') || '<p class="mut">Nenhum culto programado.</p>'}</div>`;
-      $('fCr').onsubmit = async e => { e.preventDefault(); const { error: er } = await sb.from('infantil_sessoes').insert({ igreja_id: eu.igreja_id, unidade_id: $('crU') ? $('crU').value || null : unidGestor() || null, titulo: $('crT').value.trim(), data: $('crD').value, hora: $('crH').value }); if (er) return alert(/duplicate|unique/.test(er.message) ? 'Esse culto já está no cronograma.' : er.message); telaInfantil(); };
-      c.querySelectorAll('[data-sd]').forEach(b => b.onclick = async () => { if (!confirm('Excluir este culto do cronograma? Os check-ins dele também saem.')) return; await sb.from('infantil_sessoes').delete().eq('id', b.dataset.sd); telaInfantil(); });
+      $('fCr').onsubmit = async e => { e.preventDefault(); const { error: er } = await sb.from('infantil_sessoes').insert({ igreja_id: eu.igreja_id, unidade_id: $('crU') ? $('crU').value || null : unidGestor() || null, titulo: $('crT').value.trim(), data: $('crD').value, hora: $('crH').value }); if (er) return BS.alerta(/duplicate|unique/.test(er.message) ? 'Esse culto já está no cronograma.' : er.message); telaInfantil(); };
+      c.querySelectorAll('[data-sd]').forEach(b => b.onclick = async () => { if (!await BS.excluir('Excluir este culto do cronograma?', 'Os check-ins dele também saem.', { sim: 'Excluir culto' })) return; await sb.from('infantil_sessoes').delete().eq('id', b.dataset.sd); telaInfantil(); });
       const crMes = () => { const a = ag.find(x => x.id === $('crA').value); $('crMB').classList.toggle('oculto', !!(a && a.data)); }; $('crA').onchange = crMes; crMes();
       if ($('crGerar')) $('crGerar').onclick = async () => { const a = ag.find(x => x.id === $('crA').value), [y, m] = $('crM').value.split('-').map(Number), regs = [];
         if (a.data) regs.push({ igreja_id: eu.igreja_id, unidade_id: a.unidade_id, titulo: a.titulo, data: a.data, hora: String(a.hora).slice(0, 5) });
         else         for (let d = new Date(y, m - 1, 1); d.getMonth() === m - 1; d.setDate(d.getDate() + 1)) { const iso = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
           if (iso < hj || (a.inicio && iso < a.inicio) || (a.fim && iso > a.fim)) continue; agHorarios(a).filter(h => h.d === d.getDay()).forEach(h => regs.push({ igreja_id: eu.igreja_id, unidade_id: a.unidade_id, titulo: a.titulo, data: iso, hora: h.h })); }
-        if (!regs.length) return alert('Nenhum horário dessa programação no mês escolhido.');
+        if (!regs.length) return BS.alerta('Nenhum horário dessa programação no mês escolhido.');
         const gr = ch => sb.from('infantil_sessoes').upsert(regs, { onConflict: ch, ignoreDuplicates: true }).select('id');
         let { data: nv, error: er } = await gr('igreja_id,data,hora,titulo,unidade_id');
         if (er && er.code === '42P10') ({ data: nv, error: er } = await gr('igreja_id,data,hora,titulo')); // antes do SQL 56
-        if (er) return alert(er.message); const ja = regs.length - (nv || []).length;
+        if (er) return BS.alerta(er.message); const ja = regs.length - (nv || []).length;
         alertaRapido((nv || []).length + ' culto(s) criado(s) ✓' + (ja ? ' · ' + ja + ' já existia(m)' : '')); telaInfantil(); };
       return;
     }
@@ -575,7 +575,7 @@
         <label for="ckAu">Quem pode buscar (nome, parentesco, WhatsApp — um por linha)</label><textarea id="ckAu" style="min-height:60px">${esc((p.autorizados || []).map(a => [a.nome, a.parentesco, a.telefone].filter(Boolean).join(', ')).join('\n'))}</textarea>
         ${x ? `<label class="perm"><input type="checkbox" id="ckAt" ${p.ativo ? 'checked' : ''}><span>Cadastro ativo</span></label>` : ''}
         <p class="erro" id="ckErro"></p><div class="linha-acoes"><button class="btn pri" id="ckOk">Salvar</button><button class="btn" data-fechar>Cancelar</button>${x ? '<button class="btn perigo" id="ckDel" style="margin-left:auto">🗑 Excluir</button>' : ''}</div>`);
-      if ($('ckDel')) $('ckDel').onclick = async () => { if (!confirm('Excluir o cadastro de ' + p.nome + '? Se já tiver presenças, a ficha é arquivada para manter o histórico.')) return;
+      if ($('ckDel')) $('ckDel').onclick = async () => { if (!await BS.excluir('Excluir o cadastro de ' + p.nome + '?', 'Se já tiver presenças, a ficha é arquivada para manter o histórico.', { sim: 'Excluir cadastro' })) return;
         const { data: r, error: er } = await sb.rpc('excluir_crianca', { p_id: x.id }); if (er) return ($('ckErro').textContent = /excluir_crianca/.test(er.message) ? 'Rode o 30_funcoes_cargo_excluir.sql.' : er.message);
         if (String(r || '').startsWith('apagada:')) await sb.storage.from('infantil').remove([String(r).slice(8)]).catch(() => {});
         fecharModal(); alertaRapido(r === 'arquivada' ? 'Ficha arquivada (tinha presenças).' : 'Cadastro excluído.'); telaInfantil(); };
@@ -615,7 +615,7 @@
   }
   function planoDeTexto() {
     const box = $('planosAdm'); let pags = null, dias = [];
-    box.innerHTML = `<p><button class="btn peq" id="ptVolta">← Planos</button></p><h1>📄 Plano a partir de PDF ou texto</h1>
+    box.innerHTML = `${BS.cab('file', 'Plano a partir de PDF ou texto', '', { vt: 'ptVolta' })}
       <div class="card"><p class="mut" style="margin-top:0">O navegador lê o PDF e separa em dias. Você revisa e edita antes de publicar. O PDF não fica guardado, só o texto.<br>
         <b>Use só material que a igreja pode usar</b> (próprio ou de domínio público). PDF escaneado (foto do texto) não pode ser lido.</p>
         <label for="ptT">Título do plano</label><input id="ptT" maxlength="120" placeholder="Ex.: Estudo do livro de Rute">
@@ -640,7 +640,7 @@
       $('ptDias').querySelectorAll('[data-jn]').forEach(b => b.onclick = () => { const i = +b.dataset.jn; dias[i - 1].texto += '\n\n' + dias[i].texto; dias.splice(i, 1); pintar(); });
       if ($('ptSalvar')) $('ptSalvar').onclick = salvar; };
     $('ptDiv').onclick = () => { const txt = $('ptTxt').value.trim(), base = txt ? [txt] : pags;
-      if (!base || !base.length) return alert('Escolha um PDF ou cole um texto.');
+      if (!base || !base.length) return BS.alerta('Escolha um PDF ou cole um texto.');
       const modo = txt && $('ptM').value === 'paginas' ? 'partes' : $('ptM').value; dias = dividirTexto(base, modo, Math.max(1, +$('ptN').value || 7));
       if (modo === 'titulos' && dias.length < 2) { dias = dividirTexto(base, 'partes', Math.max(1, +$('ptN').value || 7)); alertaRapido('Não achei títulos: dividi em partes iguais.'); }
       pintar(); };
@@ -663,10 +663,10 @@
   async function telaBiblioteca() {
     const box = $('bibAdm');
     const { data, error } = await sb.from('links').select('*').order('criado_em', { ascending: false }).limit(800);
-    if (error) { box.innerHTML = '<h1>📚 Biblioteca</h1><p class="erro">Rode o arquivo supabase/25_links.sql no Supabase.</p>'; return; }
+    if (error) { box.innerHTML = BS.cab('library', 'Biblioteca', '') + '<p class="erro">Rode o arquivo supabase/25_links.sql no Supabase.</p>'; return; }
     const ORI = { biblioteca: 'Biblioteca', recado: 'Recado', celula: 'Célula', discipulado: 'Discipulado' };
     const lista = (data || []).filter(l => !bibF || l.tipo === bibF);
-    box.innerHTML = `<h1>📚 Biblioteca</h1><p class="mut">Todos os links publicados na igreja ficam aqui, separados por tipo. Os membros veem no app em Mais → Biblioteca (os da célula e do discipulado só quem participa).</p>
+    box.innerHTML = `${BS.cab('library', 'Biblioteca', 'Todos os links publicados na igreja', { ajuda: 'Todos os links publicados na igreja ficam aqui, separados por tipo. Os membros veem no app em Mais → Biblioteca (os da célula e do discipulado só quem participa).' })}
       <form id="fBib" class="card"><b>Adicionar à biblioteca</b><div class="grade"><div><label for="bbU">Link</label><input id="bbU" inputmode="url" maxlength="500" placeholder="https://…" required></div><div><label for="bbT">Título</label><input id="bbT" maxlength="160" required></div>
         <div><label for="bbTp">Tipo</label><select id="bbTp">${Object.entries(BS.TIPOS_LINK).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></div></div>
         <div class="grade"><div><label for="bbA">Autor / pregador (opcional)</label><input id="bbA" maxlength="120"></div><div><label for="bbD">Por que indicamos (opcional)</label><input id="bbD" maxlength="500"></div>${selUnid('bbUn', unidGestor() || '', true)}</div>
@@ -680,8 +680,8 @@
     $('fBib').onsubmit = async e => { e.preventDefault(); const u = $('bbU').value.trim(); if (!BS.urlOk(u)) return ($('bbErro').textContent = 'Link inválido: use o endereço completo começando com https://');
       const { error: er } = await sb.from('links').insert({ igreja_id: eu.igreja_id, url: u, titulo: $('bbT').value.trim(), tipo: $('bbTp').value, autor: $('bbA').value.trim(), descricao: $('bbD').value.trim(), origem: 'biblioteca', unidade_id: $('bbUn') ? $('bbUn').value || null : null });
       if (er) return ($('bbErro').textContent = er.message); alertaRapido('Adicionado ✓'); telaBiblioteca(); };
-    box.querySelectorAll('[data-bo]').forEach(b => b.onclick = async () => { const { error: er } = await sb.from('links').update({ oculto: b.dataset.v === '1' }).eq('id', b.dataset.bo); if (er) return alert(er.message); telaBiblioteca(); });
-    box.querySelectorAll('[data-bx]').forEach(b => b.onclick = async () => { if (!confirm('Remover este link da Biblioteca e de onde ele foi publicado?')) return; const { error: er } = await sb.from('links').delete().eq('id', b.dataset.bx); if (er) return alert(er.message); telaBiblioteca(); });
+    box.querySelectorAll('[data-bo]').forEach(b => b.onclick = async () => { const { error: er } = await sb.from('links').update({ oculto: b.dataset.v === '1' }).eq('id', b.dataset.bo); if (er) return BS.alerta(er.message); telaBiblioteca(); });
+    box.querySelectorAll('[data-bx]').forEach(b => b.onclick = () => BS.desfazer({ css: BS.itemDe('.card', 'data-bx', b.dataset.bx), txt: 'Link removido', plural: 'links removidos', apagar: () => sb.from('links').delete().eq('id', b.dataset.bx), depois: telaBiblioteca }));
     box.querySelectorAll('[data-be]').forEach(b => b.onclick = () => { const l = data.find(x => x.id === b.dataset.be);
       abrirModal(`<h2 style="margin-top:0">✏️ Link</h2><label for="beU">Link</label><input id="beU" maxlength="500" value="${esc(l.url)}"><label for="beT">Título</label><input id="beT" maxlength="160" value="${esc(l.titulo)}">
         <div class="grade"><div><label for="beTp">Tipo</label><select id="beTp">${Object.entries(BS.TIPOS_LINK).map(([k, t]) => `<option value="${k}" ${l.tipo === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div><div><label for="beA">Autor / pregador</label><input id="beA" maxlength="120" value="${esc(l.autor)}"></div></div>
@@ -705,7 +705,7 @@
   async function telaErros(todas) {
     const box = $('errosAdm');
     const [eR, iR] = await Promise.all([sb.from('erros_log').select('*').order('ultimo_em', { ascending: false }).limit(400), todas ? sb.rpc('super_painel') : Promise.resolve({ data: [] })]);
-    if (eR.error) { box.innerHTML = `<h1>${todas ? 'Erros' : 'Saúde do sistema'}</h1><p class="erro">Rode o arquivo supabase/21_plataforma.sql no Supabase.</p>`; return; }
+    if (eR.error) { box.innerHTML = `${BS.cab('pulse', todas ? 'Erros' : 'Saúde do sistema', '')}<p class="erro">Rode o arquivo supabase/21_plataforma.sql no Supabase.</p>`; return; }
     const igs = new Map((iR.data || []).map(i => [i.id, i.nome]));
     let lista = eR.data || [];
     if (!todas) lista = lista.filter(e => e.igreja_id === eu.igreja_id);
@@ -713,7 +713,7 @@
     const vis = lista.filter(e => (!errFiltro.ig || (errFiltro.ig === '-' ? !e.igreja_id : e.igreja_id === errFiltro.ig)) && (!errFiltro.or || e.origem === errFiltro.or)
       && (errFiltro.st === 'todos' || (errFiltro.st === 'abertos' ? e.status !== 'resolvido' : e.status === errFiltro.st)));
     const ST = { novo: '<span class="pill parado">novo</span>', visto: '<span class="pill pend">visto</span>', resolvido: '<span class="pill ok">resolvido</span>' };
-    box.innerHTML = `<h1>${todas ? '🚨 Erros de todas as igrejas' : '🩺 Saúde do sistema'}</h1>
+    box.innerHTML = `${BS.cab('pulse', todas ? 'Erros de todas as igrejas' : 'Saúde do sistema', 'Erros e envios')}
       <p class="mut">${todas ? 'Cada erro igual vira uma linha só, com a contagem. Você recebe aviso no celular quando surge um erro novo e um resumo às 8h.' : 'Problemas que aconteceram no app da sua igreja e relatos enviados pelos membros. A equipe do Gideão também recebe e trata os erros técnicos.'}</p>
       <div class="resumo"><div class="card"><b>${abertos.length}</b>em aberto</div><div class="card"><b>${dia.reduce((t, e) => t + e.contagem, 0)}</b>ocorrências em 24h</div><div class="card"><b>${lista.filter(e => e.origem === 'relato' && e.status !== 'resolvido').length}</b>relatos de membros</div></div>
       <div class="linha-acoes" style="margin:12px 0">${todas ? `<select id="erIg"><option value="">Todas as igrejas</option><option value="-" ${errFiltro.ig === '-' ? 'selected' : ''}>Antes do login / servidor</option>${[...igs].map(([id, n]) => `<option value="${id}" ${errFiltro.ig === id ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : ''}
@@ -725,7 +725,7 @@
         ${e.status === 'novo' ? `<button class="btn peq" data-est="${e.id}" data-v="visto">Visto</button>` : ''}${e.status !== 'resolvido' ? `<button class="btn peq pri" data-est="${e.id}" data-v="resolvido">Resolvido</button>` : `<button class="btn peq" data-est="${e.id}" data-v="novo">Reabrir</button>`}</div>`).join('') || '<p class="mut">Nenhum erro aqui. 🙌</p>'}</div>`;
     const f = (id, k) => { if ($(id)) $(id).onchange = ev => { errFiltro[k] = ev.target.value; telaErros(todas); }; };
     f('erIg', 'ig'); f('erSt', 'st'); f('erOr', 'or');
-    box.querySelectorAll('[data-est]').forEach(b => b.onclick = async () => { const { error } = await sb.rpc('erro_status', { p_id: +b.dataset.est, p_status: b.dataset.v }); if (error) return alert(error.message); telaErros(todas); });
+    box.querySelectorAll('[data-est]').forEach(b => b.onclick = async () => { const { error } = await sb.rpc('erro_status', { p_id: +b.dataset.est, p_status: b.dataset.v }); if (error) return BS.alerta(error.message); telaErros(todas); });
   }
 
   // ---------- 🏢 Igrejas (plataforma): situação, plano, recursos, números e saúde ----------
@@ -735,7 +735,7 @@
     let { data, error } = await sb.rpc('super_painel');
     if (error) { box.innerHTML = `<p class="erro">Não foi possível carregar: ${esc(error.message)}. Rode o arquivo supabase/21_plataforma.sql.</p>`; return; }
     const hoje = hojeISO(), ativas = data.filter(r => r.situacao === 'ativa').length, vence = data.filter(r => r.vencimento && r.vencimento <= hoje && ['ativa', 'teste'].includes(r.situacao));
-    box.innerHTML = `<h1>🏢 Igrejas da plataforma</h1><p class="mut">Cada igreja é uma matriz com as suas unidades. Uma atualização vale para todas. Crie uma igreja e envie o link de primeiro acesso ao responsável.</p>
+    box.innerHTML = `${BS.cab('building', 'Igrejas da plataforma', 'Cada igreja com as suas unidades', { ajuda: 'Cada igreja é uma matriz com as suas unidades. Uma atualização vale para todas. Crie uma igreja e envie o link de primeiro acesso ao responsável.' })}
       <div class="resumo"><div class="card"><b>${data.length}</b>igrejas</div><div class="card"><b>${ativas}</b>ativas</div><div class="card"><b>${data.reduce((t, r) => t + r.ativos_7d, 0)}</b>pessoas ativas (7 dias)</div><div class="card"><b>${data.reduce((t, r) => t + r.erros_abertos, 0)}</b>erros em aberto</div></div>
       ${vence.length ? `<div class="card" style="border-color:var(--erro);margin-top:12px">⚠️ Vencimento chegou: ${vence.map(r => esc(r.nome)).join(', ')}</div>` : ''}
       ${novo ? `<div class="card" style="border-color:var(--ok);margin-top:12px"><h3 style="margin-top:0">✓ ${esc(novo.igreja)} criada</h3><p>Link de primeiro acesso de <b>${esc(novo.nome)}</b>:</p><p><input readonly value="${esc(novo.link)}" onclick="this.select()"></p>
@@ -759,14 +759,14 @@
           <div><label for="ieP">Plano</label><input id="ieP" maxlength="40" value="${esc(r.plano)}" placeholder="Ex.: básico, completo"></div><div><label for="ieV">Vencimento</label><input id="ieV" type="date" value="${r.vencimento || ''}"></div></div>
         <p class="mut" style="font-size:13px">Suspensa ou cancelada: ninguém da igreja acessa a área da igreja até você reativar. Teste e ativa funcionam normalmente.</p>
         <label>Recursos ligados para esta igreja</label><div class="perms">${MODULOS.map(([k, t]) => `<label class="perm"><input type="checkbox" value="${k}" ${(r.recursos_off || []).includes(k) ? '' : 'checked'}><span><b>${esc(t)}</b></span></label>`).join('')}</div>
-        <div id="ieAdm" class="ie-adm"><p class="mut">Carregando administradores…</p></div>
+        <div id="ieAdm" class="ie-adm">${BS.esq('mini')}</div>
         <div class="grade"><div><label for="ieR">Responsável (contrato)</label><input id="ieR" maxlength="120" value="${esc(r.responsavel)}"></div><div><label for="ieT">WhatsApp do responsável</label><input id="ieT" inputmode="tel" value="${esc(r.responsavel_tel ? telefoneFormatado(r.responsavel_tel) : '')}"></div></div>
         <label for="ieO">Observações internas (só você vê)</label><textarea id="ieO" maxlength="2000" style="min-height:70px">${esc(r.obs_plataforma)}</textarea>
         <p class="erro" id="ieErro"></p><div class="linha-acoes"><button class="btn pri" id="ieSalvar">Salvar</button><button class="btn" data-fechar>Cancelar</button></div>`);
       admIgreja(r);
       $('ieSalvar').onclick = async () => {
         const off = [...document.querySelectorAll('#modalCorpo .perm input')].filter(x => !x.checked).map(x => x.value), sit = $('ieS').value;
-        if (['suspensa', 'cancelada'].includes(sit) && sit !== r.situacao && !confirm(`Deixar ${r.nome} como ${sit}? Os membros perdem o acesso à área da igreja.`)) return;
+        if (['suspensa', 'cancelada'].includes(sit) && sit !== r.situacao && !await BS.excluir(`Deixar ${r.nome} como ${sit}?`, 'Todos os membros perdem o acesso à área da igreja até você reativar.', { sim: 'Confirmar', ic: 'ban', marcar: 'Entendo que todos perdem o acesso' })) return;
         const { error: er } = await sb.rpc('super_salvar_igreja', { p_id: r.id, p_situacao: sit, p_plano: $('ieP').value.trim(), p_recursos_off: off, p_vencimento: $('ieV').value || null,
           p_responsavel: $('ieR').value.trim(), p_responsavel_tel: $('ieT').value, p_obs: $('ieO').value });
         if (er) return ($('ieErro').textContent = er.message); fecharModal(); alertaRapido('Igreja salva ✓'); telaIgrejas();
@@ -802,14 +802,13 @@
         <div class="linha-acoes" style="margin-top:8px"><a class="btn zap peq" target="_blank" rel="noopener" href="${esc(zap(tel, msg(nome, link)))}">Enviar no WhatsApp</a><button type="button" class="btn peq" id="iaCp">Copiar link</button></div></div>`;
       $('iaCp').onclick = async () => { try { await navigator.clipboard.writeText(link); alertaRapido('Link copiado ✓'); } catch (e) {} }; };
     box.querySelectorAll('[data-iareenv]').forEach(b => b.onclick = async () => { const a = data.find(x => x.id === b.dataset.iareenv);
-      if (!confirm(`Gerar um novo link para ${a.nome}? O link anterior deixa de funcionar.`)) return;
+      if (!await BS.confirmar(`Gerar um novo link para ${a.nome}?`, { p: 'O link anterior deixa de funcionar.', sim: 'Gerar link', ic: 'link' })) return;
       b.disabled = true; const { data: tok, error: er } = await sb.rpc('super_novo_convite', { p_membro: a.id }); b.disabled = false;
-      if (er) return alert(er.message); mostrar(a.nome, a.telefone, tok); });
+      if (er) return BS.alerta(er.message); mostrar(a.nome, a.telefone, tok); });
     box.querySelectorAll('[data-iatira]').forEach(b => b.onclick = async () => { const a = data.find(x => x.id === b.dataset.iatira);
-      if (!confirm(a.ativado ? `Tirar ${a.nome} de administrador(a) da ${r.nome}?\n\nA pessoa continua na igreja como membro e o menu dela muda na hora.`
-        : `Cancelar o convite de ${a.nome}?\n\nO link deixa de funcionar. Se nada depender dela, a pessoa sai da igreja; senão fica como membro.`)) return;
+      if (!await BS.excluir(a.ativado ? `Tirar ${a.nome} de administrador(a)?` : `Cancelar o convite de ${a.nome}?`, a.ativado ? `Continua na ${r.nome} como membro, e o menu muda na hora.` : 'O link deixa de funcionar. Se nada depender da pessoa, ela sai da igreja; senão, fica como membro.', { sim: a.ativado ? 'Tirar' : 'Cancelar convite', nao: 'Voltar', ic: 'person' })) return;
       b.disabled = true; const { data: res, error: er } = await sb.rpc('super_tirar_admin', { p_membro: a.id });
-      if (er) { b.disabled = false; return alert(er.message); }
+      if (er) { b.disabled = false; return BS.alerta(er.message); }
       alertaRapido({ tirado: a.nome + ' não é mais administrador(a) ✓', cancelado: 'Convite cancelado ✓', membro: 'Convite cancelado ✓ · ' + a.nome + ' ficou como membro' }[res] || 'Feito ✓');
       await admIgreja(r); telaIgrejas(); });
     $('iaOk').onclick = async () => { const nome = $('iaN').value.trim(), tel = telefoneLimpo($('iaT').value);
@@ -855,7 +854,7 @@
     const podeIgreja = pode('avisos'), ed = recEdit && meus.find(r => r.id === recEdit);
     const diasV = ed && ed.expira_em ? Math.round((new Date(ed.expira_em) - new Date(ed.publicar_em)) / 864e5) : null;
     const ass = ((await sb.rpc('minhas_assinaturas')).data || []).map(x => x.rotulo);
-    box.innerHTML = `<h1>Recados</h1><p class="mut">O recado aparece em destaque no app, com aviso de novo. Você pode agendar para a hora certa e escolher até quando fica no ar.</p>
+    box.innerHTML = `${BS.cab('megaphone', 'Recados', 'Aparecem em destaque no app', { ajuda: 'O recado aparece em destaque no app, com aviso de novo. Você pode agendar para a hora certa e escolher até quando fica no ar.' })}
       <form class="card" id="fRec" ${ed ? 'style="border-color:var(--az)"' : ''}>${ed ? '<b>✏️ Editando recado</b>' : ''}<label for="rcT">Título</label><input id="rcT" maxlength="120" required placeholder="Ex.: Célula hoje às 20h" value="${esc(ed ? ed.titulo : '')}">
         <label for="rcX">Mensagem</label><textarea id="rcX" maxlength="3000" style="min-height:90px">${esc(ed ? ed.texto : '')}</textarea>
         <div class="grade"><div><label for="rcP">Para quem</label><select id="rcP">${podeIgreja ? `<option value="igreja" ${ed && ed.publico === 'igreja' ? 'selected' : ''}>A igreja (ou uma unidade)</option>` : ''}<option value="liderados" ${ed && ed.publico === 'liderados' ? 'selected' : ''}>Meus liderados</option>${podeIgreja && cargos.some(c => c.ativo) ? `<option value="cargo" ${(ed ? ed.publico === 'cargo' : recPre.cargo) ? 'selected' : ''}>Um cargo (diáconos, obreiros…)</option>` : ''}${podeIgreja ? `<option value="lideres" ${(ed ? ed.publico === 'lideres' : recPre.lideres) ? 'selected' : ''}>Todos os líderes</option>` : ''}<option value="pessoa" ${(ed ? ed.publico === 'pessoa' : recPre.pessoa) ? 'selected' : ''}>Uma pessoa só (individual)</option></select></div>
@@ -919,24 +918,24 @@
     if (meus.length) sb.from('links').select('*').eq('origem', 'recado').in('origem_id', meus.map(r => r.id)).order('criado_em').then(({ data: lk }) => {
       (lk || []).forEach(l => { const el = box.querySelector(`[data-rlk="${l.origem_id}"]`); if (el) el.insertAdjacentHTML('beforeend', BS.cartaoLink(l)); }); BS.ligarYouTube(box); });
     box.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => { recEdit = b.dataset.ed; telaRecados(); window.scrollTo(0, 0); });
-    box.querySelectorAll('[data-anx]').forEach(b => b.onclick = async () => { if (!confirm('Tirar este anexo?')) return; const l = [...ed.anexos], [a] = l.splice(+b.dataset.anx, 1);
-      await sb.storage.from('anexos').remove([a.path]); const { error: er } = await sb.from('recados').update({ anexos: l }).eq('id', ed.id); if (er) return alert(er.message); telaRecados(); });
+    box.querySelectorAll('[data-anx]').forEach(b => b.onclick = async () => { if (!await BS.excluir('Tirar este anexo?', 'O arquivo é apagado.', { sim: 'Tirar anexo' })) return; const l = [...ed.anexos], [a] = l.splice(+b.dataset.anx, 1);
+      await sb.storage.from('anexos').remove([a.path]); const { error: er } = await sb.from('recados').update({ anexos: l }).eq('id', ed.id); if (er) return BS.alerta(er.message); telaRecados(); });
     box.querySelectorAll('[data-vistos]').forEach(b => b.onclick = async () => {
       const { data: v, error: er } = await sb.rpc('recado_vistos', { p_recado: b.dataset.vistos }); const el = box.querySelector(`[data-vis="${b.dataset.vistos}"]`);
       if (er) { el.textContent = er.message; return; } const x = (v || [])[0] || { vistos: 0, total: 0, nomes: [] };
       el.textContent = `Visto por ${x.vistos} de ${x.total}${x.nomes && x.nomes.length ? ': ' + x.nomes.join(', ') : ''}`;
     });
-    box.querySelectorAll('[data-apagar]').forEach(b => b.onclick = async () => { if (!confirm('Apagar este recado?')) return;
-      const { error: er } = await sb.from('recados').delete().eq('id', b.dataset.apagar); if (er) return alert(er.message); telaRecados(); });
+    box.querySelectorAll('[data-apagar]').forEach(b => b.onclick = async () => { const id = b.dataset.apagar; if (recEdit === id) { recEdit = null; await telaRecados(); }
+      BS.desfazer({ css: BS.itemDe('.item', 'data-apagar', id), txt: 'Recado apagado', plural: 'recados apagados', apagar: () => sb.from('recados').delete().eq('id', id), depois: telaRecados }); });
   }
 
   // ---------- 👔 Cargos: diáconos, obreiros… num lugar só, com recado direto para o grupo ----------
   async function telaCargos() {
     const box = $('cargosAdm'); await carregarCargos();
-    if (!cargos.length && !souAdmin) { box.innerHTML = '<h1>👔 Cargos</h1><p class="mut">Nenhum cargo cadastrado. Rode o 27_cargos_recados.sql.</p>'; return; }
+    if (!cargos.length && !souAdmin) { box.innerHTML = BS.cab('badge', 'Cargos', '') + '<p class="mut">Nenhum cargo cadastrado. Rode o 27_cargos_recados.sql.</p>'; return; }
     const gerir = souAdmin || pode('membros'), mandar = pode('avisos');
     const opts = id => (membros || []).filter(m => !porCargo(id).includes(m.membro_id)).sort((a, b) => a.nome.localeCompare(b.nome)).map(m => `<option value="${m.membro_id}">${esc(m.nome)}</option>`).join('');
-    box.innerHTML = `<h1>👔 Cargos</h1><p class="mut">Pastores, presbíteros, diáconos, obreiros… Cada grupo tem o seu espaço: veja quem é, mande recado só para eles (com vídeo, estudo e anexo) e eles recebem o alerta no celular.</p>
+    box.innerHTML = `${BS.cab('badge', 'Cargos', 'Cada grupo com o seu espaço e os seus recados', { ajuda: 'Pastores, presbíteros, diáconos, obreiros… Cada grupo tem o seu espaço: veja quem é, mande recado só para eles (com vídeo, estudo e anexo) e eles recebem o alerta no celular.' })}
       ${souAdmin ? `<form class="card grade" id="fCargo" style="align-items:end;margin-bottom:12px"><div><label for="cgN">Novo cargo</label><input id="cgN" maxlength="40" placeholder="Ex.: Levita, Porteiro, Intercessor"></div><div><button class="btn pri" style="width:100%">Criar cargo</button></div></form>` : ''}
       <section class="card" id="cgLideres" style="margin-bottom:12px"><div class="linha-acoes" style="align-items:center"><h2 style="margin:0;flex:1">🧭 Líderes <span class="pill" id="cgLidN">…</span></h2>
         ${mandar ? '<button class="btn pri peq" data-cglrec>📣 Recado para todos os líderes</button><button class="btn zap peq" data-cglzap>📲 WhatsApp um a um</button>' : ''}</div><div class="linha-acoes" id="cgLidLista" style="margin-top:10px"><span class="mut">Carregando…</span></div></section>
@@ -947,7 +946,7 @@
           ${souAdmin && c.funcoes ? `<div class="linha-acoes" style="margin-top:8px;align-items:center"><span class="mut" style="font-size:13px">Este cargo pode:</span>${FUNCOES.map(([k, t]) => `<label class="perm" style="margin:0;padding:6px 10px"><input type="checkbox" data-cgfn="${c.id}" value="${k}" ${(c.funcoes || []).includes(k) ? 'checked' : ''}><span><b>${t}</b></span></label>`).join('')}</div>` : ''}
           <div class="linha-acoes" style="margin-top:10px">${ps.map(m => `<span class="pill">${esc(m.nome)}${m.telefone ? ` <a class="btn zap peq" style="min-height:24px;padding:0 8px" target="_blank" rel="noopener" href="${esc(zap(m.telefone, 'Olá, ' + m.nome.split(' ')[0] + '! '))}" title="WhatsApp">💬</a>` : ''}${m.ativado && mandar ? ` <button class="btn peq" style="min-height:24px;padding:0 8px" data-cgind="${m.membro_id}" title="Recado só para esta pessoa">✉️</button>` : ''}${gerir ? ` <button class="btn peq" style="min-height:24px;padding:0 6px" data-cgdel="${c.id}" data-m="${m.membro_id}" title="Tirar do cargo">✕</button>` : ''}</span>`).join('') || '<span class="mut">Ninguém com este cargo ainda.</span>'}</div>
           ${gerir && c.ativo ? `<div class="grade" style="align-items:end;margin-top:8px"><div><select data-cgsel="${c.id}"><option value="">➕ Adicionar pessoa…</option>${opts(c.id)}</select></div></div>` : ''}</section>`; }).join('')}`;
-    const recarregar = async er => { if (er) return alert(er.message); telaCargos(); };
+    const recarregar = async er => { if (er) return BS.alerta(er.message); telaCargos(); };
     if ($('fCargo')) $('fCargo').onsubmit = async e => { e.preventDefault(); const n = $('cgN').value.trim(); if (n.length < 2) return;
       const { error } = await sb.from('cargos').insert({ igreja_id: eu.igreja_id, nome: n, ordem: cargos.length + 1 }); recarregar(error && (/unique|duplicate/i.test(error.message) ? { message: 'Já existe um cargo com esse nome.' } : error)); };
     box.querySelectorAll('[data-cgrec]').forEach(b => b.onclick = () => irRecado({ cargo: b.dataset.cgrec }));
@@ -962,15 +961,15 @@
       const bz = box.querySelector('[data-cglzap]'); if (bz) bz.onclick = () => zapUmAUm('Líderes', lid || []);
     }
     box.querySelectorAll('[data-cgfn]').forEach(ch => ch.onchange = async () => { const id = ch.dataset.cgfn, fs = [...box.querySelectorAll(`[data-cgfn="${id}"]:checked`)].map(x => x.value);
-      const { error } = await sb.from('cargos').update({ funcoes: fs }).eq('id', id); if (error) { ch.checked = !ch.checked; return alert(error.message); } alertaRapido('Funções do cargo salvas ✓'); });
-    box.querySelectorAll('[data-cgdelc]').forEach(b => b.onclick = async () => { const c = cargos.find(x => x.id === b.dataset.cgdelc); if (!confirm('Excluir o cargo "' + c.nome + '"? As pessoas deixam de ter este cargo.')) return;
+      const { error } = await sb.from('cargos').update({ funcoes: fs }).eq('id', id); if (error) { ch.checked = !ch.checked; return BS.alerta(error.message); } alertaRapido('Funções do cargo salvas ✓'); });
+    box.querySelectorAll('[data-cgdelc]').forEach(b => b.onclick = async () => { const c = cargos.find(x => x.id === b.dataset.cgdelc); if (!await BS.excluir(`Excluir o cargo ${c.nome}?`, 'As pessoas deixam de ter este cargo.', { sim: 'Excluir cargo' })) return;
       const { error } = await sb.rpc('excluir_cargo', { p_id: c.id }); recarregar(error && (/excluir_cargo/.test(error.message) ? { message: 'Rode o 30_funcoes_cargo_excluir.sql.' } : error)); });
-    box.querySelectorAll('[data-cgren]').forEach(b => b.onclick = async () => { const c = cargos.find(x => x.id === b.dataset.cgren), n = prompt('Novo nome do cargo:', c.nome); if (!n || n.trim().length < 2) return;
+    box.querySelectorAll('[data-cgren]').forEach(b => b.onclick = async () => { const c = cargos.find(x => x.id === b.dataset.cgren), n = await BS.perguntar('Mudar o nome do cargo', { l: 'Nome do cargo', v: c.nome, obr: 1, max: 60 }, { sim: 'Salvar nome', ic: 'badge' }); if (!n || n.trim().length < 2) return;
       recarregar((await sb.from('cargos').update({ nome: n.trim() }).eq('id', c.id)).error); });
     box.querySelectorAll('[data-cgat]').forEach(b => b.onclick = async () => { const c = cargos.find(x => x.id === b.dataset.cgat); recarregar((await sb.from('cargos').update({ ativo: !c.ativo }).eq('id', c.id)).error); });
-    box.querySelectorAll('[data-cgdel]').forEach(b => b.onclick = async () => { if (!confirm('Tirar esta pessoa do cargo?')) return;
-      recarregar((await sb.from('membro_cargos').delete().eq('cargo_id', b.dataset.cgdel).eq('membro_id', b.dataset.m)).error); });
-    box.querySelectorAll('[data-cgsel]').forEach(sel => sel.onchange = async () => { if (!sel.value) return;
+    box.querySelectorAll('[data-cgdel]').forEach(b => b.onclick = () => { const c = b.dataset.cgdel, m = b.dataset.m;
+      BS.desfazer({ css: BS.itemDe('.pill', 'data-cgdel', c, `[data-m="${m}"]`), txt: 'Pessoa tirada do cargo', plural: 'pessoas tiradas do cargo', apagar: () => sb.from('membro_cargos').delete().eq('cargo_id', c).eq('membro_id', m), depois: telaCargos }); });
+    box.querySelectorAll('[data-cgsel]').forEach(sel => sel.onchange = async () => { if (!sel.value) return; await BS.desfazerJa();
       recarregar((await sb.from('membro_cargos').insert({ cargo_id: sel.dataset.cgsel, membro_id: sel.value, igreja_id: eu.igreja_id })).error); });
   }
 
@@ -989,12 +988,12 @@
   async function telaEscala() {
     const box = $('escalaAdm'); if (!box) return;
     if (!escMes) { const h = new Date(); escMes = new Date(h.getFullYear(), h.getMonth(), 1); }
-    if (!box.innerHTML) box.innerHTML = '<h1>📋 Escala</h1><p class="mut">Carregando…</p>';
+    if (!box.innerHTML) box.innerHTML = BS.cab('calclock', 'Escala de serviço', '') + BS.esq('lista');
     const [dl, dd, pp] = await Promise.all([sb.rpc('dep_lista'), sb.rpc('esc_dados', { p_mes: isoMes(escMes) }), sb.rpc('esc_pessoas')]);
     if (!$('escalaAdm')) return;
     const er = dl.error || dd.error;
-    if (er) { box.innerHTML = `<h1>📋 Escala</h1><p class="erro">Não foi possível carregar: ${esc(er.message)}. Rode o 41_escalas.sql no Supabase.</p>`; return; }
-    if (!dd.data) { box.innerHTML = '<h1>📋 Escala</h1><p class="mut">Você não tem acesso à escala.</p>'; return; }
+    if (er) { box.innerHTML = `${BS.cab('calclock', 'Escala de serviço', '')}<p class="erro">Não foi possível carregar: ${esc(er.message)}. Rode o 41_escalas.sql no Supabase.</p>`; return; }
+    if (!dd.data) { box.innerHTML = BS.cab('calclock', 'Escala de serviço', '') + '<p class="mut">Você não tem acesso à escala.</p>'; return; }
     const deps = dl.data || [], D = dd.data, pessoas = pp.data || [], ativos = deps.filter(d => d.ativo);
     const geral = souAdmin || pode('departamentos');
     if (escDep === null) { const meus = ativos.filter(d => d.posso); escDep = !geral && meus.length === 1 ? meus[0].id : ''; }
@@ -1059,10 +1058,10 @@
         ${f.editar ? `<button class="btn peq" data-fxed="${f.id}">Editar</button><button class="btn peq" data-fxat="${f.id}">${f.ativo ? 'Pausar' : 'Ativar'}</button><button class="btn peq perigo" data-fxdel="${f.id}">Excluir</button>` : ''}</div>`).join('') : '<p class="mut" style="margin:0">Nenhum culto fixo cadastrado.</p>'}</div>`;
 
     const sub = (k, t) => `<button class="btn ${escSub === k ? 'pri' : ''}" data-esub="${k}">${t}</button>`;
-    box.innerHTML = `<h1>📋 Escala de serviço</h1><div class="linha-acoes" style="margin-bottom:12px">${sub('mes', 'Escala do mês')}${sub('deps', 'Departamentos')}${geral || D.fixos.length ? sub('fixos', 'Cultos fixos') : ''}</div>
+    box.innerHTML = `${BS.cab('calclock', 'Escala de serviço', 'Quem serve em cada culto', { ajuda: 'Monte a escala do mês por departamento. Cada pessoa recebe o aviso no celular e responde se pode servir.' })}<div class="pg-sub">${sub('mes', 'Escala do mês')}${sub('deps', 'Departamentos')}${geral || D.fixos.length ? sub('fixos', 'Cultos fixos') : ''}</div>
       ${escSub === 'deps' ? htmlDeps() : escSub === 'fixos' ? htmlFixos() : htmlMes()}`;
 
-    const recarregar = async (error, ok) => { if (error) return alert(error.message); if (ok) alertaRapido(ok); telaEscala(); };
+    const recarregar = async (error, ok) => { if (error) return BS.alerta(error.message); if (ok) alertaRapido(ok); telaEscala(); };
     const q = s => box.querySelectorAll(s);
     q('[data-esub]').forEach(b => b.onclick = () => { escSub = b.dataset.esub; telaEscala(); });
     // ---- escala do mês
@@ -1071,7 +1070,7 @@
     if ($('escGerar')) $('escGerar').onclick = async () => { $('escGerar').disabled = true; alTarefa('Gerando os cultos de ' + tit + '…'); const { data, error } = await sb.rpc('esc_gerar_mes', { p_mes: isoMes(escMes) }); alTarefa(); if ($('escGerar')) $('escGerar').disabled = false;
       recarregar(error, data ? `${data} culto(s) criado(s)` : 'Nenhum culto novo (já existem ou não há cultos fixos ativos)'); };
     if ($('escCopiar')) $('escCopiar').onclick = async () => { const ant = new Date(escMes.getFullYear(), escMes.getMonth() - 1, 1);
-      if (!confirm(`Copiar a escala de ${MESES_N[ant.getMonth()]} para ${tit}?\n\nOs cultos fixos de ${MESES_N[escMes.getMonth()]} são criados e cada pessoa vai para o mesmo culto na mesma semana (ex.: 2º domingo). Quem já está escalado continua. Todos recebem aviso para confirmar.`)) return;
+      if (!await BS.confirmar(`Copiar a escala de ${MESES_N[ant.getMonth()]} para ${tit}?`, { p: 'Cada pessoa vai para o mesmo culto na mesma semana, por exemplo o 2º domingo.', lista: [`Os cultos fixos de ${MESES_N[escMes.getMonth()]} são criados.`, 'Quem já está escalado continua.', 'Todos recebem aviso para confirmar.'], sim: 'Copiar escala', ic: 'calclock' })) return;
       $('escCopiar').disabled = true; alTarefa('Copiando a escala de ' + MESES_N[ant.getMonth()] + '…'); const { data, error } = await sb.rpc('esc_copiar_mes', { p_de: isoMes(ant), p_para: isoMes(escMes) }); alTarefa(); if ($('escCopiar')) $('escCopiar').disabled = false;
       recarregar(error, data ? `${data} escalação(ões) copiada(s)` : 'Nada para copiar do mês anterior'); };
     const formEvento = e => { const d = e ? new Date(e.inicio) : null, p2 = n => String(n).padStart(2, '0');
@@ -1081,24 +1080,24 @@
         ${e && D.itens.some(i => i.evento_id === e.id) ? '<p class="mut" style="margin:10px 0 0">Se mudar a data ou a hora, quem está escalado recebe aviso.</p>' : ''}`);
       $('fEv').onsubmit = async ev => { ev.preventDefault();
         const { error } = await sb.rpc('esc_evento_salvar', { p_id: e ? e.id : null, p_nome: $('evN').value.trim(), p_inicio: $('evD').value + 'T' + $('evH').value + ':00', p_unidade: $('evU') ? $('evU').value || null : null });
-        if (error) return alert(error.message); fecharModal(); recarregar(null, 'Culto salvo ✓'); }; };
+        if (error) return BS.alerta(error.message); fecharModal(); recarregar(null, 'Culto salvo ✓'); }; };
     if ($('escNovo')) $('escNovo').onclick = () => formEvento(null);
     q('[data-eved]').forEach(b => b.onclick = () => formEvento(D.eventos.find(e => e.id === b.dataset.eved)));
     q('[data-evdel]').forEach(b => b.onclick = async () => { const e = D.eventos.find(x => x.id === b.dataset.evdel), n = D.itens.filter(i => i.evento_id === e.id && i.status !== 'recusado').length;
-      if (!confirm(`Excluir "${e.nome}" (${diaTxt(e.inicio)}) da escala?${n ? `\n\n${n} pessoa(s) escalada(s) recebem aviso de que foi cancelado.` : ''}`)) return;
+      if (!await BS.excluir(`Excluir ${e.nome} da escala?`, diaTxt(e.inicio) + (n ? `. ${n === 1 ? '1 pessoa escalada recebe' : n + ' pessoas escaladas recebem'} aviso de que foi cancelado.` : ''), { sim: 'Excluir culto' })) return;
       recarregar((await sb.rpc('esc_evento_excluir', { p_id: e.id })).error); });
     q('.esc-add').forEach(sel => sel.onchange = async () => { if (!sel.value) return; sel.disabled = true;
       const { data, error } = await sb.rpc('esc_por', { p_evento: sel.dataset.ev, p_funcao: sel.dataset.fn, p_membro: sel.value });
-      if (error) { sel.disabled = false; sel.value = ''; return alert(error.message); }
+      if (error) { sel.disabled = false; sel.value = ''; return BS.alerta(error.message); }
       const av = [];
       if (data && data.indisponivel) av.push('Esta pessoa marcou que não pode servir nesta data.');
       if (data && (data.conflitos || []).length) av.push('Esta pessoa também está escalada em:\n' + data.conflitos.join('\n'));
-      if (av.length) alert('⚠️ Atenção:\n\n' + av.join('\n\n') + '\n\nA escala foi salva. Se for um problema, tire a pessoa.');
+      if (av.length) await BS.avisar('A pessoa foi escalada, mas confira', { lista: av, p: 'A escala foi salva. Se for um problema, tire a pessoa.' });
       recarregar(null, data && data.lotado ? 'Escalado ✓ (passou do número de vagas)' : 'Escalado ✓ · a pessoa recebe aviso para confirmar'); });
-    q('[data-itdel]').forEach(b => b.onclick = async () => { if (!confirm('Tirar esta pessoa da escala? Ela recebe aviso.')) return;
+    q('[data-itdel]').forEach(b => b.onclick = async () => { if (!await BS.excluir('Tirar esta pessoa da escala?', 'Ela recebe um aviso no celular.', { sim: 'Tirar da escala', ic: 'person' })) return;
       recarregar((await sb.rpc('esc_tirar', { p_item: b.dataset.itdel })).error); });
     // ---- departamentos
-    if ($('fDep')) $('fDep').onsubmit = async e => { e.preventDefault(); const n = $('dpN').value.trim(); if (n.length < 2) return alert('Digite o nome do departamento.');
+    if ($('fDep')) $('fDep').onsubmit = async e => { e.preventDefault(); const n = $('dpN').value.trim(); if (n.length < 2) return BS.alerta('Digite o nome do departamento.');
       const { error } = await sb.rpc('dep_salvar', { p_id: null, p_nome: n, p_unidade: $('dpU') ? $('dpU').value || null : null, p_responsavel: $('dpR').value || null, p_ativo: true });
       recarregar(error, 'Departamento criado ✓ · agora cadastre as funções e as pessoas'); };
     q('[data-dped]').forEach(b => b.onclick = () => { const d = deps.find(x => x.id === b.dataset.dped);
@@ -1109,24 +1108,23 @@
         <p class="mut" style="margin:10px 0 0">O responsável monta a escala só deste departamento. Ele recebe aviso.</p>`);
       $('fDepEd').onsubmit = async e => { e.preventDefault();
         const { error } = await sb.rpc('dep_salvar', { p_id: d.id, p_nome: $('deN').value.trim(), p_unidade: $('deU') ? $('deU').value || null : d.unidade_id, p_responsavel: $('deR').value || null, p_ativo: $('deA').checked });
-        if (error) return alert(error.message); fecharModal(); recarregar(null, 'Departamento salvo ✓'); }; });
+        if (error) return BS.alerta(error.message); fecharModal(); recarregar(null, 'Departamento salvo ✓'); }; });
     q('[data-dpdel]').forEach(b => b.onclick = async () => { const d = deps.find(x => x.id === b.dataset.dpdel);
-      if (!confirm(`Excluir o departamento "${d.nome}"?\n\nAs funções, as pessoas dele e todas as escalas dele (passadas e futuras) são apagadas. Se só quiser parar de usar, edite e desmarque "Ativo".`)) return;
+      if (!await BS.excluir(`Excluir o departamento ${d.nome}?`, 'Se só quiser parar de usar, edite e desmarque "Ativo".', { lista: ['As funções e as pessoas saem do departamento.', 'Todas as escalas dele são apagadas, as passadas e as futuras.'], sim: 'Excluir departamento' })) return;
       recarregar((await sb.rpc('dep_excluir', { p_id: d.id })).error, 'Departamento excluído'); });
     q('[data-fnadd]').forEach(f => f.onsubmit = async e => { e.preventDefault(); const n = f.n.value.trim(); if (!n) return;
       recarregar((await sb.rpc('dep_funcao_salvar', { p_id: null, p_dep: f.dataset.fnadd, p_nome: n, p_vagas: +f.v.value || 1 })).error); });
     q('[data-fned]').forEach(b => b.onclick = async () => { const d = deps.find(x => x.id === b.dataset.dep), f = d.funcoes.find(x => x.id === b.dataset.fned);
-      const n = prompt('Nome da função:', f.nome); if (n === null || !n.trim()) return;
-      const v = prompt('Quantas pessoas por culto? (1 a 20)', f.vagas); if (v === null) return;
+      const r = await BS.janela({ t: 'Editar função', ic: 'users', sim: 'Salvar função', campos: [{ l: 'Nome da função', v: f.nome, obr: 1, max: 60 }, { l: 'Pessoas por culto (1 a 20)', v: f.vagas, num: [1, 20] }] }); if (!r) return; const [n, v] = r;
       recarregar((await sb.rpc('dep_funcao_salvar', { p_id: f.id, p_dep: d.id, p_nome: n.trim(), p_vagas: +v || 1 })).error); });
-    q('[data-fndel]').forEach(b => b.onclick = async () => { if (!confirm('Excluir esta função? As escalas dela (passadas e futuras) são apagadas.')) return;
+    q('[data-fndel]').forEach(b => b.onclick = async () => { if (!await BS.excluir('Excluir esta função?', 'As escalas dela são apagadas, as passadas e as futuras.', { sim: 'Excluir função' })) return;
       recarregar((await sb.rpc('dep_funcao_excluir', { p_id: b.dataset.fndel })).error); });
     q('[data-dmadd]').forEach(sel => sel.onchange = async () => { if (!sel.value) return;
       recarregar((await sb.rpc('dep_membro', { p_dep: sel.dataset.dmadd, p_membro: sel.value, p_entrar: true })).error); });
-    q('[data-dmdel]').forEach(b => b.onclick = async () => { if (!confirm('Tirar esta pessoa do departamento? Ela sai também das escalas futuras dele.')) return;
+    q('[data-dmdel]').forEach(b => b.onclick = async () => { if (!await BS.excluir('Tirar esta pessoa do departamento?', 'Ela sai também das escalas futuras dele.', { sim: 'Tirar', ic: 'person' })) return;
       recarregar((await sb.rpc('dep_membro', { p_dep: b.dataset.dep, p_membro: b.dataset.dmdel, p_entrar: false })).error); });
     // ---- cultos fixos
-    if ($('fFixo')) $('fFixo').onsubmit = async e => { e.preventDefault(); const n = $('fxN').value.trim(); if (n.length < 2 || !$('fxH').value) return alert('Preencha o nome e a hora.');
+    if ($('fFixo')) $('fFixo').onsubmit = async e => { e.preventDefault(); const n = $('fxN').value.trim(); if (n.length < 2 || !$('fxH').value) return BS.alerta('Preencha o nome e a hora.');
       const { error } = await sb.rpc('esc_fixo_salvar', { p_id: null, p_nome: n, p_unidade: $('fxU') ? $('fxU').value || null : null, p_dia: +$('fxD').value, p_hora: $('fxH').value, p_ativo: true });
       recarregar(error, 'Culto fixo salvo ✓'); };
     const salvarFixo = (f, mud) => sb.rpc('esc_fixo_salvar', { p_id: f.id, p_nome: mud.nome ?? f.nome, p_unidade: mud.unidade !== undefined ? mud.unidade : f.unidade_id, p_dia: mud.dia ?? f.dia, p_hora: mud.hora ?? f.hora, p_ativo: mud.ativo ?? f.ativo });
@@ -1138,9 +1136,9 @@
         <p class="mut" style="margin:10px 0 0">Vale para os próximos meses gerados. Os cultos já criados não mudam (edite cada um na Escala do mês).</p>`);
       $('fFxEd').onsubmit = async e => { e.preventDefault();
         const { error } = await salvarFixo(f, { nome: $('feN').value.trim(), dia: +$('feD').value, hora: $('feH').value, unidade: $('feU') ? $('feU').value || null : f.unidade_id });
-        if (error) return alert(error.message); fecharModal(); recarregar(null, 'Culto fixo salvo ✓'); }; });
+        if (error) return BS.alerta(error.message); fecharModal(); recarregar(null, 'Culto fixo salvo ✓'); }; });
     q('[data-fxdel]').forEach(b => b.onclick = async () => { const f = D.fixos.find(x => x.id === b.dataset.fxdel);
-      if (!confirm(`Excluir o culto fixo "${f.nome}"? Os cultos já criados na escala continuam.`)) return;
+      if (!await BS.excluir(`Excluir o culto fixo ${f.nome}?`, 'Os cultos já criados na escala continuam.', { sim: 'Excluir culto fixo' })) return;
       recarregar((await sb.rpc('esc_fixo_excluir', { p_id: f.id })).error); });
   }
 
@@ -1152,11 +1150,11 @@
   const ORIG_CT = { kids: '🧸 Kids', estacionamento: '🚗 Estacionamento', lideranca: '🧭 Liderança', admin: '⛪ Administração' };
   async function telaCentral() {
     const box = $('centralAdm');
-    box.innerHTML = `<div class="central-topo"><div><h1 style="margin:0">📺 Central ao vivo</h1><p class="mut" style="margin:2px 0 0">Avisos do Kids, do estacionamento e da liderança chegam aqui na hora. Deixe esta tela aberta durante o culto.</p></div>
+    box.innerHTML = `<div class="central-topo"><div style="flex:1">${BS.cab('tv', 'Central ao vivo', 'Deixe esta tela aberta durante o culto', { ajuda: 'Avisos do Kids, do estacionamento e da liderança chegam aqui na hora.' })}</div>
       <div class="central-rel" id="ctRel"></div></div>
       <div class="linha-acoes" style="margin:10px 0"><button class="btn" id="ctSom">${centralSom ? '🔔 Som ligado' : '🔕 Som desligado'}</button><button class="btn" id="ctTela">⛶ Tela cheia</button>
         <form id="ctPlaca" class="linha-acoes" style="margin:0"><input id="ctPl" placeholder="Buscar placa (ABC1D23)" maxlength="8" style="width:13em;text-transform:uppercase"><button class="btn">🔎 Buscar</button></form></div>
-      <div id="ctPlRes"></div><div id="ctLista"><p class="mut">Carregando…</p></div>`;
+      <div id="ctPlRes"></div><div id="ctLista">${BS.esq('lista')}</div>`;
     const rel = () => { const e = $('ctRel'); if (e) e.textContent = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); }; rel(); clearInterval(centralRelogio); centralRelogio = setInterval(rel, 15000);
     $('ctSom').onclick = () => { centralSom = !centralSom; $('ctSom').textContent = centralSom ? '🔔 Som ligado' : '🔕 Som desligado'; if (centralSom) bip(); };
     $('ctTela').onclick = () => { const el = document.documentElement; document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen && el.requestFullscreen().catch(() => {}); };
@@ -1170,7 +1168,7 @@
       l.innerHTML = (data || []).map(x => `<article class="ct-aviso st-${x.status}"><div class="ct-cab"><span class="ct-org">${ORIG_CT[x.origem] || x.origem}</span><b>${esc(x.autor_rotulo)}</b> enviou · ${new Date(x.criado_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</div>
         <p class="ct-txt">${esc(x.texto)}</p>${x.placa ? `<p class="mut" style="margin:0">🚗 Placa <b>${esc(x.placa)}</b>${x.dono_avisado ? ' · dono avisado no app ✓' : ''} <a href="#" data-ctpl="${esc(x.placa)}">quem é?</a></p>` : ''}
         <div class="linha-acoes" style="margin-top:8px">${x.status === 'novo' ? `<button class="btn pri" data-cts="${x.id}" data-v="recebido">✓ Recebido</button>` : ''}${x.status !== 'resolvido' ? `<button class="btn" data-cts="${x.id}" data-v="resolvido">Resolvido</button>` : `<span class="mut">✓ Resolvido${x.status_por ? ' por ' + esc(x.status_por) : ''}</span>`}${x.status === 'recebido' ? `<span class="mut">Recebido${x.status_por ? ' por ' + esc(x.status_por) : ''}</span>` : ''}</div></article>`).join('') || '<p class="mut">Nenhum aviso nas últimas 24 horas.</p>';
-      l.querySelectorAll('[data-cts]').forEach(b => b.onclick = async () => { const { error: er } = await sb.rpc('central_status', { p_id: b.dataset.cts, p_status: b.dataset.v }); if (er) return alert(er.message); carregar(); });
+      l.querySelectorAll('[data-cts]').forEach(b => b.onclick = async () => { const { error: er } = await sb.rpc('central_status', { p_id: b.dataset.cts, p_status: b.dataset.v }); if (er) return BS.alerta(er.message); carregar(); });
       l.querySelectorAll('[data-ctpl]').forEach(a => a.onclick = ev => { ev.preventDefault(); $('ctPl').value = a.dataset.ctpl; mostrarPlaca(a.dataset.ctpl, $('ctPlRes'), true); window.scrollTo(0, 0); });
     };
     await carregar();
@@ -1190,7 +1188,7 @@
   // ---------- 🚗 Buscar placa (mídia e estacionamento) ----------
   function telaPlaca() {
     const box = $('placaAdm');
-    box.innerHTML = `<h1>🚗 Buscar placa</h1><p class="mut">Digite a placa para saber de quem é o carro.</p>
+    box.innerHTML = `${BS.cab('car', 'Buscar placa', 'Digite a placa para saber de quem é o carro')}
       <form id="plF" class="linha-acoes"><input id="plQ" placeholder="ABC1D23" maxlength="8" style="flex:1;text-transform:uppercase" required><button class="btn pri">Buscar</button></form><div id="plRes"></div>`;
     $('plF').onsubmit = e => { e.preventDefault(); mostrarPlaca($('plQ').value.replace(/[^a-z0-9]/gi, '').toUpperCase(), $('plRes')); };
     $('plQ').focus();
@@ -1198,8 +1196,8 @@
   // ---------- 🧸 Painel do Kids (Líder do Kids e admin): indicadores, presença por culto e cuidados ----------
   async function telaKids(id, emb) {
     const box = $(id); if (!box) return;
-    const tit = emb ? '<h2 class="kd-tit">🧸 Ministério Infantil</h2>' : '<h1>🧸 Ministério Infantil</h1>';
-    box.innerHTML = tit + '<p class="mut">Carregando…</p>';
+    const tit = emb ? '<h2 class="kd-tit">🧸 Ministério Infantil</h2>' : BS.cab('baby', 'Ministério Infantil', '');
+    box.innerHTML = tit + BS.esq('lista');
     const hj = hojeISO();
     const [cri, tur, ses] = await Promise.all([dSeg(BS.todos(() => sb.from('criancas').select('id,nome,nascimento,alergias,restricoes,medicamentos,atencao,ativo').eq('ativo', true).order('id'))),
       dSeg(sb.from('infantil_turmas').select('id,nome,ativo').eq('ativo', true)), dSeg(sb.from('infantil_sessoes').select('*').lte('data', hj).order('data', { ascending: false }).order('hora', { ascending: false }).limit(8))]);
@@ -1217,7 +1215,7 @@
     const mes = new Date().getMonth() + 1, anis = cri.filter(c => c.nascimento && +c.nascimento.slice(5, 7) === mes).sort((a, b) => a.nascimento.slice(8) - b.nascimento.slice(8));
     const turUlt = {}; noUlt.filter(veio).forEach(x => { const k = nomeT(x.turma_id); (turUlt[k] ||= [0, 0]); turUlt[k][0]++; if (x.status === 'presente') turUlt[k][1]++; });
     const ac = (t, attr, pri) => `<button type="button" class="btn ${pri ? 'pri' : ''}" ${attr}>${t}</button>`;
-    box.innerHTML = `${emb ? tit : `<h1 style="margin-bottom:2px">🧸 Ministério Infantil</h1><p class="mut" style="margin-top:0">${souAdmin ? 'Visão do administrador' : 'Líder do Kids'}${nomeIgreja ? ' · ' + esc(nomeIgreja) : ''}</p>`}
+    box.innerHTML = `${emb ? tit : BS.cab('baby', 'Ministério Infantil', (souAdmin ? 'Visão do administrador' : 'Líder do Kids') + (nomeIgreja ? ' · ' + esc(nomeIgreja) : ''))}
       <div class="dsh-qa" style="margin:10px 0 14px">${ac('📷 Leitor de QR', 'data-aba="sala"', 1)}${ac('🧒 Crianças, turmas e cronograma', 'data-aba="infantil"')}${podeAvisar() ? ac('🚨 Chamar responsável', 'data-aba="avisar"') : ''}</div>
       <div class="kd-kpis">
         <div class="card"><b>${cri.length}</b>crianças cadastradas</div>
@@ -1242,15 +1240,15 @@
     const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     const { data: ss, error } = await sb.from('infantil_sessoes').select('*').gte('data', ymd(new Date(Date.now() - 864e5))).lte('data', ymd(new Date(Date.now() + 864e5))).order('data').order('hora');
     if (!$('salaAdm')) return;
-    if (error) { box.innerHTML = `<h1>🧸 Sala do Kids</h1><p class="erro">${esc(error.message)}</p>`; return; }
+    if (error) { box.innerHTML = `${BS.cab('baby', 'Sala do Kids', '')}<p class="erro">${esc(error.message)}</p>`; return; }
     if (!salaSessao && ss.length === 1) salaSessao = ss[0].id;
     const s = ss.find(x => x.id === salaSessao);
-    if (!s) { box.innerHTML = `<h1>🧸 Sala do Kids</h1><p class="mut">Escolha o culto:</p><div class="lista">${ss.map(x => `<button class="item" data-ses="${x.id}" style="width:100%;text-align:left"><span style="flex:1"><b>${esc(x.titulo)}</b><br><span class="mut">${new Date(x.data + 'T12:00').toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric' })} · ${String(x.hora).slice(0, 5)}${unTx(x)}</span></span>›</button>`).join('') || `<p class="mut">Nenhum culto do Infantil hoje.${pode('infantil') ? ' Cadastre em Infantil → Cronograma.' : ''}</p>`}</div>`;
+    if (!s) { box.innerHTML = `${BS.cab('baby', 'Sala do Kids', 'Escolha o culto')}<div class="lista">${ss.map(x => `<button class="item" data-ses="${x.id}" style="width:100%;text-align:left"><span style="flex:1"><b>${esc(x.titulo)}</b><br><span class="mut">${new Date(x.data + 'T12:00').toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric' })} · ${String(x.hora).slice(0, 5)}${unTx(x)}</span></span>›</button>`).join('') || `<p class="mut">Nenhum culto do Infantil hoje.${pode('infantil') ? ' Cadastre em Infantil → Cronograma.' : ''}</p>`}</div>`;
       box.querySelectorAll('[data-ses]').forEach(b => b.onclick = () => { salaSessao = b.dataset.ses; telaSala(); }); return; }
     const { data: lst } = await sb.rpc('infantil_lista', { p_sessao: s.id });
     if (!$('salaAdm')) return;
     const lista = lst || [], pres = lista.filter(x => x.status === 'presente'), res = lista.filter(x => x.status === 'reservado');
-    box.innerHTML = `<h1 style="margin-bottom:4px">🧸 ${esc(s.titulo)}</h1><p class="mut" style="margin-top:0">${String(s.hora).slice(0, 5)} · ${pres.length} na sala · ${lista.filter(x => x.status === 'saiu').length} já saíram</p>
+    box.innerHTML = `${BS.cab('baby', esc(s.titulo), `${String(s.hora).slice(0, 5)} · ${pres.length} na sala · ${lista.filter(x => x.status === 'saiu').length} já saíram`)}
       <div class="linha-acoes"><button class="btn pri" id="slLer">📷 Ler QR Code</button><button class="btn" id="slTroca">Trocar culto</button></div>
       <div id="slCam" style="margin-top:10px"></div>
       <form id="slCod" class="linha-acoes" style="margin-top:8px"><input id="slTxt" placeholder="ou digite o código (4 letras)" maxlength="40" style="flex:1;text-transform:uppercase"><button class="btn">OK</button></form>
@@ -1262,7 +1260,7 @@
     $('slCod').onsubmit = e => { e.preventDefault(); abrir($('slTxt').value.trim().toUpperCase()); };
     $('slLer').onclick = async () => {
       if (salaParar) { salaParar(); salaParar = null; $('slLer').textContent = '📷 Ler QR Code'; return; }
-      try { salaParar = await BS.lerQR($('slCam'), cod => abrir(cod)); $('slLer').textContent = '⏹ Fechar câmera'; } catch (err) { alert(err.message || 'Não foi possível abrir a câmera.'); }
+      try { salaParar = await BS.lerQR($('slCam'), cod => abrir(cod)); $('slLer').textContent = '⏹ Fechar câmera'; } catch (err) { BS.alerta(err.message || 'Não foi possível abrir a câmera.'); }
     };
     async function abrir(cod) {
       if (!cod) return;
@@ -1278,9 +1276,9 @@
         ${(x.autorizados || []).length ? `<p style="margin:4px 0 0"><b>Também podem buscar:</b> ${x.autorizados.map(a => esc(a.nome) + (a.parentesco ? ' (' + esc(a.parentesco) + ')' : '')).join(', ')}</p>` : ''}
         <div class="linha-acoes" style="margin-top:12px">${x.status === 'reservado' ? '<button class="btn pri" id="slEnt">✅ Confirmar entrada</button>' : ''}${x.status === 'presente' ? '<button class="btn pri" id="slSai">👋 Confirmar saída</button><button class="btn" id="slCh">🚨 Chamar responsável</button>' : ''}</div><p class="erro" id="slErro"></p></div>`;
       if ($('slEnt')) $('slEnt').onclick = async () => { const { error: e2 } = await sb.rpc('infantil_entrada', { p_checkin: x.checkin_id, p_turma: x.turma_id || null }); if (e2) return ($('slErro').textContent = e2.message); telaSala(); };
-      if ($('slSai')) $('slSai').onclick = async () => { const com = prompt('Quem veio buscar?', ((x.responsaveis || [])[0] || {}).nome || ''); if (com === null) return;
+      if ($('slSai')) $('slSai').onclick = async () => { const com = await BS.perguntar('Quem veio buscar?', { l: 'Nome de quem buscou', v: ((x.responsaveis || [])[0] || {}).nome || '', max: 120 }, { sim: 'Registrar saída', ic: 'baby' }); if (com === null) return;
         const { error: e2 } = await sb.rpc('infantil_saida', { p_checkin: x.checkin_id, p_com: com }); if (e2) return ($('slErro').textContent = e2.message); telaSala(); };
-      if ($('slCh')) $('slCh').onclick = async () => { const m = prompt('Mensagem para os responsáveis (opcional):', 'Por favor, venha até a sala.'); if (m === null) return;
+      if ($('slCh')) $('slCh').onclick = async () => { const m = await BS.perguntar('Chamar os responsáveis', { l: 'Mensagem (opcional)', v: 'Por favor, venha até a sala.', max: 200 }, { sim: 'Chamar agora', ic: 'bell' }); if (m === null) return;
         const { error: e2 } = await sb.rpc('infantil_chamar', { p_checkin: x.checkin_id, p_msg: m }); $('slErro').textContent = e2 ? e2.message : '';
         if (!e2) alertaRapido('Os responsáveis foram avisados no celular ✓'); };
     }
@@ -1292,9 +1290,9 @@
     const [o, a] = await Promise.all([sb.rpc('minhas_origens_central'), sb.rpc('minhas_assinaturas')]);
     if (o.error) { box.innerHTML = `<p class="erro">${/minhas_origens/.test(o.error.message) ? 'Rode o 29_central.sql.' : esc(o.error.message)}</p>`; return; }
     const origens = o.data || [], ass = (a.data || []).map(x => x.rotulo);
-    if (!origens.length) { box.innerHTML = '<h1>🚨 Avisar a mídia</h1><p class="mut">Você ainda não tem uma função que manda avisos (Kids, Estacionamento ou liderança). Peça ao administrador.</p>'; return; }
+    if (!origens.length) { box.innerHTML = BS.cab('siren', 'Avisar a mídia', '') + '<p class="mut">Você ainda não tem uma função que manda avisos (Kids, Estacionamento ou liderança). Peça ao administrador.</p>'; return; }
     const RAP = { kids: ['Chamar o responsável de ', 'Precisamos de mais um ajudante na sala', 'Criança chorando, chamar os pais de '], estacionamento: ['Farol aceso no carro placa ', 'Carro bloqueando a saída, placa ', 'Porta ou vidro aberto no carro placa '], lideranca: ['Chamar o pastor à frente', 'Precisamos de obreiros na entrada'], admin: ['Atenção: ', 'Projetar o aviso: '] };
-    box.innerHTML = `<h1>🚨 Avisar a mídia</h1><p class="mut">O aviso aparece na hora na tela da mídia, com o seu nome e função.</p>
+    box.innerHTML = `${BS.cab('siren', 'Avisar a mídia', 'Aparece na hora na tela da mídia, com o seu nome')}
       <form class="card" id="fAv"><div class="grade"><div><label for="avO">De onde</label><select id="avO">${origens.map(x => `<option value="${x.origem}">${esc(x.rotulo)}</option>`).join('')}</select></div>
         <div><label for="avA">Assinar como</label><select id="avA"><option value="">Nome do lugar + ${esc(eu.nome.split(' ')[0])}</option>${ass.map(r => `<option>${esc(r)}</option>`).join('')}<option data-k="1">Tia</option><option data-k="1">Tio</option></select></div></div>
         <div class="linha-acoes" id="avRap" style="margin:8px 0"></div>
@@ -1302,7 +1300,7 @@
         <div id="avPlBox"><label for="avP">Placa do carro <span class="mut">(se for de carro)</span></label><div class="linha-acoes"><input id="avP" maxlength="8" placeholder="ABC1D23" style="width:10em;text-transform:uppercase"><button type="button" class="btn" id="avPB">🔎 Quem é?</button></div>
           <div id="avPRes"></div><label class="perm"><input type="checkbox" id="avDono" checked><span>Avisar também o dono do carro no app</span></label></div>
         <p class="erro" id="avErro"></p><button class="btn pri" style="width:100%">🚨 Enviar para a mídia</button></form>
-      <h2>Meus avisos de hoje</h2><div id="avMeus"><p class="mut">Carregando…</p></div>`;
+      <h2>Meus avisos de hoje</h2><div id="avMeus">${BS.esq('mini')}</div>`;
     const ajusta = () => { const v = $('avO').value;
       $('avRap').innerHTML = (RAP[v] || []).map(t => `<button type="button" class="btn peq" data-rap="${esc(t)}">${esc(t.trim())}${/ $/.test(t) ? '…' : ''}</button>`).join('');
       $('avRap').querySelectorAll('[data-rap]').forEach(b => b.onclick = () => { $('avT').value = b.dataset.rap; $('avT').focus(); });
@@ -1345,7 +1343,7 @@
     const { data, error } = await sb.from('agenda').select('*').order('criado_em');
     if (error) { box.innerHTML = `<p class="erro">Não foi possível carregar: ${esc(error.message)}. Rode o arquivo supabase/20_unidades.sql.</p>`; return; }
     const lista = data || [], ed = agEdit && lista.find(a => a.id === agEdit), unica = ed ? !!ed.data : false, hoje = hojeISO();
-    box.innerHTML = `<h1>Agenda</h1><p class="mut">Cultos e programações aparecem no app. Um mesmo culto pode ter vários dias e horários. Com o lembrete ligado, os membros recebem o aviso no celular antes de cada horário. Depois da data de fim, sai do app sozinho.</p>
+    box.innerHTML = `${BS.cab('cal', 'Agenda', 'Cultos e programações que aparecem no app', { ajuda: 'Cultos e programações aparecem no app. Um mesmo culto pode ter vários dias e horários. Com o lembrete ligado, os membros recebem o aviso no celular antes de cada horário. Depois da data de fim, sai do app sozinho.' })}
       <form class="card" id="fAg" ${ed ? 'style="border-color:var(--az)"' : ''}>${ed ? '<b>✏️ Editando</b>' : ''}<div class="grade"><div><label for="agT">Nome</label><input id="agT" maxlength="120" required placeholder="Ex.: Culto da família" value="${esc(ed ? ed.titulo : '')}"></div><div><label for="agL">Local</label><input id="agL" maxlength="160" placeholder="Ex.: Templo sede" value="${esc(ed ? ed.local : '')}"></div>${selUnid('agU', ed ? ed.unidade_id : '', true)}</div>
         <div class="grade"><div><label for="agR">Repetição</label><select id="agR"><option value="s">Toda semana</option><option value="u" ${unica ? 'selected' : ''}>Uma vez só</option></select></div>
           <div><label for="agLm">Lembrete no celular</label><select id="agLm"><option value="">Sem lembrete</option>${Object.entries(LEMB).map(([k, t]) => `<option value="${k}" ${(ed ? String(ed.lembrete_min) === k : k === '60') ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
@@ -1375,8 +1373,9 @@
       alertaRapido(ed ? 'Agenda atualizada ✓' : 'Adicionado ✓'); agEdit = null; telaAgenda();
     };
     box.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => { agEdit = b.dataset.ed; telaAgenda(); window.scrollTo(0, 0); });
-    box.querySelectorAll('[data-on]').forEach(b => b.onclick = async () => { const { error: er } = await sb.from('agenda').update({ ativo: b.dataset.v === '1' }).eq('id', b.dataset.on); if (er) return alert(er.message); telaAgenda(); });
-    box.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { if (!confirm('Excluir da agenda?')) return; const { error: er } = await sb.from('agenda').delete().eq('id', b.dataset.del); if (er) return alert(er.message); telaAgenda(); });
+    box.querySelectorAll('[data-on]').forEach(b => b.onclick = async () => { const { error: er } = await sb.from('agenda').update({ ativo: b.dataset.v === '1' }).eq('id', b.dataset.on); if (er) return BS.alerta(er.message); telaAgenda(); });
+    box.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { const id = b.dataset.del; if (agEdit === id) { agEdit = null; await telaAgenda(); }
+      BS.desfazer({ css: BS.itemDe('.item', 'data-del', id), txt: 'Excluído da agenda', plural: 'excluídos da agenda', apagar: () => sb.from('agenda').delete().eq('id', id), depois: telaAgenda }); });
   }
 
   // ---------- 🙏 Pedidos de oração (permissão "oracao") ----------
@@ -1385,20 +1384,20 @@
     const { data, error } = await sb.from('pedidos_oracao').select('*').order('criado_em', { ascending: false }).limit(200);
     if (error) { box.innerHTML = `<p class="erro">Não foi possível carregar: ${esc(error.message)}. Rode o arquivo supabase/14_comunicacao.sql.</p>`; return; }
     const st = { pendente: '<span class="pill pend">novo</span>', publicado: '<span class="pill ok">no mural</span>', oculto: '<span class="pill">oculto</span>', respondido: '<span class="pill ok">🙌 respondido</span>' };
-    box.innerHTML = `<h1>Pedidos de oração</h1><p class="mut">Pedidos <b>privados</b> ficam só com quem cuida da oração. Os pedidos para o <b>mural</b> só aparecem para a igreja depois que você publica. Use ✏️ para tirar algum detalhe pessoal antes de publicar.</p>
+    box.innerHTML = `${BS.cab('heart', 'Pedidos de oração', 'O mural só mostra o que você publica', { ajuda: 'Pedidos privados ficam só com quem cuida da oração. Os pedidos para o mural só aparecem para a igreja depois que você publica. Use Editar para tirar algum detalhe pessoal antes de publicar.' })}
       <div class="lista">${(data || []).map(p => `<div class="item" style="cursor:default;align-items:flex-start"><span style="flex:1"><b>${p.anonimo ? 'Anônimo' : esc(p.nome)}</b> ${p.privado ? '<span class="pill">🔒 privado</span>' : '<span class="pill">mural</span>'} ${st[p.status] || ''}<br><span class="mut">${esc(dataHora(p.criado_em))} · 🙏 ${p.orando} orando</span><br><span style="white-space:pre-wrap">${esc(p.texto)}</span>${p.resposta ? `<br><span class="mut">🙌 ${esc(p.resposta)}</span>` : ''}</span>
         <span class="linha-acoes" style="flex-direction:column">${!p.privado && p.status !== 'publicado' ? `<button class="btn peq pri" data-st="${p.id}" data-v="publicado">Publicar</button>` : ''}${p.status === 'publicado' ? `<button class="btn peq" data-st="${p.id}" data-v="oculto">Ocultar</button>` : ''}
         ${p.status !== 'respondido' ? `<button class="btn peq" data-resp="${p.id}">🙌 Respondido</button>` : ''}<button class="btn peq" data-ed="${p.id}">✏️ Editar</button><button class="btn peq" data-del="${p.id}">Apagar</button></span></div>`).join('') || '<p class="mut">Nenhum pedido ainda.</p>'}</div>`;
-    const upd = async (id, v) => { const { error: er } = await sb.from('pedidos_oracao').update(v).eq('id', id); if (er) return alert(er.message); telaOracao(); };
+    const upd = async (id, v) => { const { error: er } = await sb.from('pedidos_oracao').update(v).eq('id', id); if (er) return BS.alerta(er.message); telaOracao(); };
     box.querySelectorAll('[data-st]').forEach(b => b.onclick = () => upd(b.dataset.st, { status: b.dataset.v }));
-    box.querySelectorAll('[data-resp]').forEach(b => b.onclick = () => { const t = prompt('Como Deus respondeu? (opcional, aparece junto do pedido)'); if (t === null) return; upd(b.dataset.resp, { status: 'respondido', resposta: t.trim().slice(0, 1500) }); });
+    box.querySelectorAll('[data-resp]').forEach(b => b.onclick = async () => { const t = await BS.perguntar('Como Deus respondeu?', { l: 'Aparece junto do pedido (opcional)', area: 1, max: 1500 }, { sim: 'Marcar como respondido', ic: 'praise' }); if (t === null) return; upd(b.dataset.resp, { status: 'respondido', resposta: t.trim().slice(0, 1500) }); });
     box.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => { const p = data.find(x => x.id === b.dataset.ed);
       abrirModal(`<h2 style="margin-top:0">✏️ Pedido de oração</h2><label for="poT">Pedido</label><textarea id="poT" maxlength="2000" style="min-height:120px">${esc(p.texto)}</textarea>
         <label for="poR">Resposta (opcional)</label><textarea id="poR" maxlength="1500" style="min-height:60px">${esc(p.resposta || '')}</textarea>
         <p class="erro" id="poErro"></p><div class="linha-acoes"><button class="btn pri" id="poSalvar">Salvar</button><button class="btn" data-fechar>Cancelar</button></div>`);
       $('poSalvar').onclick = async () => { const { error: er } = await sb.from('pedidos_oracao').update({ texto: $('poT').value.trim(), resposta: $('poR').value.trim() }).eq('id', p.id);
         if (er) return ($('poErro').textContent = er.message); fecharModal(); telaOracao(); }; });
-    box.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { if (!confirm('Apagar este pedido?')) return; const { error: er } = await sb.from('pedidos_oracao').delete().eq('id', b.dataset.del); if (er) return alert(er.message); telaOracao(); });
+    box.querySelectorAll('[data-del]').forEach(b => b.onclick = () => BS.desfazer({ css: BS.itemDe('.item', 'data-del', b.dataset.del), txt: 'Pedido apagado', plural: 'pedidos apagados', apagar: () => sb.from('pedidos_oracao').delete().eq('id', b.dataset.del), depois: telaOracao }));
   }
 
   // ---------- ✨ Testemunhos (permissão "testemunhos") ----------
@@ -1407,17 +1406,17 @@
     const { data, error } = await sb.from('testemunhos').select('*').order('criado_em', { ascending: false }).limit(200);
     if (error) { box.innerHTML = `<p class="erro">Não foi possível carregar: ${esc(error.message)}. Rode o arquivo supabase/14_comunicacao.sql.</p>`; return; }
     const st = { pendente: '<span class="pill pend">aguardando</span>', publicado: '<span class="pill ok">publicado</span>', recusado: '<span class="pill">não publicado</span>' };
-    box.innerHTML = `<h1>Testemunhos</h1><p class="mut">Os membros enviam pelo app. Só aparecem para a igreja depois que você publica. Use ✏️ para corrigir o texto.</p>
+    box.innerHTML = `${BS.cab('sparkles', 'Testemunhos', 'Só aparecem depois que você publica', { ajuda: 'Os membros enviam pelo app. Só aparecem para a igreja depois que você publica. Use Editar para corrigir o texto.' })}
       <div class="lista">${(data || []).map(t => `<div class="item" style="cursor:default;align-items:flex-start"><span style="flex:1"><b>${esc(t.titulo)}</b> ${st[t.status]}<br><span class="mut">${esc(t.nome)} · ${esc(dataHora(t.criado_em))}</span><br><span style="white-space:pre-wrap">${esc(t.texto)}</span></span>
         <span class="linha-acoes" style="flex-direction:column">${t.status !== 'publicado' ? `<button class="btn peq pri" data-st="${t.id}" data-v="publicado">Publicar</button>` : `<button class="btn peq" data-st="${t.id}" data-v="recusado">Tirar do ar</button>`}${t.status === 'pendente' ? `<button class="btn peq" data-st="${t.id}" data-v="recusado">Não publicar</button>` : ''}<button class="btn peq" data-ed="${t.id}">✏️ Editar</button><button class="btn peq" data-del="${t.id}">Apagar</button></span></div>`).join('') || '<p class="mut">Nenhum testemunho ainda.</p>'}</div>`;
     box.querySelectorAll('[data-st]').forEach(b => b.onclick = async () => { const v = b.dataset.v;
-      const { error: er } = await sb.from('testemunhos').update({ status: v, publicado_em: v === 'publicado' ? new Date().toISOString() : null }).eq('id', b.dataset.st); if (er) return alert(er.message); telaTestemunhos(); });
+      const { error: er } = await sb.from('testemunhos').update({ status: v, publicado_em: v === 'publicado' ? new Date().toISOString() : null }).eq('id', b.dataset.st); if (er) return BS.alerta(er.message); telaTestemunhos(); });
     box.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => { const t = data.find(x => x.id === b.dataset.ed);
       abrirModal(`<h2 style="margin-top:0">✏️ Testemunho</h2><label for="teT">Título</label><input id="teT" maxlength="120" value="${esc(t.titulo)}"><label for="teX">Texto</label><textarea id="teX" maxlength="4000" style="min-height:160px">${esc(t.texto)}</textarea>
         <p class="erro" id="teErro"></p><div class="linha-acoes"><button class="btn pri" id="teSalvar">Salvar</button><button class="btn" data-fechar>Cancelar</button></div>`);
       $('teSalvar').onclick = async () => { const { error: er } = await sb.from('testemunhos').update({ titulo: $('teT').value.trim(), texto: $('teX').value.trim() }).eq('id', t.id);
         if (er) return ($('teErro').textContent = /check|between/.test(er.message) ? 'Título com 2 a 120 letras e texto com pelo menos 10.' : er.message); fecharModal(); telaTestemunhos(); }; });
-    box.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { if (!confirm('Apagar este testemunho?')) return; const { error: er } = await sb.from('testemunhos').delete().eq('id', b.dataset.del); if (er) return alert(er.message); telaTestemunhos(); });
+    box.querySelectorAll('[data-del]').forEach(b => b.onclick = () => BS.desfazer({ css: BS.itemDe('.item', 'data-del', b.dataset.del), txt: 'Testemunho apagado', plural: 'testemunhos apagados', apagar: () => sb.from('testemunhos').delete().eq('id', b.dataset.del), depois: telaTestemunhos }));
   }
 
   // ---------- 🏠 Células: admin / permissão "celulas" veem todas; o líder vê as suas ----------
@@ -1482,7 +1481,7 @@
         : `<p class="mut">${pode('celulas') ? 'Nenhuma célula cadastrada ainda.' : 'Você ainda não é líder de uma célula. O administrador cadastra as células e define o líder.'}</p>`}
         ${pode('celulas') ? formCel(null) : ''}`;
     }
-    box.innerHTML = `<h1>Células</h1>${corpo}`;
+    box.innerHTML = `${BS.cab('home', 'Células', cels.length === 1 ? '1 célula' : cels.length + ' células')}${corpo}`;
     box.querySelectorAll('[data-cel]').forEach(b => b.onclick = () => { celSel = b.dataset.cel; telaCelulas(); window.scrollTo(0, 0); });
     if ($('ceVolta')) $('ceVolta').onclick = () => { celSel = null; telaCelulas(); };
     if ($('ceCanc')) $('ceCanc').onclick = () => { celSel = null; telaCelulas(); };
@@ -1491,9 +1490,9 @@
     box.querySelectorAll('[data-vcad]').forEach(b => b.onclick = () => { const v = visitC[+b.dataset.vcad]; if (v) adicionarMembro({ celula: c.id, tel: v.tel || '', semTel: !v.tel, nome: v.nome || '', depois: telaCelulas }); });
     box.querySelectorAll('[data-foto]').forEach(el => BS.urlArquivo(el.dataset.foto).then(u => { if (u) el.style.backgroundImage = `url("${u}")`; }));
     box.querySelectorAll('[data-tirar]').forEach(b => b.onclick = async () => {
-      if (!confirm('Retirar esta pessoa da célula? O cadastro continua na igreja.')) return;
+      if (!await BS.excluir('Retirar esta pessoa da célula?', 'O cadastro continua na igreja.', { sim: 'Retirar', ic: 'person' })) return;
       const { error } = await sb.rpc('celula_definir_membro', { p_membro: b.dataset.tirar, p_celula: null });
-      if (error) return alert(error.message); alertaRapido('Retirado da célula ✓'); telaCelulas();
+      if (error) return BS.alerta(error.message); alertaRapido('Retirado da célula ✓'); telaCelulas();
     });
     hzLigar('ceHs');
     box.querySelectorAll('[data-encd]').forEach(b => b.onclick = () => editarEncontroCel(c, resumo(c).mem, encs.find(e => e.celula_id === c.id && e.data === b.dataset.encd)));
@@ -1505,13 +1504,13 @@
         hora: hs.length ? hs[0].h : null, inicio: $('ceI').value || null, fim: $('ceF').value || null, lembrete_min: +$('ceLm').value || null, estudo_slug: $('ceS').value || null };
       if (pode('celulas')) { dados.lider_id = $('ceL').value || null; if ($('ceU') && $('ceU').value) dados.unidade_id = $('ceU').value; }
       const novoLider = dados.lider_id && dados.lider_id !== (c && c.lider_id) && (pessoas.find(p => p.id === dados.lider_id) || {}).papel === 'membro';
-      if (novoLider && !confirm(`${(pessoas.find(p => p.id === dados.lider_id) || {}).nome} passa a ser LÍDER e ganha a Área do líder. Confirmar?`)) return;
+      if (novoLider && !await BS.confirmar(`Colocar ${(pessoas.find(p => p.id === dados.lider_id) || {}).nome} como líder?`, { p: 'A pessoa ganha o perfil Líder e a Área do líder.', sim: 'Colocar como líder', ic: 'compass' })) return;
       const r = c ? await sb.from('celulas').update(dados).eq('id', c.id) : await sb.from('celulas').insert({ ...dados, igreja_id: eu.igreja_id });
       if (r.error) { $('ceErro').textContent = /horarios|inicio|unidade/.test(r.error.message) ? 'Rode o arquivo supabase/20_unidades.sql no Supabase.' : r.error.message; return; }
       if (novoLider) await carregarMembros(); alertaRapido('Célula salva ✓'); telaCelulas();
     });
-    if ($('ceDel')) $('ceDel').onclick = async () => { if (!confirm('Excluir esta célula? Os membros continuam cadastrados, só saem da célula.')) return;
-      const { error } = await sb.from('celulas').delete().eq('id', c.id); if (error) return alert(error.message); celSel = null; telaCelulas(); };
+    if ($('ceDel')) $('ceDel').onclick = async () => { if (!await BS.excluir('Excluir esta célula?', 'Os membros continuam cadastrados, só saem da célula.', { sim: 'Excluir célula' })) return;
+      const { error } = await sb.from('celulas').delete().eq('id', c.id); if (error) return BS.alerta(error.message); celSel = null; telaCelulas(); };
   }
 
   function editarEncontroCel(c, mem, e) {
@@ -1577,7 +1576,7 @@
           <div class="linha-acoes" style="margin-top:8px"><button class="btn pri">${ed ? 'Salvar alterações' : 'Salvar encontro'}</button>${ed ? '<button type="button" class="btn" id="deCanc">Cancelar</button>' : ''}</div></form>` : ''}
         ${encs.map((e, i) => `<div class="item" style="cursor:default;align-items:flex-start"><span class="dot">${encs.length - i}</span><span style="flex:1"><b>${new Date(e.data + 'T12:00').toLocaleDateString('pt-BR', { day: 'numeric', month: 'short', year: 'numeric' })}${e.tema ? ' · ' + esc(e.tema) : ''}</b>${e.combinado ? `<br>✅ ${esc(e.combinado)}` : ''}${notas.get(e.id) ? `<br><span class="mut">🔒 ${esc(notas.get(e.id))}</span>` : ''}${lksDisc.filter(l => l.origem_id === e.id).map(l => `<br><a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">🔗 ${esc(l.titulo)}</a>`).join('')}</span>${meu ? `<button class="btn peq" data-ede="${e.id}" aria-label="Editar encontro">✏️</button><button class="btn peq" data-dele="${e.id}" aria-label="Apagar encontro">✕</button>` : ''}</div>`).join('') || '<p class="mut">Nenhum encontro registrado.</p>'}</section>`;
     }
-    box.innerHTML = `<h1>Discipulado 1 a 1</h1><p class="mut">Cada discipulador acompanha seus discípulos. O discípulo vê no app o discipulador, os horários e os combinados. A anotação 🔒 privada só quem escreveu vê.</p>
+    box.innerHTML = `${BS.cab('disc', 'Discipulado 1 a 1', 'Encontros, horários e combinados', { ajuda: 'Cada discipulador acompanha seus discípulos. O discípulo vê no app o discipulador, os horários e os combinados. A anotação 🔒 privada só quem escreveu vê.' })}
       ${det}
       <div class="lista">${lista.map(x => `<div class="item" style="cursor:default"><span style="flex:1"><b>${esc(x.discipulo)}</b> ${ST[x.status]}<br><span class="mut">com ${esc(x.discipulador)} · ${x.encontros}${x.total_encontros ? ' de ' + x.total_encontros : ''} encontro(s)${x.ultimo ? ' · último ' + quando(x.ultimo + 'T12:00') : ''}${x.ate ? ' · até ' + dataBR(x.ate) : ''}</span><br><span class="mut" style="font-size:13px">📅 ${esc(agendaTxt(x))}</span></span>
         ${x.discipulo_tel ? `<a class="btn zap peq" target="_blank" rel="noopener" href="${esc(zap(x.discipulo_tel, `Oi, ${x.discipulo.split(' ')[0]}! Vamos marcar nosso próximo encontro? 🙏 ${eu.nome.split(' ')[0]}`))}">WhatsApp</a>` : ''}
@@ -1592,21 +1591,22 @@
     if ($('dcEdit')) $('dcEdit').onclick = () => editarDiscipulado(d, nomes);
     if ($('deCanc')) $('deCanc').onclick = () => { encEdit = null; telaDiscipulado(); };
     box.querySelectorAll('[data-ede]').forEach(b => b.onclick = () => { encEdit = b.dataset.ede; telaDiscipulado(); });
-    box.querySelectorAll('[data-st]').forEach(b => b.onclick = async () => { const { error } = await sb.from('discipulados').update({ status: b.dataset.v }).eq('id', b.dataset.st); if (error) return alert(error.message); telaDiscipulado(); });
-    box.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { if (!confirm('Excluir este discipulado e todos os encontros?')) return; const { error } = await sb.from('discipulados').delete().eq('id', b.dataset.del); if (error) return alert(error.message); discAberto = null; telaDiscipulado(); });
-    box.querySelectorAll('[data-dele]').forEach(b => b.onclick = async () => { if (!confirm('Apagar este encontro?')) return; await sb.from('discipulado_encontros').delete().eq('id', b.dataset.dele); encEdit = null; telaDiscipulado(); });
+    box.querySelectorAll('[data-st]').forEach(b => b.onclick = async () => { const { error } = await sb.from('discipulados').update({ status: b.dataset.v }).eq('id', b.dataset.st); if (error) return BS.alerta(error.message); telaDiscipulado(); });
+    box.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { if (!await BS.excluir('Excluir este discipulado?', 'Todos os encontros dele são apagados junto.', { sim: 'Excluir discipulado' })) return; const { error } = await sb.from('discipulados').delete().eq('id', b.dataset.del); if (error) return BS.alerta(error.message); discAberto = null; telaDiscipulado(); });
+    box.querySelectorAll('[data-dele]').forEach(b => b.onclick = async () => { const id = b.dataset.dele; if (encEdit === id) { encEdit = null; await telaDiscipulado(); }
+      BS.desfazer({ css: BS.itemDe('.item', 'data-dele', id), txt: 'Encontro apagado', plural: 'encontros apagados', apagar: () => sb.from('discipulado_encontros').delete().eq('id', id), depois: telaDiscipulado }); });
     $('fDisc').onsubmit = async e => { e.preventDefault();
       const { data: novo, error } = await sb.from('discipulados').insert({ igreja_id: eu.igreja_id, discipulador_id: $('dcA') ? $('dcA').value : eu.id, discipulo_id: $('dcB').value, estudo: $('dcE').value || null }).select('id').single();
       if (error) { $('dcErro').textContent = /um_ativo|duplicate/.test(error.message) ? 'Esta pessoa já tem um discipulado ativo.' : error.message; return; }
       alertaRapido('Discipulado criado ✓'); discAberto = novo.id; await telaDiscipulado(); const n = (await sb.rpc('painel_discipulados')).data || []; editarDiscipulado(n.find(x => x.id === novo.id), nomes); };
     BS.ligarLinks('deLk');
     if ($('fDcEnc')) $('fDcEnc').onsubmit = async e => { e.preventDefault();
-      let lks; try { lks = BS.lerLinks('deLk'); } catch (err) { return alert(err.message); }
+      let lks; try { lks = BS.lerLinks('deLk'); } catch (err) { return BS.alerta(err.message); }
       const dados = { data: $('deD').value, tema: $('deT').value.trim(), combinado: $('deC').value.trim() }, nota = $('deN').value.trim();
       let id = encEdit;
-      if (id) { const { error } = await sb.from('discipulado_encontros').update(dados).eq('id', id); if (error) return alert(error.message); }
-      else { const { data: enc, error } = await sb.from('discipulado_encontros').insert({ ...dados, discipulado_id: discAberto, igreja_id: eu.igreja_id }).select('id').single(); if (error) return alert(error.message); id = enc.id; }
-      const eL = await BS.salvarLinks(lks, { igreja_id: eu.igreja_id, origem: 'discipulado', origem_id: id, discipulado_id: discAberto }); if (eL) alert('Os links não foram salvos: ' + eL.message);
+      if (id) { const { error } = await sb.from('discipulado_encontros').update(dados).eq('id', id); if (error) return BS.alerta(error.message); }
+      else { const { data: enc, error } = await sb.from('discipulado_encontros').insert({ ...dados, discipulado_id: discAberto, igreja_id: eu.igreja_id }).select('id').single(); if (error) return BS.alerta(error.message); id = enc.id; }
+      const eL = await BS.salvarLinks(lks, { igreja_id: eu.igreja_id, origem: 'discipulado', origem_id: id, discipulado_id: discAberto }); if (eL) BS.alerta('Os links não foram salvos: ' + eL.message);
       const tinha = notas.has(id);
       if (nota) { const { data: { session } } = await sb.auth.getSession(); await sb.from('discipulado_notas').upsert({ encontro_id: id, autor_user: session.user.id, texto: nota }, { onConflict: 'encontro_id' }); }
       else if (tinha) await sb.from('discipulado_notas').delete().eq('encontro_id', id);
@@ -1642,7 +1642,7 @@
     const TIPO = { manual: 'marcada por um líder', acesso: 'automática: primeiro acesso', celula: 'automática: entrou numa célula', discipulado: 'automática: tem discipulador', estudo: 'automática: começou a estudar' };
     const pessoas = []; linhas.forEach(l => { let p = pessoas.find(x => x.id === l.membro_id); if (!p) pessoas.push(p = { id: l.membro_id, nome: l.nome, tel: l.telefone, criado: l.criado_em, et: [] }); p.et.push(l); });
     const vis = pessoas.filter(p => integTodos || p.et.some(e => !e.feito));
-    box.innerHTML = `<h1>Integração</h1><p class="mut">Os primeiros passos de quem chega na igreja. As etapas automáticas se marcam sozinhas; as outras, o líder ou o discipulador marca.</p>
+    box.innerHTML = `${BS.cab('sprout', 'Integração', 'Os primeiros passos de quem chega', { ajuda: 'Os primeiros passos de quem chega na igreja. As etapas automáticas se marcam sozinhas; as outras, o líder ou o discipulador marca.' })}
       ${!etapas.length ? (pode('discipulado') ? '<div class="card"><p>Nenhuma etapa cadastrada.</p><button class="btn pri" id="igPadrao">Usar etapas padrão</button></div>' : '<p class="mut">O administrador ainda não definiu as etapas.</p>') : `
       <label style="display:flex;gap:8px;align-items:center;font-weight:400;margin:8px 0"><input type="checkbox" id="igTodos" ${integTodos ? 'checked' : ''} style="width:20px;height:20px"> Mostrar também quem já completou</label>
       <div class="lista">${vis.map(p => { const ok = p.et.filter(e => e.feito).length; return `<div class="item" style="cursor:default;align-items:flex-start;flex-wrap:wrap"><span style="flex:1;min-width:200px"><b>${esc(p.nome)}</b> <span class="mut">${ok} de ${p.et.length}</span><div class="barra" style="margin:6px 0"><i style="width:${ok / p.et.length * 100}%"></i></div>
@@ -1651,15 +1651,15 @@
       ${pode('discipulado') && etapas.length ? `<details class="card" style="margin-top:14px"><summary><b>⚙️ Etapas da integração</b></summary>
         ${etapas.map(e => `<div class="item" style="cursor:default"><span class="dot">${e.ordem}</span><span style="flex:1"><b>${esc(e.titulo)}</b>${e.ativo ? '' : ' <span class="pill">desligada</span>'}<br><span class="mut">${esc(TIPO[e.tipo])}${e.descricao ? ' · ' + esc(e.descricao) : ''}</span></span><button class="btn peq" data-on="${e.id}" data-v="${e.ativo ? 0 : 1}">${e.ativo ? 'Desligar' : 'Ligar'}</button><button class="btn peq" data-x="${e.id}">Excluir</button></div>`).join('')}
         <form id="fEt" class="grade" style="margin-top:10px"><input id="etT" maxlength="100" placeholder="Nova etapa, ex.: Curso de membros" required><input id="etD" maxlength="400" placeholder="Explicação (opcional)"><button class="btn">Adicionar</button></form></details>` : ''}`;
-    if ($('igPadrao')) $('igPadrao').onclick = async () => { const { error } = await sb.rpc('integracao_padrao'); if (error) return alert(error.message); telaIntegracao(); };
+    if ($('igPadrao')) $('igPadrao').onclick = async () => { const { error } = await sb.rpc('integracao_padrao'); if (error) return BS.alerta(error.message); telaIntegracao(); };
     if ($('igTodos')) $('igTodos').onchange = () => { integTodos = $('igTodos').checked; telaIntegracao(); };
     box.querySelectorAll('[data-et]').forEach(b => b.onclick = async () => {
       const r = b.dataset.f === '1' ? await sb.from('integracao_feitas').delete().eq('etapa_id', b.dataset.et).eq('membro_id', b.dataset.m)
         : await sb.from('integracao_feitas').insert({ etapa_id: b.dataset.et, membro_id: b.dataset.m, igreja_id: eu.igreja_id, marcado_por: eu.id });
-      if (r.error) return alert(r.error.message); telaIntegracao(); });
+      if (r.error) return BS.alerta(r.error.message); telaIntegracao(); });
     box.querySelectorAll('[data-on]').forEach(b => b.onclick = async () => { await sb.from('integracao_etapas').update({ ativo: b.dataset.v === '1' }).eq('id', b.dataset.on); telaIntegracao(); });
-    box.querySelectorAll('[data-x]').forEach(b => b.onclick = async () => { if (!confirm('Excluir esta etapa?')) return; await sb.from('integracao_etapas').delete().eq('id', b.dataset.x); telaIntegracao(); });
-    if ($('fEt')) $('fEt').onsubmit = async e => { e.preventDefault(); const { error } = await sb.from('integracao_etapas').insert({ igreja_id: eu.igreja_id, ordem: etapas.length + 1, titulo: $('etT').value.trim(), descricao: $('etD').value.trim() }); if (error) return alert(error.message); telaIntegracao(); };
+    box.querySelectorAll('[data-x]').forEach(b => b.onclick = async () => { if (!await BS.excluir('Excluir esta etapa?', 'Ela sai da integração de todas as pessoas.', { sim: 'Excluir etapa' })) return; await sb.from('integracao_etapas').delete().eq('id', b.dataset.x); telaIntegracao(); });
+    if ($('fEt')) $('fEt').onsubmit = async e => { e.preventDefault(); const { error } = await sb.from('integracao_etapas').insert({ igreja_id: eu.igreja_id, ordem: etapas.length + 1, titulo: $('etT').value.trim(), descricao: $('etD').value.trim() }); if (error) return BS.alerta(error.message); telaIntegracao(); };
   }
 
   // lê o acesso efetivo (SQL 35: meu_acesso). Sem o SQL 35, cai no jeito antigo (papel + permissoes).
@@ -1725,7 +1725,7 @@
   }
   async function carregarMembros() {
     const { data, error } = await BS.todos(() => sb.rpc('painel_admin').order('nome').order('membro_id'));
-    if (error) { alert('Erro ao carregar membros: ' + error.message); return; }
+    if (error) { BS.alerta('Erro ao carregar membros: ' + error.message); return; }
     membros = data || [];
     if (souAdmin) { const { data: pf, error: ep } = await BS.todos(() => sb.from('membros').select('id,perfis').order('id')); if (!ep) { const mp = new Map((pf || []).map(x => [x.id, x.perfis])); membros.forEach(r => { r.perfis = mp.get(r.membro_id) || []; }); } }
   }
@@ -1783,9 +1783,9 @@
     const box = $('acompAdm'); if (!box) return;
     if (!acD || recarregar) {
       if (recarregar) acCache.clear();
-      if (!box.children.length) { if (acD) acPintar(); else box.innerHTML = '<p class="mut">Carregando…</p>'; }
+      if (!box.children.length) { if (acD) acPintar(); else box.innerHTML = BS.esq('lista'); }
       const { data, error } = await sb.rpc('acomp_lista'); if (!$('acompAdm')) return;
-      if (error) { box.innerHTML = `<h1>🧭 Acompanhamento</h1><p class="erro">${/acomp_lista/.test(error.message) ? 'Rode o arquivo supabase/46_acompanhamento.sql no Supabase.' : esc(error.message)}</p>`; return; }
+      if (error) { box.innerHTML = `${BS.cab('compass', 'Acompanhamento', '')}<p class="erro">${/acomp_lista/.test(error.message) ? 'Rode o arquivo supabase/46_acompanhamento.sql no Supabase.' : esc(error.message)}</p>`; return; }
       acD = data; acD.pessoas.forEach(p => { p.c = acCalc(p); });
     }
     if (acSel && !acD.pessoas.some(p => p.id === acSel)) acSel = null;
@@ -1801,7 +1801,7 @@
     const k = [['rd', base.filter(p => p.c.nv !== 'ok').length, 'precisam de atenção', 'aten'], ['at', base.filter(p => p.c.semC > 30).length, 'sem contato há 30+ dias', 'contato'],
       ['ok', presM === null ? '—' : presM + '%', 'presença nas últimas 4 semanas', 'todos'], ['', base.filter(p => p.c.niv !== null && p.c.niv <= 30).length, 'aniversários nos próximos 30 dias', 'niver']];
     const fils = Object.entries(AC_FIL).filter(([key]) => key !== 'retomar' || base.some(p => p.c.ret));
-    box.innerHTML = `<div class="ac-top"><h1>🧭 Acompanhamento</h1><p class="mut">${base.length} ${base.length === 1 ? 'pessoa' : 'pessoas'} sob o seu cuidado · quem mais precisa aparece primeiro</p></div>
+    box.innerHTML = `<div class="ac-top">${BS.cab('compass', 'Acompanhamento', `${base.length} ${base.length === 1 ? 'pessoa' : 'pessoas'} sob o seu cuidado · quem mais precisa aparece primeiro`)}</div>
       <div class="ac-kpis">${k.map(([c, v, t, f]) => `<button type="button" class="ac-kpi ${c} ${acFil === f && f !== 'todos' ? 'on' : ''}" data-acf="${f}"><b>${v}</b><small>${t}</small></button>`).join('')}</div>
       <div class="ac-lay"><aside class="ac-lista card">
         ${acD.amplo && lids.length ? `<select id="acLid" aria-label="Líder"><option value="">Todos os líderes</option>${lids.map(([id, n]) => `<option value="${id}" ${acLid === id ? 'selected' : ''}>${esc(n)}</option>`).join('')}<option value="-" ${acLid === '-' ? 'selected' : ''}>Sem líder</option></select>` : ''}
@@ -1822,7 +1822,7 @@
     if (!acSel) { el.innerHTML = '<div class="ac-vazio">Escolha uma pessoa para ver o acompanhamento.</div>'; return; }
     const p = acD.pessoas.find(x => x.id === acSel); if (!p) return;
     let F = acCache.get(acSel);
-    if (!F) { el.innerHTML = '<p class="mut ac-vazio">Carregando…</p>';
+    if (!F) { el.innerHTML = BS.esq('mini');
       const { data, error } = await sb.rpc('acomp_ficha', { p_membro: acSel });
       if (error) { el.innerHTML = `<p class="erro" style="padding:16px">${esc(error.message)}</p>`; return; }
       F = data; acCache.set(acSel, F); if (acSel !== p.id || !$('acFicha')) return; }
@@ -1891,13 +1891,14 @@
     const depois = async () => { acCache.delete(p.id); acPre = null; acEdit = null; await telaAcomp(true); };
     if ($('acNCanc')) $('acNCanc').onclick = () => { acEdit = null; acFicha(); };
     el.querySelectorAll('[data-acned]').forEach(b => b.onclick = () => { acEdit = b.dataset.acned; acPre = null; acFicha(); });
-    el.querySelectorAll('[data-acndel]').forEach(b => b.onclick = async () => { if (!confirm('Excluir esta anotação?')) return;
-      const { error } = await sb.rpc('acomp_nota_excluir', { p_id: b.dataset.acndel }); if (error) return alert(error.message); alertaRapido('Anotação excluída'); depois(); });
+    el.querySelectorAll('[data-acndel]').forEach(b => b.onclick = () => { const id = b.dataset.acndel; if (acEdit === id) { acEdit = null; acFicha(); }
+      BS.desfazer({ css: BS.itemDe('#acFicha li', 'data-acndel', id), txt: 'Anotação excluída', plural: 'anotações excluídas', depois,
+        apagar: async () => { const r = await sb.rpc('acomp_nota_excluir', { p_id: id }); if (!r.error) acCache.delete(p.id); return r; } }); });
     $('acNF').onsubmit = async ev => { ev.preventDefault(); const bt = ev.target.querySelector('button.pri'), t = $('acTx').value.trim(); if (!t) return $('acTx').focus();
       const d = +$('acRet').value, ret = d ? (() => { const x = new Date(); x.setDate(x.getDate() + d); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); })() : null;
       bt.disabled = true;
       const { error } = await sb.rpc('acomp_nota_salvar', { p_id: acEdit, p_membro: p.id, p_texto: t, p_tipo: tipo, p_retomar: ret });
-      if (error) { bt.disabled = false; return alert('Não foi possível salvar: ' + error.message); }
+      if (error) { bt.disabled = false; return BS.alerta('Não foi possível salvar: ' + error.message); }
       alertaRapido(ret ? 'Anotação salva · lembrete em ' + acDM(ret) : 'Anotação salva'); depois(); };
   }
 
@@ -1940,6 +1941,8 @@
     app.querySelectorAll('[data-voltar]').forEach(b => b.onclick = () => { if (history.state && history.state.gAba) history.back(); else irAba('inicio', true); });
   }
 
+  document.addEventListener('click', e => { if (!e.target.closest('[data-pgv]')) return; if (history.state && history.state.gAba) history.back(); else irAba('inicio', true); }); // 1.75 · voltar do cabeçalho padrão
+
   const podeCentral = () => souAdmin || funcoes.has('midia');
   const podeAvisar = () => souAdmin || PF.has('lider') || funcoes.has('kids') || funcoes.has('estacionamento') || funcoes.has('midia') || perms.has('infantil');
   const podeSala = () => !recursosOff.includes('infantil') && (souAdmin || perms.has('infantil') || funcoes.has('kids'));
@@ -1952,7 +1955,7 @@
   async function abrirFin() {
     const box = $('finAdm');
     if (!window.GID_FIN) {
-      box.innerHTML = '<p class="mut">Carregando o Financeiro…</p>';
+      box.innerHTML = BS.esq('cartoes');
       try { await (finArq ||= (async () => { if (!window.GID_FOLHA) await baixarJs('folha.js'); if (!window.GID_REL) await baixarJs('relatorios.js'); await baixarJs('financeiro.js'); if (!window.GID_FIN) throw new Error('financeiro.js'); })()); }
       catch (e) { finArq = null; if (box.isConnected) { box.innerHTML = '<p class="erro">Não foi possível carregar o Financeiro. Confira a internet.</p><button type="button" class="btn pri" id="finDeNovo">Tentar de novo</button>'; $('finDeNovo').onclick = abrirFin; } return; }
       if (!box.isConnected) return; // saiu da tela enquanto baixava
@@ -2005,7 +2008,7 @@
     const pend = membros.length - ativos;
     const par = membros.filter(parado).length;
     app.innerHTML = abas() + `
-      <h1>Olá, ${esc(eu.nome.split(' ')[0])}</h1>${!souAdmin && !perms.has('membros') ? '<p class="mut">Aqui estão as pessoas que estão sob o seu cuidado. O administrador define quem é liderado por quem.</p>' : ''}
+      ${BS.cab('users', souAdmin || perms.has('membros') ? 'Membros' : 'Meus liderados', souAdmin || perms.has('membros') ? 'Cadastro, convites e perfis' : 'As pessoas que estão sob o seu cuidado')}
       <div class="resumo">
         <div class="card"><b>${membros.length}</b>membros</div>
         <div class="card"><b>${ativos}</b>ativos</div>
@@ -2100,20 +2103,20 @@
     ['Parabéns', 'Parabéns, {nome}! 🎉 Você está firme no estudo da Palavra. Que Deus continue falando ao seu coração! {igreja}']
   ];
   async function restaurarModelos() {
-    if (!confirm('Trocar as mensagens prontas pelas mensagens padrão (com o nome da igreja)? As mensagens atuais serão apagadas.')) return;
+    if (!await BS.excluir('Trocar as mensagens prontas pelas mensagens padrão?', 'As mensagens atuais são apagadas e entram as padrão, com o nome da igreja.', { sim: 'Trocar mensagens', ic: 'msg' })) return;
     const { error: e1 } = await sb.from('mensagens_modelo').delete().eq('igreja_id', eu.igreja_id).eq('tipo', 'geral');
-    if (e1) return alert(e1.message);
+    if (e1) return BS.alerta(e1.message);
     const { error } = await sb.from('mensagens_modelo').insert(MODELOS_PADRAO.map(([titulo, texto], i) => ({ igreja_id: eu.igreja_id, titulo, texto, ordem: i + 1, tipo: 'geral' })));
-    if (error) return alert(error.message);
+    if (error) return BS.alerta(error.message);
     await carregarModelos(); render(); alertaRapido('Mensagens atualizadas ✓');
   }
 
   async function restaurarAniv() {
-    if (!confirm('Trocar as mensagens de aniversário pelas 10 mensagens padrão (com versículos)? As mensagens de aniversário atuais serão apagadas.')) return;
+    if (!await BS.excluir('Trocar as mensagens de aniversário pelas 10 padrão?', 'As mensagens de aniversário atuais são apagadas.', { sim: 'Trocar mensagens', ic: 'cake' })) return;
     const { error: e1 } = await sb.from('mensagens_modelo').delete().eq('igreja_id', eu.igreja_id).eq('tipo', 'aniversario');
-    if (e1) return alert(/tipo/.test(e1.message) ? 'Rode o arquivo supabase/19_lideranca.sql.' : e1.message);
+    if (e1) return BS.alerta(/tipo/.test(e1.message) ? 'Rode o arquivo supabase/19_lideranca.sql.' : e1.message);
     const { error } = await sb.from('mensagens_modelo').insert(ANIV_PADRAO.map(([titulo, texto], i) => ({ igreja_id: eu.igreja_id, titulo, texto, ordem: 100 + i, tipo: 'aniversario' })));
-    if (error) return alert(error.message);
+    if (error) return BS.alerta(error.message);
     await carregarModelos(); listaModelos(); alertaRapido('Mensagens de aniversário prontas ✓');
   }
   function textoModelo(mod, r) {
@@ -2142,7 +2145,7 @@
     }
     if (tipo === 'novolink') {
       const { error } = await sb.rpc('gerar_novo_convite', { p_membro: r.membro_id });
-      if (error) return alert(error.message);
+      if (error) return BS.alerta(error.message);
       await carregarMembros(); tabela(); alertaRapido('Novo link gerado. O link anterior não funciona mais.');
     }
     if (tipo === 'senha') {
@@ -2274,7 +2277,7 @@
         }
         if ($('eUni') && !novaCel && $('eUni').value !== r.unidade_id) upd.unidade_id = $('eUni').value;
         if (!r.ativado) { const v = $('eTel').value.trim(), t = telefoneLimpo(v); if (v && !t) return ($('eErro').textContent = 'Telefone inválido. Use DDD + número, ou deixe em branco.'); if (t !== (r.telefone || null)) upd.telefone = t; }
-        if (mudouCel && r.celula_id && novaCel && !confirm(`${r.nome.split(' ')[0]} está na ${r.celula_nome || 'outra célula'}. Mover para a nova célula?`)) return;
+        if (mudouCel && r.celula_id && novaCel && !await BS.confirmar(`Mover ${r.nome.split(' ')[0]} para a nova célula?`, { p: `Hoje está na ${r.celula_nome || 'outra célula'}.`, sim: 'Mover', ic: 'users' })) return;
         const { error } = await sb.from('membros').update(upd).eq('id', r.membro_id);
         if (error) return ($('eErro').textContent = /duplicate|unique/i.test(error.message) ? 'Este telefone já está cadastrado.' : error.message);
         if ($('eCargos')) { const quer = new Set([...document.querySelectorAll('#eCargos input:checked')].map(x => x.value)), tem = new Set(cargosDe(r.membro_id).map(c => c.id));
@@ -2290,7 +2293,7 @@
         <div class="linha-acoes"><button class="btn pri" id="rSim">Remover</button><button class="btn" data-fechar>Cancelar</button></div>`);
       $('rSim').onclick = async () => {
         const { error } = await sb.from('membros').delete().eq('id', r.membro_id);
-        if (error) return alert(error.message);
+        if (error) return BS.alerta(error.message);
         fecharModal(); await carregarMembros(); render();
       };
     }
@@ -2423,12 +2426,7 @@
     if (o.pessoa) { if (podeAcomp()) { acSel = o.pessoa; acAba = 'geral'; acD = null; return irAba('acomp', aba === 'acomp'); } return irAba('membros'); }
     if (o.aba) irAba(o.aba);
   }
-  function dshAviso(t, desf) {
-    let el = $('dshAviso'); if (!el) { el = document.createElement('div'); el.id = 'dshAviso'; el.className = 'dsh-aviso'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
-    el.innerHTML = esc(t) + (desf ? ' <button type="button">Desfazer</button>' : '');
-    if (desf) el.querySelector('button').onclick = () => { el.classList.remove('on'); desf(); };
-    el.classList.add('on'); clearTimeout(dshAviso.h); dshAviso.h = setTimeout(() => el.classList.remove('on'), 4500);
-  }
+  function dshAviso(t, desf) { BS.aviso(t, desf ? { bt: 'Desfazer', fn: desf } : {}); }
   // ---- busca global (Ctrl+K): pessoas, telas do menu e ações
   let cmdL = [], cmdI = 0;
   function cmdItens() {
@@ -2644,7 +2642,7 @@
       <div class="al-sg">${[['aberto', 'Abertos'], ['adiado', 'Adiados'], ['feito', 'Concluídos']].map(([k, t]) => `<button type="button" class="${alAba === k ? 'on' : ''}" data-alseg="${k}" aria-pressed="${alAba === k}">${t}${Q[k].length ? ' · ' + Q[k].length : ''}</button>`).join('')}</div>
       ${ms.length > 1 ? `<div class="al-fl">${['todos', ...ms].map(m => `<button type="button" class="${alFil === m ? 'on' : ''}" data-alfil="${m}" aria-pressed="${alFil === m}">${m === 'todos' ? 'Todos' : AL_MOD[m]} ${m === 'todos' ? L0.length : L0.filter(x => mo(x) === m).length}</button>`).join('')}</div>` : ''}
       ${ct ? `<div class="al-fx">${alIc('belloff', 1)}<span>Modo culto ${ct}.${alGuard ? ` ${alGuard} aviso${alGuard > 1 ? 's' : ''} guardado${alGuard > 1 ? 's' : ''}.` : ''}</span><button type="button" data-alct="0">Desligar</button></div>` : ''}
-      <div class="al-ls">${!dshAL && alAba === 'aberto' ? '<p class="mut">Carregando…</p>' : !L.length ? `<div class="dsh-emdia"><b>${alIc('check', 1)}</b><strong>${vz[0]}</strong><br>${vz[1]}</div>`
+      <div class="al-ls">${!dshAL && alAba === 'aberto' ? BS.esq('lista') : !L.length ? `<div class="dsh-emdia"><b>${alIc('check', 1)}</b><strong>${vz[0]}</strong><br>${vz[1]}</div>`
         : alAba === 'feito' ? L.map(log).join('') : alAba === 'adiado' ? L.map(a => alItem(a, s, 'adiado')).join('')
         : G.map(([k, t, l]) => `<div class="al-gr">${t}${l.filter(a => !a.trava).length > 1 ? `<button type="button" data-algrp="${k}">Concluir todos</button>` : ''}</div>${l.map(a => alItem(a, s)).join('')}`).join('')}</div>
       <div class="al-rd"><span>Problemas urgentes só saem quando resolvidos</span><span class="al-tc"><kbd>Alt</kbd> + <kbd>N</kbd></span></div>`;
@@ -2696,10 +2694,10 @@
       if (op === 'disc' && !alNomes && pode('discipulado')) { const d = await dSeg(BS.todos(() => sb.rpc('membros_nomes'))); if (d) alNomes = d.filter(n => n.papel !== 'membro'); }
       alSub = { a: a.id, k: p.k, op }; alMenu = null; alCentral(); const f = $('alCp') || $('alCen').querySelector('[name=alSb]'); if (f) { f.focus(); f.scrollIntoView({ block: 'nearest' }); } return;
     }
-    if (op === 'rec' && !confirm(`Recusar a entrada de ${p.n} na célula?`)) return;
+    if (op === 'rec' && !await BS.excluir(`Recusar a entrada de ${p.n} na célula?`, '', { sim: 'Recusar', ic: 'person' })) return;
     const bs = $('alCen').querySelectorAll(`[data-alk="${CSS.escape(p.k)}"]`); bs.forEach(b => b.disabled = true);
     const { error } = await (op === 'apr' || op === 'rec' ? sb.rpc('responder_vinculo', { p_id: p.k, p_aceitar: op === 'apr' }) : sb.rpc('central_status', { p_id: p.k, p_status: op === 'res' ? 'resolvido' : 'recebido' }));
-    if (error) { bs.forEach(b => b.disabled = false); return alert(error.message); }
+    if (error) { bs.forEach(b => b.disabled = false); return BS.alerta(error.message); }
     if (op === 'apr') carregarMembros();
     alPronto(a, p, { apr: 'Entrada na célula aprovada', rec: 'Pedido recusado', res: 'Responsável avisado', rcb: 'Aviso recebido' }[op], true);
   }
@@ -2728,7 +2726,7 @@
       const { data, error } = await sb.rpc('esc_por', { p_evento: p.ev, p_funcao: p.fn, p_membro: r.value }); if (error) return er(error.message);
       const av = []; if (data && data.indisponivel) av.push(nome + ' marcou que não pode servir nesta data.'); if (data && (data.conflitos || []).length) av.push(nome + ' também está na escala em:\n' + data.conflitos.join('\n'));
       alPronto(a, p, nome + ' na escala, esperando confirmar', true); if (aba === 'escala') telaEscala();
-      if (av.length) alert('Atenção:\n\n' + av.join('\n\n') + '\n\nA escala foi salva. Se for um problema, troque a pessoa na tela Escala.');
+      if (av.length) await BS.avisar('A pessoa foi escalada, mas confira', { lista: av, p: 'A escala foi salva. Se for um problema, troque a pessoa na tela Escala.' });
     }
   }
   function alClique(e) {
@@ -3138,7 +3136,7 @@
   async function telaInicioKids() {
     const box = $('inicioAdm');
     dshExtraEl = null;
-    box.innerHTML = '<div id="dashIni"><p class="mut">Carregando…</p></div>';
+    box.innerHTML = '<div id="dashIni">' + BS.esq('cartoes') + '</div>';
     montarDash($('dashIni'));
   }
   const diasAte = (d, m) => { const h = new Date(); h.setHours(0, 0, 0, 0); const bis = y => y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0);
@@ -3161,7 +3159,7 @@
       && !(cR.data || []).some(c => c.lider_id === r.membro_id) && !membros.some(x => x.lider_id === r.membro_id)) : [];
     const ST = { pendente: '<span class="pill pend">aguardando</span>', aceito: '<span class="pill ok">aceito</span>', recusado: '<span class="pill parado">recusado</span>', cancelado: '<span class="pill">cancelado</span>' };
     // 1.58: estes cartões vão para a aba "Pessoas" do Início (dshExtraEl)
-    box.innerHTML = `<div id="dashIni"><p class="mut">Carregando o painel…</p></div><div id="dshExtra" class="dsh-extra" hidden>
+    box.innerHTML = `<div id="dashIni">${BS.esq('cartoes')}</div><div id="dshExtra" class="dsh-extra" hidden>
       <section class="card"><div class="linha-acoes" style="justify-content:space-between"><h2 style="margin:0">🎂 Aniversariantes</h2>
         <div class="linha-acoes">${[['hoje', 'Hoje'], ['semana', 'Esta semana'], ['mes', 'Este mês']].map(([k, t]) => `<button class="btn peq ${aniPer === k ? 'pri' : ''}" data-per="${k}">${t}</button>`).join('')}</div></div>
         ${lista.length ? `<div class="lista" style="margin-top:10px">${lista.map(a => `<div class="item" style="cursor:default"><span class="mini-foto" ${a.foto ? `data-foto="${esc(a.foto)}"` : ''}></span><span style="flex:1"><b>${esc(a.nome)}</b>${a.parabenizado ? ' <span class="pill ok">✔ parabenizado</span>' : ''}<br><span class="mut">${quandoAniv(a)}${a.idade ? ' · faz ' + a.idade + ' anos' : ''}${a.celula ? ' · ' + esc(a.celula) : ''}</span></span>
@@ -3186,7 +3184,7 @@
       const z = box.querySelector(`[data-parab="${a.membro_id}"]`); z.href = zap(a.telefone, textoAniv(a, idxAniv(a))); alertaRapido('Mensagem trocada: ' + modelosAniv()[idxAniv(a) % modelosAniv().length].titulo); });
     const parabensApp = async (id, soApp) => { const a = anis.find(x => x.membro_id === id);
       const r = a.tem_app ? await sb.rpc('enviar_mensagem_app', { p_membro: id, p_tipo: 'aniversario', p_texto: textoAniv(a, idxAniv(a)) }) : { data: 'sem_app' };
-      if (r.error) { if (soApp) alert(r.error.message); await sb.rpc('marcar_parabens', { p_membro: id }); }
+      if (r.error) { if (soApp) BS.alerta(r.error.message); await sb.rpc('marcar_parabens', { p_membro: id }); }
       else if (r.data === 'sem_app') await sb.rpc('marcar_parabens', { p_membro: id });
       else if (soApp) alertaRapido('Parabéns enviado pelo app ✓');
       setTimeout(telaInicio, soApp ? 300 : 1500); };
@@ -3194,19 +3192,19 @@
     // mensagens de cuidado: quem usa o app recebe também no celular (o "sem app" é ignorado em silêncio)
     box.querySelectorAll('[data-mm]').forEach(b => b.addEventListener('click', async () => { const so = !!b.dataset.so; if (so) b.disabled = true;
       const { data, error } = await sb.rpc('enviar_mensagem_app', { p_membro: b.dataset.mm, p_tipo: b.dataset.mt, p_texto: b.dataset.mx });
-      if (so) alertaRapido(error ? error.message : data === 'sem_app' ? 'Esta pessoa ainda não usa o app.' : 'Mensagem enviada pelo app ✓'); }));
+      if (so && error) BS.alerta(error.message); else if (so) alertaRapido(data === 'sem_app' ? 'Esta pessoa ainda não usa o app.' : 'Mensagem enviada pelo app ✓'); }));
     box.querySelectorAll('[data-soapp]').forEach(b => b.onclick = () => { b.disabled = true; parabensApp(b.dataset.soapp, true); });
     box.querySelectorAll('[data-pdad]').forEach(b => b.onclick = async () => {
-      const { data: d, error } = await sb.rpc('pedido_dados', { p_id: b.dataset.pdad }); if (error) return alert(/function|pedido_dados/.test(error.message) ? 'Rode o 27_cargos_recados.sql.' : error.message);
+      const { data: d, error } = await sb.rpc('pedido_dados', { p_id: b.dataset.pdad }); if (error) return BS.alerta(/function|pedido_dados/.test(error.message) ? 'Rode o 27_cargos_recados.sql.' : error.message);
       const x = (d || [])[0]; if (!x) return; const lin = (t, v) => v ? `<div class="item" style="cursor:default"><span class="mut" style="width:130px">${t}</span><b style="flex:1">${esc(v)}</b></div>` : '';
       abrirModal(`<h2 style="margin-top:0">👁 ${esc(x.nome)}</h2><div class="lista">${lin('WhatsApp', telefoneFormatado(x.telefone))}${lin('Situação', x.ativado ? 'Já usa o app' : 'Ainda não fez o 1º acesso')}${lin('Perfil', x.papel)}
         ${lin('Cargo', (x.cargos || []).join(', '))}${lin('Aniversário', x.aniv_dia && x.aniv_mes ? String(x.aniv_dia).padStart(2, '0') + '/' + String(x.aniv_mes).padStart(2, '0') : '')}${lin('Sexo', x.sexo === 'F' ? 'Feminino' : x.sexo === 'M' ? 'Masculino' : '')}
         ${lin('Unidade', x.unidade)}${lin('Célula atual', x.celula || 'sem célula')}${lin('Líder atual', x.lider)}${lin('Cadastro', new Date(x.cadastrado_em).toLocaleDateString('pt-BR') + (x.cadastrado_por ? ' · por ' + x.cadastrado_por : ''))}</div>
         <div class="linha-acoes" style="margin-top:12px"><a class="btn zap" target="_blank" rel="noopener" href="${esc(zap(x.telefone, 'Olá, ' + x.nome.split(' ')[0] + '! 🙏'))}">WhatsApp</a><button class="btn" data-fechar>Fechar</button></div>`); });
-    box.querySelectorAll('[data-resp]').forEach(b => b.onclick = async () => { const { error } = await sb.rpc('responder_vinculo', { p_id: b.dataset.resp, p_aceitar: b.dataset.v === '1' }); if (error) return alert(error.message); alertaRapido(b.dataset.v === '1' ? 'Aprovado ✓' : 'Recusado'); await carregarMembros(); telaInicio(); });
-    box.querySelectorAll('[data-canc]').forEach(b => b.onclick = async () => { if (!confirm('Cancelar este pedido?')) return; const { error } = await sb.rpc('cancelar_vinculo', { p_id: b.dataset.canc }); if (error) return alert(error.message); telaInicio(); });
-    box.querySelectorAll('[data-volta]').forEach(b => b.onclick = async () => { if (!confirm('Voltar esta pessoa para o perfil Membro?')) return;
-      const { error } = await sb.from('membros').update({ papel: 'membro' }).eq('id', b.dataset.volta); if (error) return alert(error.message); await carregarMembros(); telaInicio(); });
+    box.querySelectorAll('[data-resp]').forEach(b => b.onclick = async () => { const { error } = await sb.rpc('responder_vinculo', { p_id: b.dataset.resp, p_aceitar: b.dataset.v === '1' }); if (error) return BS.alerta(error.message); alertaRapido(b.dataset.v === '1' ? 'Aprovado ✓' : 'Recusado'); await carregarMembros(); telaInicio(); });
+    box.querySelectorAll('[data-canc]').forEach(b => b.onclick = async () => { if (!await BS.confirmar('Cancelar este pedido?', { sim: 'Cancelar pedido', nao: 'Voltar' })) return; const { error } = await sb.rpc('cancelar_vinculo', { p_id: b.dataset.canc }); if (error) return BS.alerta(error.message); telaInicio(); });
+    box.querySelectorAll('[data-volta]').forEach(b => b.onclick = async () => { if (!await BS.confirmar('Voltar esta pessoa para o perfil Membro?', { p: 'Ela deixa de ver a Área do líder.', sim: 'Voltar para Membro', ic: 'person' })) return;
+      const { error } = await sb.from('membros').update({ papel: 'membro' }).eq('id', b.dataset.volta); if (error) return BS.alerta(error.message); await carregarMembros(); telaInicio(); });
     box.querySelectorAll('[data-manter]').forEach(b => b.onclick = () => { const l = [...mantidos, b.dataset.manter]; try { localStorage.setItem('bs-manter-lider', JSON.stringify(l)); } catch (e) {} telaInicio(); });
   }
 
@@ -3218,7 +3216,7 @@
     $('modelos').querySelectorAll('[data-ed]').forEach(b => b.onclick = () => editarModelo(modelos.find(m => m.id === b.dataset.ed)));
     $('modelos').querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
       const { error } = await sb.from('mensagens_modelo').delete().eq('id', b.dataset.del);
-      if (error) return alert(error.message);
+      if (error) return BS.alerta(error.message);
       await carregarModelos(); listaModelos();
     });
   }
@@ -3239,12 +3237,7 @@
     };
   }
 
-  function alertaRapido(t) {
-    const d = document.createElement('div');
-    d.textContent = t;
-    d.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#14202c;color:#fff;padding:12px 18px;border-radius:12px;z-index:30;font-weight:600';
-    document.body.appendChild(d); setTimeout(() => d.remove(), 2600);
-  }
+  function alertaRapido(t) { BS.aviso(t); }
 
   init();
 })();

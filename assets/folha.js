@@ -37,7 +37,7 @@
     if (nova) { nova = false; criar(); }
   }
   const refaz = msg => { if (msg) K.X.alertaRapido(msg); K.X.fecharModal(); return tela(Object.assign(K, { pend: false })); };
-  const abre = async id => { try { F = await K.rpc('fin_folha_ver', { p_id: id }); sel.clear(); refaz(); } catch (er) { alert(K.erro(er)); } };
+  const abre = async id => { try { F = await K.rpc('fin_folha_ver', { p_id: id }); sel.clear(); refaz(); } catch (er) { BS.alerta(K.erro(er)); } };
 
   const avisos = () => {
     const a = D.hoje.slice(0, 4), tem = y => D.tabelas.some(t => t.vigencia.slice(0, 4) === y), prox = String(+a + 1);
@@ -98,15 +98,15 @@
       <div class="linha-acoes" style="margin-top:14px">${r && F.obrig.length ? (n() >= 2 ? '<button type="button" class="btn pri" id="foL">Conferir e lançar</button>' : '<p class="mut" style="margin:0">Pronta? Avise o tesoureiro: ele confere e lança.</p>') : ''}
         ${r ? '<button type="button" class="btn perigo" id="foE">Excluir rascunho</button>' : n() >= 2 ? '<button type="button" class="btn perigo" id="foEst">Estornar para corrigir</button>' : ''}</div>`);
     $('foV').onclick = () => { F = null; sel.clear(); refaz(); };
-    const seg = async f => { try { await f(); folha(); } catch (er) { alert(K.erro(er)); folha(); } };
+    const seg = async f => { try { await f(); folha(); } catch (er) { BS.alerta(K.erro(er)); folha(); } };
     if ($('foP')) $('foP').onchange = () => { if ($('foP').value) seg(() => salvar(F.itens.map(corpoItem), undefined, $('foP').value)); };
     if ($('foC')) $('foC').onclick = cltEditar;
     if ($('foA')) $('foA').onclick = addPessoa;
     el.querySelectorAll('[data-foi]').forEach(b => b.onclick = () => itemModal(+b.dataset.foi));
-    el.querySelectorAll('[data-fox]').forEach(b => b.onclick = () => { const i = F.itens[+b.dataset.fox]; if (confirm(`Tirar ${i.nome} desta folha?`)) seg(() => salvar(F.itens.filter(x => x !== i).map(corpoItem))); });
-    el.querySelectorAll('[data-for]').forEach(b => b.onclick = async () => { const w = window.open('', '_blank'); if (!w) return alert('Libere as janelas (pop-up) para imprimir.'); // abre já no clique: o navegador bloqueia depois do await
-      try { window.BS.reciboFolha(await K.rpc('fin_folha_recibo', { p_item: b.dataset.for }), w); } catch (er) { w.close(); alert(K.erro(er)); } });
-    if ($('foE')) $('foE').onclick = async () => { if (!confirm('Excluir este rascunho?')) return; try { await K.rpc('fin_folha_excluir', { p_id: F.id }); F = null; refaz('Rascunho excluído ✓'); } catch (er) { alert(K.erro(er)); } };
+    el.querySelectorAll('[data-fox]').forEach(b => b.onclick = async () => { const i = F.itens[+b.dataset.fox]; if (await BS.excluir(`Tirar ${i.nome} desta folha?`, '', { sim: 'Tirar', ic: 'person' })) seg(() => salvar(F.itens.filter(x => x !== i).map(corpoItem))); });
+    el.querySelectorAll('[data-for]').forEach(b => b.onclick = async () => { const w = window.open('', '_blank'); if (!w) return BS.alerta('Libere as janelas (pop-up) para imprimir.'); // abre já no clique: o navegador bloqueia depois do await
+      try { window.BS.reciboFolha(await K.rpc('fin_folha_recibo', { p_item: b.dataset.for }), w); } catch (er) { w.close(); BS.alerta(K.erro(er)); } });
+    if ($('foE')) $('foE').onclick = async () => { if (!await BS.excluir('Excluir este rascunho?', '', { sim: 'Excluir rascunho' })) return; try { await K.rpc('fin_folha_excluir', { p_id: F.id }); F = null; refaz('Rascunho excluído ✓'); } catch (er) { BS.alerta(K.erro(er)); } };
     if ($('foL')) $('foL').onclick = lancar;
     if ($('foEst')) $('foEst').onclick = () => estornar(F.lancamento_id, 'A folha volta a rascunho para você corrigir e lançar de novo. Se já foi paga, estorne antes o pagamento.');
     if (!r) obrLigar(el, [F]);
@@ -171,9 +171,9 @@
       } catch (er) { grava(false, b); $('itErro').textContent = K.erro(er); } };
   }
 
-  function addPessoa() {
+  async function addPessoa() {
     const tem = new Set(F.itens.filter(i => i.tipo === 'pastor').map(i => i.pessoa_id)), L = D.pessoas.filter(p => p.ativo && !tem.has(p.id) && (p.unidade_id === F.unidade_id || !p.unidade_id || !F.unidade_id));
-    if (!L.length) { if (confirm('Não há mais ninguém para adicionar. Cadastrar uma pessoa?')) pesEditar(null, async () => { D = await K.rpc('fin_folha_dados', { p_ano: ano }); addPessoa(); }); return; }
+    if (!L.length) { if (await BS.confirmar('Não há mais ninguém para adicionar', { p: 'Quer cadastrar uma pessoa?', sim: 'Cadastrar', ic: 'userplus' })) pesEditar(null, async () => { D = await K.rpc('fin_folha_dados', { p_ano: ano }); addPessoa(); }); return; }
     K.X.abrirModal(`<h2>Adicionar à folha</h2><label for="apP">Pessoa</label><select id="apP">${L.map(p => `<option value="${p.id}">${e(p.nome)} · ${TIPO[p.tipo]}</option>`).join('')}</select>${campo('apV', 'Valor', br(L[0].valor))}
       <div><label for="apT">Serviço ou referência</label><input id="apT" maxlength="150" value="${e(L[0].servico || '')}"></div><p class="erro" id="apErro"></p>
       <div class="linha-acoes"><button type="button" class="btn pri" id="apOk">Adicionar</button><button type="button" class="btn" id="apN">Cadastrar outra pessoa</button><button type="button" class="btn" id="apCanc">Cancelar</button></div>`);
@@ -215,8 +215,8 @@
     obrLigar(el, FS);
   }
   function pagarModal(L) {
-    const u = L[0].f.unidade_id; if (L.some(x => x.f.unidade_id !== u)) return alert('Pague uma unidade de cada vez.');
-    const C = D.caixas.filter(c => !c.unidade_id || c.unidade_id === u); if (!C.length) return alert('Nenhum caixa ou banco ativo para esta unidade.');
+    const u = L[0].f.unidade_id; if (L.some(x => x.f.unidade_id !== u)) return BS.alerta('Pague uma unidade de cada vez.');
+    const C = D.caixas.filter(c => !c.unidade_id || c.unidade_id === u); if (!C.length) return BS.alerta('Nenhum caixa ou banco ativo para esta unidade.');
     const tot = somaC(L, x => x.o.valor), guia = L.some(x => ['inss', 'fgts', 'irrf', 'iss'].includes(x.o.tipo)), pess = L.filter(x => x.o.tipo === 'pessoa');
     K.X.abrirModal(`<h2>Pagar</h2>${L.map(x => `<div class="fin-ln"><span>${OB[x.o.tipo]}${x.o.nome ? ' · ' + e(x.o.nome) : ''}</span><span>${brl(x.o.valor)}</span></div>`).join('')}
       <div class="grade fin-g" style="margin-top:12px"><div><label for="pfD">Data do pagamento</label><input type="date" id="pfD" value="${D.hoje}" max="${D.hoje}"></div>
@@ -242,9 +242,9 @@
     const P = id => D.pessoas.find(p => p.id === id);
     $('peN').onclick = () => pesEditar(null);
     c.querySelectorAll('[data-pee]').forEach(b => b.onclick = () => pesEditar(P(b.dataset.pee)));
-    c.querySelectorAll('[data-pei]').forEach(b => b.onclick = async () => { const p = P(b.dataset.pei); if (!confirm(`Inativar ${p.nome}?`)) return;
-      try { await K.rpc('fin_folha_pessoa_salvar', { p_id: p.id, p_dados: Object.assign(pesDados(p), { ativo: false }) }); refaz('Inativado ✓'); } catch (er) { alert(K.erro(er)); } });
-    c.querySelectorAll('[data-pex]').forEach(b => b.onclick = async () => { if (!confirm('Excluir esta pessoa?')) return; try { await K.rpc('fin_folha_pessoa_excluir', { p_id: b.dataset.pex }); refaz('Excluído ✓'); } catch (er) { alert(K.erro(er)); } });
+    c.querySelectorAll('[data-pei]').forEach(b => b.onclick = async () => { const p = P(b.dataset.pei); if (!await BS.confirmar(`Inativar ${p.nome}?`, { p: 'A pessoa deixa de entrar nas próximas folhas.', sim: 'Inativar', ic: 'person' })) return;
+      try { await K.rpc('fin_folha_pessoa_salvar', { p_id: p.id, p_dados: Object.assign(pesDados(p), { ativo: false }) }); refaz('Inativado ✓'); } catch (er) { BS.alerta(K.erro(er)); } });
+    c.querySelectorAll('[data-pex]').forEach(b => b.onclick = async () => { if (!await BS.excluir('Excluir esta pessoa?', '', { sim: 'Excluir pessoa' })) return; try { await K.rpc('fin_folha_pessoa_excluir', { p_id: b.dataset.pex }); refaz('Excluído ✓'); } catch (er) { BS.alerta(K.erro(er)); } });
   }
   const pesDados = p => ({ nome: p.nome, tipo: p.tipo, unidade_id: p.unidade_id, membro_id: p.membro_id, fundo_id: p.fundo_id, cpf_mask: p.cpf_mask, valor: K.v2(p.valor), ajudas: p.ajudas.map(a => ({ ...a, valor: K.v2(a.valor) })), dependentes: String(p.dependentes),
     inss_proprio: K.v2(p.inss_proprio), iss_pct: String(p.iss_pct), servico: p.servico, todo_mes: p.todo_mes, ativo: p.ativo });
@@ -285,7 +285,7 @@
         : K.vazio('lista', 'Nenhuma tabela', 'O botão Preparar, em Configurar, cria a tabela de 2026.', '')}`);
     if ($('tbN')) $('tbN').onclick = () => tabEditar(null);
     c.querySelectorAll('[data-tbe]').forEach(b => b.onclick = () => tabEditar(D.tabelas.find(t => t.id === b.dataset.tbe)));
-    c.querySelectorAll('[data-tbx]').forEach(b => b.onclick = async () => { if (!confirm('Excluir esta tabela? As folhas lançadas não mudam.')) return; try { await K.rpc('fin_folha_tabela_excluir', { p_id: b.dataset.tbx }); refaz('Tabela excluída ✓'); } catch (er) { alert(K.erro(er)); } });
+    c.querySelectorAll('[data-tbx]').forEach(b => b.onclick = async () => { if (!await BS.excluir('Excluir esta tabela?', 'As folhas lançadas não mudam.', { sim: 'Excluir tabela' })) return; try { await K.rpc('fin_folha_tabela_excluir', { p_id: b.dataset.tbx }); refaz('Tabela excluída ✓'); } catch (er) { BS.alerta(K.erro(er)); } });
   }
   function tabEditar(t) {
     const b0 = t || D.tabelas[0], vig = t ? t.vigencia.slice(0, 7) : +b0.vigencia.slice(0, 4) + 1 + '-01', fx = b0.ir_faixas;
@@ -313,7 +313,7 @@
 
   // ---------- configurar ----------
   async function config() {
-    corpo('<p class="mut">Carregando…</p>'); const P = await K.plano();
+    corpo('' + BS.esq('lista')); const P = await K.plano();
     corpo(`<div class="card"><h3 style="margin-top:0">Contas contábeis da folha</h3><p class="mut">Preparar acha as contas do plano padrão e cria a tabela de 2026. Com o plano da contadora, escolha à mão.</p><button type="button" class="btn pri" id="cgP">Preparar</button>
       <div class="grade fin-g" style="margin-top:14px">${D.contas.map(k => `<div><label for="cg_${k.chave}">${e(k.nome)}</label><select id="cg_${k.chave}"><option value="">Escolha…</option>${P.filter(p => p.tipo === k.tipo && p.analitica && p.ativo).map(p => `<option value="${p.id}" ${p.id === k.plano_id ? 'selected' : ''}>${e(p.codigo + ' ' + p.nome)}</option>`).join('')}</select></div>`).join('')}</div>
       <p class="erro" id="cgErro"></p><button type="button" class="btn" id="cgOk">Salvar contas</button></div>`);

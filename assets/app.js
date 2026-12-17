@@ -92,7 +92,7 @@
   $('fMenos').onclick = () => mudarFonte(-1);
   $('fMais').onclick = () => mudarFonte(1);
   $('btSair').onclick = async () => {
-    if (!confirm('Deseja sair? Para entrar de novo será preciso digitar telefone e senha.')) return;
+    await BS.desfazerJa(); if (!await BS.confirmar('Sair da conta?', { p: 'Para entrar de novo será preciso digitar telefone e senha.', sim: 'Sair', ic: 'logout' })) return;
     // as notificações deste aparelho deixam de ir para esta conta
     try { const sub = await inscricaoAtual(); if (sub) await sb.from('push_inscricoes').delete().eq('endpoint', sub.endpoint); } catch (e) {}
     await sb.auth.signOut(); location.href = location.pathname;
@@ -831,7 +831,7 @@
   const novoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const dataCurta = iso => iso ? new Date(iso + 'T12:00:00').toLocaleDateString('pt-BR', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
   async function diarioTela(editar) {
-    if (!diario) { app.innerHTML = '<p class="mut">Carregando…</p>'; diario = await carregarDiario(); if (location.hash !== '#diario') return; }
+    if (!diario) { app.innerHTML = BS.esq('lista'); diario = await carregarDiario(); if (location.hash !== '#diario') return; }
     const itens = pre => Object.entries(diario).filter(([k]) => k.startsWith(pre)).sort((x, y) => (y[1].data || '').localeCompare(x[1].data || '') || y[0].localeCompare(x[0]));
     const cultos = itens('culto:'), oracoes = itens('oracao:'), resp = oracoes.filter(([, o]) => o.respondida);
     const L = t => BS_BIBLIA.linkar(esc(t || ''));
@@ -873,7 +873,8 @@
     if ($('cNovo')) $('cNovo').onclick = ir('culto:' + novoId());
     if ($('oNovo')) $('oNovo').onclick = ir('oracao:' + novoId());
     ['cCanc', 'oCanc'].forEach(id => { if ($(id)) $(id).onclick = () => diarioTela(); });
-    ['cDel', 'oDel'].forEach(id => { if ($(id)) $(id).onclick = async () => { if (confirm('Excluir esta anotação?')) { await salvarDiario(editar, null); diarioTela(); } }; });
+    ['cDel', 'oDel'].forEach(id => { if ($(id)) $(id).onclick = async () => { const k = editar, velho = diario[k]; await salvarDiario(k, null); diarioTela();
+      BS.aviso('Anotação excluída', { bt: 'Desfazer', fn: async () => { await salvarDiario(k, velho); if (location.hash === '#diario') diarioTela(); } }); }; });
     if ($('fCulto')) $('fCulto').onsubmit = async ev => { ev.preventDefault();
       await salvarDiario(editar, { data: $('cData').value, tema: $('cTema').value.trim(), preg: $('cPreg').value.trim(), refs: $('cRefs').value.trim(), txt: $('cTxt').value, prat: $('cPrat').value.trim() }); diarioTela(); };
     if ($('fOra')) $('fOra').onsubmit = async ev => { ev.preventDefault(); const o = diario[editar] || { data: hojeISO() };
@@ -988,7 +989,7 @@
       const res = $('sentRes'); if (ja) { res.innerHTML = ''; return; }
       b.classList.add('on');
       const [, rot, refs, jor] = SENTIR[+b.dataset.sent], B = BS_BIBLIA;
-      res.innerHTML = '<p class="mut">Carregando…</p>';
+      res.innerHTML = BS.esq('lista');
       try {
         const blocos = await Promise.all(refs.map(async r => {
           const [cod, c, vs] = r.split('.'), [v1, v2 = v1] = vs.split('-').map(Number), cap = await B.versos(cod, +c);
@@ -1072,11 +1073,11 @@
       ${grupo('leitura', 'Leitura da Bíblia', 'O texto bíblico, capítulo por capítulo. Marque cada capítulo como lido no leitor.')}
       ${grupo('trilha', 'Uma trilha por vez', '')}`;
     ligarCaps(app);
-    app.querySelectorAll('[data-plano]').forEach(b => b.onclick = () => {
-      if (meuPlano && !confirm('Trocar de plano? O que você já leu continua marcado.')) return;
+    app.querySelectorAll('[data-plano]').forEach(b => b.onclick = async () => {
+      if (meuPlano && !await BS.confirmar('Trocar de plano?', { p: 'O que você já leu continua marcado.', sim: 'Trocar', ic: 'calcheck' })) return;
       escolherPlano(b.dataset.plano, +b.dataset.dias); planos(); window.scrollTo(0, 0);
     });
-    if ($('plParar')) $('plParar').onclick = () => { if (confirm('Parar este plano? O que você já leu continua marcado.')) { pararPlano(); planos(); } };
+    if ($('plParar')) $('plParar').onclick = async () => { if (await BS.confirmar('Parar este plano?', { p: 'O que você já leu continua marcado.', sim: 'Parar plano', ic: 'calcheck' })) { pararPlano(); planos(); } };
     if ($('plRecomecar')) $('plRecomecar').onclick = () => {
       const inicio = somaDias(hojeISO(), -Math.floor(st.feitos * st.D / st.n)), em = new Date().toISOString();
       meuPlano = { ...meuPlano, inicio }; LS.set('bs-meu-plano', meuPlano);
@@ -1193,7 +1194,7 @@
       <div class="busca"><input id="qFav" type="search" placeholder="Buscar nos favoritos e nas notas" autocomplete="off"></div>
       <div id="favLista" class="fav-lista">${abaFav === 'estudos'
         ? (estudos.length ? estudos.map(sl => `<a class="item" href="#p-${sl}"><span class="dot">★</span><span>${esc(C.paginas[sl].titulo)}</span></a>`).join('') : '<p class="mut">Nenhum estudo favorito. Toque em ☆ Favoritar no topo de um estudo.</p>')
-        : (refs.length ? refs.map(r => cab(r) + `<div class="fav-v" data-r="${r}"><p class="mut">Carregando…</p></div>`).join('') : `<p class="mut">${abaFav === 'notas' ? 'Nenhuma nota ainda.' : abaFav === 'caderno' ? 'Seu caderno de descobertas está vazio. Na Bíblia, toque num versículo e escolha uma etiqueta: Promessa, Caráter de Deus, Para praticar ou Dúvida.' : 'Nada por aqui ainda.'} Abra a Bíblia, toque num versículo e use a barra que aparece.</p>`)}</div>`;
+        : (refs.length ? refs.map(r => cab(r) + `<div class="fav-v" data-r="${r}">${BS.esq('mini')}</div>`).join('') : `<p class="mut">${abaFav === 'notas' ? 'Nenhuma nota ainda.' : abaFav === 'caderno' ? 'Seu caderno de descobertas está vazio. Na Bíblia, toque num versículo e escolha uma etiqueta: Promessa, Caráter de Deus, Para praticar ou Dúvida.' : 'Nada por aqui ainda.'} Abra a Bíblia, toque num versículo e use a barra que aparece.</p>`)}</div>`;
     app.querySelectorAll('[data-aba]').forEach(b => b.onclick = () => { abaFav = b.dataset.aba; favoritosTela(); });
     app.querySelectorAll('[data-corf]').forEach(b => b.onclick = () => { corFav = b.dataset.corf; favoritosTela(); });
     const fil = () => $('qFav') && filtroLista($('qFav'), $('favLista'), '.fav-v, .item');
@@ -1280,14 +1281,14 @@
   function ligarPedidos(raiz) {
     raiz.querySelectorAll('[data-pv]').forEach(b => b.onclick = async () => {
       b.disabled = true; const { error } = await sb.rpc('responder_vinculo', { p_id: b.dataset.pv, p_aceitar: b.dataset.v === '1' });
-      if (error) { b.disabled = false; return alert('Não foi possível responder: ' + error.message); }
+      if (error) { b.disabled = false; return BS.alerta('Não foi possível responder: ' + error.message); }
       meusPedidos = meusPedidos.filter(x => x.id !== b.dataset.pv); await carregarIgrejaVida(); rota();
     });
   }
   // Quem já usava o app antes dos termos: pede o aceite uma vez
   const cartaoTermos = () => meuPerfil && !meuPerfil.lgpd_aceite_em ? `<div class="card" style="margin:0 0 12px"><p style="margin:0">🔒 Atualizamos os <a href="termos.html" target="_blank" rel="noopener">termos de uso e a política de privacidade</a>. Suas anotações continuam só suas.</p>
     <button class="btn pri peq" id="btTermos" style="margin-top:10px">Li e aceito</button></div>` : '';
-  function ligarTermos() { const b = $('btTermos'); if (b) b.onclick = async () => { const { error } = await sb.rpc('aceitar_termos'); if (error) return alert(error.message); meuPerfil.lgpd_aceite_em = new Date().toISOString(); b.closest('.card').remove(); }; }
+  function ligarTermos() { const b = $('btTermos'); if (b) b.onclick = async () => { const { error } = await sb.rpc('aceitar_termos'); if (error) return BS.alerta(error.message); meuPerfil.lgpd_aceite_em = new Date().toISOString(); b.closest('.card').remove(); }; }
   const quandoEv = d => { const h = new Date(); h.setHours(0, 0, 0, 0); const k = Math.round((new Date(d).setHours(0, 0, 0, 0) - h) / 864e5);
     const hr = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
     return (k === 0 ? 'Hoje' : k === 1 ? 'Amanhã' : d.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'short' })) + ' às ' + hr; };
@@ -1346,15 +1347,15 @@
       <button class="btn peq" data-anv="${esc(a.path)}">Ver</button><button class="btn peq" data-anb="${esc(a.path)}" data-nome="${esc(a.nome)}">⬇️ Baixar</button></span>`).join('')}</div>`
     : r.anexos_removidos ? '<p class="mut" style="font-size:13px">📎 Os anexos deste recado já foram removidos.</p>' : '';
   function ligarAnexos(raiz) {
-    raiz.querySelectorAll('[data-anv]').forEach(b => b.onclick = async () => { const u = await BS.urlDe('anexos', b.dataset.anv); if (u) window.open(u, '_blank', 'noopener'); else alert('O anexo não está mais disponível.'); });
-    raiz.querySelectorAll('[data-anb]').forEach(b => b.onclick = async () => { const u = await BS.urlDe('anexos', b.dataset.anb, b.dataset.nome); if (u) location.href = u; else alert('O anexo não está mais disponível.'); });
+    raiz.querySelectorAll('[data-anv]').forEach(b => b.onclick = async () => { const u = await BS.urlDe('anexos', b.dataset.anv); if (u) window.open(u, '_blank', 'noopener'); else BS.alerta('O anexo não está mais disponível.'); });
+    raiz.querySelectorAll('[data-anb]').forEach(b => b.onclick = async () => { const u = await BS.urlDe('anexos', b.dataset.anb, b.dataset.nome); if (u) location.href = u; else BS.alerta('O anexo não está mais disponível.'); });
   }
 
   // ---------------- 📚 Biblioteca: histórico de todos os links, separado por tipo ----------------
   let bibAba = 'video', bibQ = '';
   const ORIGEM_LK = { biblioteca: 'Biblioteca', recado: 'Recado', celula: 'Célula', discipulado: 'Discipulado' };
   async function bibliotecaTela() {
-    app.innerHTML = topoIg('Biblioteca', '#inicio') + '<h1>📚 Biblioteca</h1><p class="mut">Carregando…</p>';
+    app.innerHTML = topoIg('Biblioteca', '#inicio') + '<h1>📚 Biblioteca</h1>' + BS.esq('lista');
     const { data, error } = await sb.from('links').select('*').eq('oculto', false).order('criado_em', { ascending: false }).limit(500);
     if (error) { app.innerHTML = topoIg('Biblioteca', '#inicio') + '<h1>📚 Biblioteca</h1><p class="mut">Disponível em breve.</p>'; return; }
     const salvos = new Set(LS.get('bs-bib-salvos', [])), todos = data || [];
@@ -1380,7 +1381,7 @@
     if (error) return; alertasNovos = count || 0; const b = $('bdSino'); if (b) { b.textContent = alertasNovos > 99 ? '99+' : alertasNovos; b.classList.toggle('oculto', !alertasNovos); }
   }
   async function alertasTela() {
-    app.innerHTML = '<h1>🔔 Alertas</h1><p class="mut">Carregando…</p>';
+    app.innerHTML = '<h1>🔔 Alertas</h1>' + BS.esq('lista');
     const { data, error } = await sb.from('alertas').select('*').order('criado_em', { ascending: false }).limit(300);
     if (error) { app.innerHTML = `<h1>🔔 Alertas</h1><p class="mut">${navigator.onLine === false || /fetch|network|Failed/i.test(error.message || '') ? '📡 Sem internet. Conecte-se e toque em tentar de novo.' : 'Não foi possível carregar os alertas agora.'}</p><button class="btn" id="alDeNovo">🔄 Tentar de novo</button>`; $('alDeNovo').onclick = alertasTela; return; }
     const hoje = new Date(); hoje.setHours(0, 0, 0, 0); const sem = new Date(hoje - 6 * 864e5);
@@ -1396,7 +1397,7 @@
       if (a && !a.lido) sb.from('alertas').update({ lido: true }).eq('id', a.id).then(contarAlertas);
       if (a && /^admin\.html/.test(a.url)) { ev.preventDefault(); location.href = a.url; } }));
     if ($('alTodos')) $('alTodos').onclick = async () => { await sb.from('alertas').update({ lido: true }).eq('lido', false); await contarAlertas(); alertasTela(); };
-    if ($('alLimpar')) $('alLimpar').onclick = async () => { if (!confirm('Apagar os alertas já lidos?')) return; await sb.from('alertas').delete().eq('lido', true); alertasTela(); };
+    if ($('alLimpar')) $('alLimpar').onclick = async () => { const ids = lidos.map(a => a.id), ate = lidos.reduce((m, a) => a.criado_em > m ? a.criado_em : m, ''); BS.desfazer({ css: ids.map(i => `[data-al="${i}"]`).join(','), txt: 'Alertas lidos apagados', plural: 'grupos apagados', apagar: () => sb.from('alertas').delete().eq('lido', true).lte('criado_em', ate), depois: alertasTela }); };
   }
 
   // ---------------- 🧸 Ministério Infantil: pais ----------------
@@ -1409,7 +1410,7 @@
     return unidNm || new Map();
   }
   async function filhosTela() {
-    app.innerHTML = topoIg('Meus filhos') + '<p class="mut">Carregando…</p>';
+    app.innerHTML = topoIg('Meus filhos') + BS.esq('lista');
     const hj = new Date(); const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     const [fR, sR, uN] = await Promise.all([sb.rpc('meus_filhos'), sb.from('infantil_sessoes').select('*').gte('data', ymd(hj)).lte('data', ymd(new Date(Date.now() + 14 * 864e5))).order('data').order('hora'),
       nomesUnid()]);
@@ -1429,7 +1430,7 @@
     app.querySelectorAll('[data-edf]').forEach(b => b.onclick = () => formFilho(filhos.find(f => f.id === b.dataset.edf)));
     app.querySelectorAll('[data-qr]').forEach(b => b.onclick = async () => { b.disabled = true;
       const { data, error } = await sb.rpc('infantil_reservar', { p_sessao: b.dataset.qr, p_crianca: b.dataset.f }); b.disabled = false;
-      if (error) return alert(error.message); const r = data[0], f = filhos.find(x => x.id === b.dataset.f), s = sess.find(x => x.id === b.dataset.qr);
+      if (error) return BS.alerta(error.message); const r = data[0], f = filhos.find(x => x.id === b.dataset.f), s = sess.find(x => x.id === b.dataset.qr);
       app.innerHTML = topoIg('Check-in', '#filhos') + `<div style="text-align:center"><h1 style="margin-bottom:4px">${esc(f.nome.split(' ')[0])}</h1><p class="mut">${esc(s.titulo)} · ${new Date(s.data + 'T12:00').toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })} · ${String(s.hora).slice(0, 5)}</p>
         <div class="qr-box">${await BS.qrSvg(r.codigo, 260)}</div><div class="qr-cod">${esc(r.curto)}</div>
         <p class="mut">Mostre este QR na entrada da sala. <b>Na saída, mostre o mesmo QR</b> para buscar ${esc(f.nome.split(' ')[0])}.<br>Se a câmera não ler, diga o código acima.</p></div>`; });
@@ -1452,7 +1453,7 @@
       ${f ? `<div class="card" style="margin-top:12px"><b>Adicionar outro responsável</b><p class="mut" style="margin:4px 0">Pai ou mãe que também é membro e usa o app.</p><div class="grade"><input id="ffRT" inputmode="tel" placeholder="WhatsApp"><input id="ffRP" placeholder="Parentesco (ex.: Pai)" maxlength="40"></div><button class="btn peq" id="ffRAdd" style="margin-top:6px">Adicionar</button> <span class="okmsg" id="ffROk"></span></div>` : ''}`;
     const foto = BS.ligarCampoFoto('ffFoto', 480);
     if (p.foto) BS.urlDe('infantil', p.foto).then(u => { const pv = document.querySelector('#ffFoto .cf-prev'); if (u && pv) { pv.style.backgroundImage = `url("${u}")`; pv.textContent = ''; } });
-    if ($('ffDel')) $('ffDel').onclick = async () => { if (!confirm('Excluir o cadastro de ' + f.nome + '? Se já tiver presenças no Kids, a ficha é arquivada para manter o histórico.')) return;
+    if ($('ffDel')) $('ffDel').onclick = async () => { if (!await BS.excluir('Excluir o cadastro de ' + f.nome + '?', 'Se já tiver presenças no Kids, a ficha é arquivada para manter o histórico.', { sim: 'Excluir cadastro' })) return;
       const { data: r, error: er } = await sb.rpc('excluir_crianca', { p_id: f.id }); if (er) { $('ffErro').textContent = er.message; return; }
       if (String(r || '').startsWith('apagada:')) await sb.storage.from('infantil').remove([String(r).slice(8)]).catch(() => {});
       location.hash = '#filhos'; filhosTela(); };
@@ -1512,7 +1513,7 @@
     $('slCod').onsubmit = e => { e.preventDefault(); abrir($('slTxt').value.trim().toUpperCase()); };
     $('slLer').onclick = async () => {
       if (salaParar) { salaParar(); salaParar = null; $('slLer').textContent = '📷 Ler QR Code'; return; }
-      try { salaParar = await BS.lerQR($('slCam'), cod => abrir(cod)); $('slLer').textContent = '⏹ Fechar câmera'; } catch (err) { alert(err.message || 'Não foi possível abrir a câmera.'); }
+      try { salaParar = await BS.lerQR($('slCam'), cod => abrir(cod)); $('slLer').textContent = '⏹ Fechar câmera'; } catch (err) { BS.alerta(err.message || 'Não foi possível abrir a câmera.'); }
     };
     async function abrir(cod) {
       if (!cod) return;
@@ -1530,17 +1531,17 @@
         ${(x.autorizados || []).length ? `<p style="margin:4px 0 0"><b>Também podem buscar:</b> ${x.autorizados.map(a => esc(a.nome) + (a.parentesco ? ' (' + esc(a.parentesco) + ')' : '')).join(', ')}</p>` : ''}
         <div class="linha-acoes" style="margin-top:12px">${x.status === 'reservado' ? '<button class="btn pri" id="slEnt">✅ Confirmar entrada</button>' : ''}${x.status === 'presente' ? '<button class="btn pri" id="slSai">👋 Confirmar saída</button><button class="btn" id="slCh">🚨 Chamar responsável</button>' : ''}</div><p class="erro" id="slErro"></p></div>`;
       if ($('slEnt')) $('slEnt').onclick = async () => { const e2 = await salaRpc('infantil_entrada', { p_checkin: x.checkin_id, p_turma: x.turma_id || null }); if (e2) return ($('slErro').textContent = e2.message); salaTela(); };
-      if ($('slSai')) $('slSai').onclick = async () => { const com = prompt('Quem veio buscar?', (x.responsaveis[0] || {}).nome || ''); if (com === null) return;
+      if ($('slSai')) $('slSai').onclick = async () => { const com = await BS.perguntar('Quem veio buscar?', { l: 'Nome de quem buscou', v: (x.responsaveis[0] || {}).nome || '', max: 120 }, { sim: 'Registrar saída', ic: 'baby' }); if (com === null) return;
         const e2 = await salaRpc('infantil_saida', { p_checkin: x.checkin_id, p_com: com }); if (e2) return ($('slErro').textContent = e2.message); salaTela(); };
-      if ($('slCh')) $('slCh').onclick = async () => { const m = prompt('Mensagem para os responsáveis (opcional):', 'Por favor, venha até a sala.'); if (m === null) return;
+      if ($('slCh')) $('slCh').onclick = async () => { const m = await BS.perguntar('Chamar os responsáveis', { l: 'Mensagem (opcional)', v: 'Por favor, venha até a sala.', max: 200 }, { sim: 'Chamar agora', ic: 'bell' }); if (m === null) return;
         const { error: e2 } = await sb.rpc('infantil_chamar', { p_checkin: x.checkin_id, p_msg: m }); $('slErro').textContent = e2 ? e2.message : '';
-        if (!e2) alert('Os responsáveis foram avisados no celular.'); };
+        if (!e2) BS.aviso('Os responsáveis foram avisados no celular.'); };
     }
   }
 
   // ---------------- 📄 leitura de plano feito de PDF/texto ----------------
   async function textoPlanoTela(v) {
-    const [pid, n] = v.split(':'); app.innerHTML = '<p class="mut">Carregando…</p>';
+    const [pid, n] = v.split(':'); app.innerHTML = BS.esq('lista');
     const { data, error } = await sb.from('plano_textos').select('*').eq('plano_id', pid).eq('n', +n).maybeSingle();
     if (error || !data) { app.innerHTML = topoIg('Leitura', '#plano') + '<p class="mut">Leitura não encontrada.</p>'; return; }
     const f = lidos.has('x:' + v);
@@ -1560,7 +1561,7 @@
   let recAno = null;
   async function recibosTela() {
     const T = 'Meus recibos', a0 = new Date().getFullYear(), ano = recAno || a0;
-    app.innerHTML = topoIg(T) + '<h1>Meus recibos</h1><p class="mut">Carregando…</p>';
+    app.innerHTML = topoIg(T) + '<h1>Meus recibos</h1>' + BS.esq('lista');
     const { data, error } = await sb.rpc('fin_folha_meus', { p_ano: ano });
     if (location.hash !== '#recibos') return;
     if (error) { app.innerHTML = topoIg(T) + '<h1>Meus recibos</h1><p class="mut">Não foi possível carregar agora.</p>'; return; }
@@ -1574,7 +1575,7 @@
   }
   async function escalasTela() {
     const T = 'Minhas escalas';
-    if (!app.querySelector('.esc-lista')) app.innerHTML = topoIg(T) + '<p class="mut">Carregando…</p>';
+    if (!app.querySelector('.esc-lista')) app.innerHTML = topoIg(T) + BS.esq('lista');
     const [{ data, error }, mi, tr] = await Promise.all([sb.rpc('minhas_escalas'), sb.rpc('minhas_indisp'), sb.rpc('esc_trocas')]);
     if (location.hash !== '#escalas') return;
     minhasInd = mi.error ? null : mi.data; minhasTrocas = tr.error ? null : tr.data;
@@ -1595,10 +1596,10 @@
       ${trocasRecHtml()}<div class="esc-lista">${minhasEsc.map(card).join('')}</div>${indHtml()}`;
     indLigar(); trocaLigar();
     const responder = async (b, sim) => { let mot = null;
-      if (!sim) { mot = prompt('Tudo bem! Quer dizer o motivo para o responsável? (opcional)'); if (mot === null) return; }
+      if (!sim) { mot = await BS.perguntar('Tudo bem! Quer contar o motivo?', { l: 'O responsável vai ver (opcional)', max: 200 }, { sim: 'Enviar resposta', ic: 'calclock' }); if (mot === null) return; }
       b.disabled = true;
       const { error: er } = await sb.rpc('esc_responder', { p_item: b.dataset[sim ? 'esim' : 'enao'], p_sim: sim, p_motivo: mot });
-      if (er) { b.disabled = false; return alert('Não foi possível responder: ' + er.message); }
+      if (er) { b.disabled = false; return BS.alerta('Não foi possível responder: ' + er.message); }
       escalasTela(); };
     app.querySelectorAll('[data-esim]').forEach(b => b.onclick = () => responder(b, true));
     app.querySelectorAll('[data-enao]').forEach(b => b.onclick = () => responder(b, false));
@@ -1629,18 +1630,18 @@
   function trocaLigar() {
     const q = s => app.querySelectorAll(s);
     const rpc = async (b, fn, args, ok) => { b.disabled = true; const { error } = await sb.rpc(fn, args);
-      if (error) { b.disabled = false; return alert('Não foi possível: ' + error.message); } if (ok) alert(ok); escalasTela(); };
+      if (error) { b.disabled = false; return BS.alerta('Não foi possível: ' + error.message); } if (ok) BS.aviso(ok); escalasTela(); };
     q('[data-trped]').forEach(b => b.onclick = async () => { trocaItem = b.dataset.trped; trocaCol = null; escalasTela();
       const { data, error } = await sb.rpc('esc_troca_colegas', { p_item: trocaItem });
-      if (error) { trocaItem = null; alert('Não foi possível: ' + error.message); } else trocaCol = data || [];
+      if (error) { trocaItem = null; BS.alerta('Não foi possível: ' + error.message); } else trocaCol = data || [];
       escalasTela(); });
     if ($('trCanc')) $('trCanc').onclick = () => { trocaItem = null; escalasTela(); };
     q('[data-trf]').forEach(f => f.onsubmit = async ev => { ev.preventDefault(); const b = f.querySelector('button');
       b.disabled = true; const { error } = await sb.rpc('esc_troca_pedir', { p_item: f.dataset.trf, p_para: $('trPara').value || null, p_recado: $('trRec').value });
-      if (error) { b.disabled = false; return alert('Não foi possível: ' + error.message); }
+      if (error) { b.disabled = false; return BS.alerta('Não foi possível: ' + error.message); }
       trocaItem = null; escalasTela(); });
-    q('[data-trcanc]').forEach(b => b.onclick = () => { if (confirm('Cancelar o pedido de troca?')) rpc(b, 'esc_troca_cancelar', { p_id: b.dataset.trcanc }); });
-    q('[data-trass]').forEach(b => b.onclick = () => { if (confirm('Assumir esta escala? Você fica confirmado(a) no lugar da pessoa.')) rpc(b, 'esc_troca_assumir', { p_id: b.dataset.trass }, 'Pronto! A escala agora é sua.'); });
+    q('[data-trcanc]').forEach(b => b.onclick = async () => { if (await BS.confirmar('Cancelar o pedido de troca?', { p: 'Você continua na escala.', sim: 'Cancelar troca', nao: 'Voltar', ic: 'repeat' })) rpc(b, 'esc_troca_cancelar', { p_id: b.dataset.trcanc }); });
+    q('[data-trass]').forEach(b => b.onclick = async () => { if (await BS.confirmar('Assumir esta escala?', { p: 'Você fica confirmado(a) no lugar da pessoa.', sim: 'Assumir', ic: 'repeat' })) rpc(b, 'esc_troca_assumir', { p_id: b.dataset.trass }, 'Pronto! A escala agora é sua.'); });
     q('[data-trnao]').forEach(b => b.onclick = () => rpc(b, 'esc_troca_recusar', { p_id: b.dataset.trnao }));
   }
   // 1.54 · "Não posso servir nestas datas": só o membro vê o motivo; o responsável vê "indisponível"
@@ -1667,13 +1668,12 @@
     if ($('indNovo')) $('indNovo').onclick = () => { indEdit = 'novo'; escalasTela(); };
     if ($('indCanc')) $('indCanc').onclick = () => { indEdit = null; escalasTela(); };
     q('[data-inded]').forEach(b => b.onclick = () => { indEdit = b.dataset.inded; escalasTela(); });
-    q('[data-inddel]').forEach(b => b.onclick = async () => { if (!confirm('Excluir estas datas?')) return;
-      const { error } = await sb.rpc('indisp_excluir', { p_id: b.dataset.inddel }); if (error) return alert(error.message);
-      if (indEdit === b.dataset.inddel) indEdit = null; escalasTela(); });
+    q('[data-inddel]').forEach(b => b.onclick = async () => { const id = b.dataset.inddel; if (indEdit === id) { indEdit = null; await escalasTela(); }
+      BS.desfazer({ css: BS.itemDe('.ind-it', 'data-inddel', id), txt: 'Datas excluídas', plural: 'períodos excluídos', apagar: () => sb.rpc('indisp_excluir', { p_id: id }), depois: escalasTela }); });
     if ($('indDe')) { $('indDe').onchange = () => { if (!$('indAte').value || $('indAte').value < $('indDe').value) $('indAte').value = $('indDe').value; }; }
     if ($('indF')) $('indF').onsubmit = async ev => { ev.preventDefault(); const bt = ev.target.querySelector('button'); bt.disabled = true;
       const { error } = await sb.rpc('indisp_salvar', { p_id: indEdit === 'novo' ? null : indEdit, p_de: $('indDe').value, p_ate: $('indAte').value || $('indDe').value, p_motivo: $('indMot').value });
-      if (error) { bt.disabled = false; return alert('Não foi possível salvar: ' + error.message); }
+      if (error) { bt.disabled = false; return BS.alerta('Não foi possível salvar: ' + error.message); }
       indEdit = null; escalasTela(); };
   }
   async function agendaTela() {
@@ -1682,7 +1682,7 @@
     app.innerHTML = topoIg('Agenda') + `<h1>📅 Agenda</h1>${ps.length ? `<div class="lista">${ps.map(({ a, d }) => `<div class="item" style="cursor:default"><span class="dot">${d.getDate()}</span><span style="flex:1"><b>${esc(a.titulo)}</b><br><span class="mut">${esc(quandoEv(d))}${a.local ? ' · ' + esc(a.local) : ''}</span>${a.link_ao_vivo || a.link_mapa ? `<span class="linha-acoes" style="margin-top:6px">${a.link_ao_vivo ? `<a class="btn peq pri" target="_blank" rel="noopener noreferrer" href="${esc(a.link_ao_vivo)}">🔴 Ao vivo</a>` : ''}${a.link_mapa ? `<a class="btn peq" target="_blank" rel="noopener noreferrer" href="${esc(a.link_mapa)}">📍 Mapa</a>` : ''}</span>` : ''}</span></div>`).join('')}</div>` : '<p class="mut">Nenhuma programação nas próximas semanas.</p>'}`;
   }
   async function oracaoTela() {
-    app.innerHTML = topoIg('Pedidos de oração') + '<p class="mut">Carregando…</p>';
+    app.innerHTML = topoIg('Pedidos de oração') + BS.esq('lista');
     const [p, ap] = await Promise.all([sb.from('pedidos_oracao').select('*').order('criado_em', { ascending: false }).limit(100), sb.from('oracao_apoios').select('pedido_id')]);
     if (location.hash !== '#oracao') return;
     if (p.error) { app.innerHTML = topoIg('Pedidos de oração') + '<p class="mut">Os pedidos de oração ainda não estão disponíveis na sua igreja.</p>'; return; }
@@ -1705,14 +1705,14 @@
     $('fPed').onsubmit = async e => { e.preventDefault();
       if (pdModo() === 'c') { const bt = $('pdEnv'); bt.disabled = true; bt.textContent = 'Enviando…'; $('pdErro').textContent = '';
         try { if (!CZ.ok) throw new Error('Este navegador não tem a proteção necessária. Use o mural ou atualize o app.');
-          await enviarProtegido('oracao', $('pdT').value.trim()); alert('Pedido enviado ao seu líder 🙏'); location.hash = '#cuidado';
+          await enviarProtegido('oracao', $('pdT').value.trim()); BS.aviso('Pedido enviado ao seu líder 🙏'); location.hash = '#cuidado';
         } catch (er) { $('pdErro').textContent = er.message; bt.disabled = false; bt.textContent = 'Enviar pedido'; } return; }
       const { error } = await sb.from('pedidos_oracao').insert({ igreja_id: membro.igreja_id, user_id: uid, nome: membro.nome, texto: $('pdT').value.trim(), privado: false, anonimo: $('pdA').checked });
       if (error) { $('pdErro').textContent = 'Não foi possível enviar: ' + error.message; return; } oracaoTela(); };
     app.querySelectorAll('[data-orar]').forEach(b => b.onclick = async () => { const id = b.dataset.orar;
       const r = eu.has(id) ? await sb.from('oracao_apoios').delete().eq('pedido_id', id).eq('user_id', uid) : await sb.from('oracao_apoios').insert({ pedido_id: id, user_id: uid });
-      if (r.error) return alert('Sem conexão. Tente de novo.'); oracaoTela(); });
-    app.querySelectorAll('[data-apagar]').forEach(b => b.onclick = async () => { if (!confirm('Apagar este pedido?')) return; await sb.from('pedidos_oracao').delete().eq('id', b.dataset.apagar); oracaoTela(); });
+      if (r.error) return BS.alerta('Sem conexão. Tente de novo.'); oracaoTela(); });
+    app.querySelectorAll('[data-apagar]').forEach(b => b.onclick = () => BS.desfazer({ css: BS.itemDe('.pedido', 'data-apagar', b.dataset.apagar), txt: 'Pedido apagado', plural: 'pedidos apagados', apagar: () => sb.from('pedidos_oracao').delete().eq('id', b.dataset.apagar), depois: oracaoTela }));
   }
   // ---------------- 2D · Cuidado pastoral: oração protegida e 🆘 Preciso de ajuda ----------------
   // Cifra de ponta a ponta no navegador (WebCrypto). O servidor só guarda o que já chegou cifrado.
@@ -1844,7 +1844,7 @@
     app.innerHTML = topoIg('Orações protegidas', '#cuidado') + `<h1>🔒 ${recriar ? 'Recriar chave' : 'Ativar orações protegidas'}</h1>
       ${recriar ? '<p class="erro">Atenção: os pedidos que você já recebeu não poderão mais ser abertos. Use só se perdeu a senha e o código.</p>' : '<p class="mut">Os pedidos dos seus liderados chegam cifrados. Só você abre, com a senha de orações.</p>'}` + formSenhaHtml(recriar ? 'Nova senha' : 'Senha de orações', false);
     $('fCs').onsubmit = async e => { e.preventDefault(); const senha = lerSenhaNova(); if (!senha) return;
-      if (recriar && !confirm('Recriar a chave apaga o acesso a todos os pedidos que você já recebeu. Continuar?')) return;
+      if (recriar && !await BS.excluir('Recriar a chave das orações?', 'Você perde o acesso a todos os pedidos que já recebeu.', { sim: 'Recriar chave', marcar: 'Entendo que não dá para desfazer', ic: 'key' })) return;
       const bt = $('csOk'); bt.disabled = true; bt.textContent = 'Gerando a chave…';
       try { const par = await CZ.novoPar(), cod = CZ.novoCodigo();
         const [ps, pc] = await Promise.all([CZ.embrulhar(par.pkcs8, senha), CZ.embrulhar(par.pkcs8, cod)]);
@@ -1872,12 +1872,12 @@
         const ps = await CZ.embrulhar(pk, senha);
         const { error } = await sb.rpc('salvar_chave_oracao', { p_publica: l.publica, p_senha: ps, p_codigo: l.priv_codigo });
         if (error) throw new Error(error.message);
-        cuidPriv = await CZ.privada(pk); cuidLinha = null; alert('Senha trocada ✓'); cuidadoTela();
+        cuidPriv = await CZ.privada(pk); cuidLinha = null; BS.aviso('Senha trocada ✓'); cuidadoTela();
       } catch (er) { $('csErro').textContent = er.message; bt.disabled = false; bt.textContent = 'Trocar senha'; } };
   }
 
   async function cuidadoTela() {
-    app.innerHTML = topoIg('Pedidos protegidos') + '<p class="mut">Carregando…</p>';
+    app.innerHTML = topoIg('Pedidos protegidos') + BS.esq('lista');
     const [st, li] = await Promise.all([carregarCuidEstado(), sb.rpc('cuidado_lista')]);
     if (location.hash !== '#cuidado') return;
     if (!st || li.error) { app.innerHTML = topoIg('Pedidos protegidos') + '<p class="mut">Os pedidos protegidos ainda não estão disponíveis na sua igreja.</p>'; return; }
@@ -1918,8 +1918,8 @@
     if ($('cFechar')) $('cFechar').onclick = () => { cuidPriv = null; cuidadoTela(); };
     // 1.45: quem sai do ministério passa os pedidos abertos para outra pessoa do cuidado pastoral (recifrando aqui)
     if ($('cTransf')) $('cTransf').onclick = async () => {
-      const { data: pas, error } = await sb.rpc('cuidado_pastores'); if (error) return alert('Sem conexão.');
-      if (!(pas || []).length) return alert('Ainda não há ninguém do cuidado pastoral com as orações protegidas ativadas.');
+      const { data: pas, error } = await sb.rpc('cuidado_pastores'); if (error) return BS.alerta('Sem conexão.');
+      if (!(pas || []).length) return BS.alerta('Ainda não há ninguém do cuidado pastoral com as orações protegidas ativadas.');
       $('cTrBox').innerHTML = `<form class="card" id="fTr" style="margin-top:12px"><h2 style="margin-top:0">📤 Transferir meus pedidos</h2>
         <p class="mut">Os pedidos abertos da sua caixa vão para a pessoa escolhida, cifrados para ela. Use quando você vai sair do ministério.</p>
         <label for="trP">Para quem</label><select id="trP">${pas.map(x => `<option value="${x.membro_id}">${esc(x.nome)}${x.presidente ? ' · ' + esc(membro.nomePres || 'Pastor presidente') : ''}</option>`).join('')}</select>
@@ -1931,7 +1931,7 @@
             for (const m of ms || []) { try { copias.push({ msg: m.id, m: ps.membro_id, k: await CZ.recifrar(cuidPriv, m.chave, ps.publica) }); } catch (er) {} }
             const { error: er } = copias.length ? await sb.rpc('cuidado_passar', { p_pedido: p.id, p_para: [ps.membro_id], p_copias: copias, p_iv: '', p_dados: '', p_chaves: [] }) : { error: 1 };
             er ? falha++ : ok++; } catch (er) { falha++; } bt.textContent = `Transferindo… ${ok + falha}/${ab.length}`; }
-        alert(`${ok} pedido(s) transferido(s) para ${ps.nome.split(' ')[0]}${falha ? ` · ${falha} não foi possível` : ''}.`); cuidadoTela(); };
+        BS.aviso(`${ok} pedido(s) transferido(s) para ${ps.nome.split(' ')[0]}`, falha ? { erro: 1, ms: 0, d: `${falha} não foi possível transferir.` } : {}); cuidadoTela(); };
     };
     if ($('fAbrir')) $('fAbrir').onsubmit = async e => { e.preventDefault(); const bt = $('abOk'); bt.disabled = true; bt.textContent = 'Abrindo…'; $('abErro').textContent = '';
       try { const l = await minhaLinhaChave(), pk = l && await CZ.abrirPkcs8(l, $('abS').value);
@@ -1939,8 +1939,8 @@
         cuidPriv = await CZ.privada(pk);
         if (cuidAposAbrir) { const h = cuidAposAbrir; cuidAposAbrir = null; location.hash = h; } else cuidadoTela();
       } catch (er) { $('abErro').textContent = er.message; bt.disabled = false; bt.textContent = 'Abrir'; } };
-    app.querySelectorAll('[data-cexc]').forEach(b => b.onclick = async () => { if (!confirm('Excluir este pedido? Ele some também para quem recebeu.')) return;
-      const { error } = await sb.rpc('cuidado_excluir', { p_pedido: b.dataset.cexc }); if (error) return alert(error.message); cuidLocal.set(b.dataset.cexc, null); cuidadoTela(); });
+    app.querySelectorAll('[data-cexc]').forEach(b => b.onclick = async () => { if (!await BS.excluir('Excluir este pedido?', 'Ele some também para quem recebeu.', { sim: 'Excluir pedido' })) return;
+      const { error } = await sb.rpc('cuidado_excluir', { p_pedido: b.dataset.cexc }); if (error) return BS.alerta(error.message); cuidLocal.set(b.dataset.cexc, null); cuidadoTela(); });
   }
 
   async function cuidadoPedidoTela(id) {
@@ -1975,8 +1975,8 @@
       <button class="btn pri" id="acOk">Enviar</button> <button type="button" class="btn" id="acCanc">Cancelar</button></form>`;
       $('acCanc').onclick = () => { $('cAcao').innerHTML = ''; }; $('cAcao').scrollIntoView({ behavior: 'smooth' }); };
     if ($('cEnc')) $('cEnc').onclick = async () => {
-      const { data: pas, error } = await sb.rpc('cuidado_pastores'); if (error) return alert('Sem conexão.');
-      if (!(pas || []).length) return alert('Ainda não há ninguém do cuidado pastoral com as orações protegidas ativadas.');
+      const { data: pas, error } = await sb.rpc('cuidado_pastores'); if (error) return BS.alerta('Sem conexão.');
+      if (!(pas || []).length) return BS.alerta('Ainda não há ninguém do cuidado pastoral com as orações protegidas ativadas.');
       caixaTexto('💛 Encaminhar ao pastor', 'Nota para o pastor (opcional)', false, `<label for="acP">Para quem</label><select id="acP">${pas.map(x => `<option value="${x.membro_id}">${esc(x.nome)}</option>`).join('')}</select>
         <p class="mut" style="font-size:14px">Vão juntos: o pedido, o nome, a célula e os seus dados de líder.</p>`);
       $('fAc').onsubmit = async e => { e.preventDefault(); const bt = $('acOk'); bt.disabled = true; bt.textContent = 'Enviando…';
@@ -1985,15 +1985,15 @@
           const nota = $('acT').value.trim(); let c = { iv: '', dados: '', chaves: [] };
           if (nota) c = await CZ.cifrar({ t: nota }, [{ m: membro.id, publica: (await minhaLinhaChave()).publica }, { m: ps.membro_id, publica: ps.publica }]);
           const { error: er } = await sb.rpc('cuidado_encaminhar', { p_pedido: id, p_pastor: ps.membro_id, p_copias: copias, p_iv: c.iv, p_dados: c.dados, p_chaves: c.chaves });
-          if (er) throw new Error(er.message); alert('Encaminhado ✓'); cuidadoPedidoTela(id);
+          if (er) throw new Error(er.message); BS.aviso('Encaminhado'); cuidadoPedidoTela(id);
         } catch (er) { $('acErro').textContent = er.message; bt.disabled = false; bt.textContent = 'Enviar'; } };
     };
     // 1.45: líder → pastor ou presidente; pastor → líder ou presidente; presidente → pastor, líder ou os dois
     if ($('cPass')) $('cPass').onclick = async () => {
-      const { data: pas, error } = await sb.rpc('cuidado_pastores'); if (error) return alert('Sem conexão.');
+      const { data: pas, error } = await sb.rpc('cuidado_pastores'); if (error) return BS.alerta('Sem conexão.');
       const alvos = (pas || []).filter(x => x.membro_id !== p.lider_id).map(x => ({ m: x.membro_id, nome: x.nome, publica: x.publica, rot: x.presidente ? membro.nomePres || 'Pastor presidente' : 'Pastor' }));
       if (p.lider_id && !souLider) { const { data: pubL } = await sb.rpc('cuidado_chave_publica', { p_membro: p.lider_id }); if (pubL) alvos.unshift({ m: p.lider_id, nome: p.lider_nome || 'Líder', publica: pubL, rot: 'Líder da célula' }); }
-      if (!alvos.length) return alert('Ainda não há ninguém com as orações protegidas ativadas para receber.');
+      if (!alvos.length) return BS.alerta('Ainda não há ninguém com as orações protegidas ativadas para receber.');
       caixaTexto('📤 Encaminhar', 'Nota ou orientação (opcional)', false, `<label>Para quem</label><div class="perms">${alvos.map(a => `<label class="perm"><input type="checkbox" data-alvo="${a.m}"><span><b>${esc(a.nome)}</b><small>${esc(a.rot)}</small></span></label>`).join('')}</div>
         <p class="mut" style="font-size:14px">Vão juntos: o pedido, as notas e o nome de quem pediu.</p>`);
       $('fAc').onsubmit = async e => { e.preventDefault(); const sel = [...document.querySelectorAll('[data-alvo]:checked')].map(x => alvos.find(a => a.m === x.dataset.alvo));
@@ -2005,7 +2005,7 @@
           if (nota) c = await CZ.cifrar({ t: nota }, [{ m: membro.id, publica: (await minhaLinhaChave()).publica }, ...sel.map(a => ({ m: a.m, publica: a.publica }))]);
           const { error: er } = await sb.rpc('cuidado_passar', { p_pedido: id, p_para: sel.map(a => a.m), p_copias: copias, p_iv: c.iv, p_dados: c.dados, p_chaves: c.chaves });
           if (er) throw new Error(/cuidado_passar|function/i.test(er.message) ? 'Peça ao administrador para rodar o SQL 36.' : er.message);
-          alert('Encaminhado ✓'); cuidadoPedidoTela(id);
+          BS.aviso('Encaminhado'); cuidadoPedidoTela(id);
         } catch (er) { $('acErro').textContent = er.message; bt.disabled = false; bt.textContent = 'Enviar'; } };
     };
     if ($('cResp')) $('cResp').onclick = () => {
@@ -2015,7 +2015,7 @@
           if (!souLider && p.lider_id) { const { data: pubL } = await sb.rpc('cuidado_chave_publica', { p_membro: p.lider_id }); if (pubL) dest.push({ m: p.lider_id, publica: pubL }); }
           const c = await CZ.cifrar({ t: $('acT').value.trim() }, dest);
           const { error: er } = await sb.rpc('cuidado_responder', { p_pedido: id, p_iv: c.iv, p_dados: c.dados, p_chaves: c.chaves });
-          if (er) throw new Error(er.message); alert('Resposta enviada ✓'); cuidadoPedidoTela(id);
+          if (er) throw new Error(er.message); BS.aviso('Resposta enviada ✓'); cuidadoPedidoTela(id);
         } catch (er) { $('acErro').textContent = er.message; bt.disabled = false; bt.textContent = 'Enviar'; } };
     };
     if ($('cDev')) $('cDev').onclick = () => {
@@ -2025,15 +2025,15 @@
           if (e1) throw new Error('Sem conexão.'); if (!pubL) throw new Error('O líder ainda não ativou as orações protegidas.');
           const c = await CZ.cifrar({ t: $('acT').value.trim() }, [{ m: membro.id, publica: (await minhaLinhaChave()).publica }, { m: p.lider_id, publica: pubL }]);
           const { error: er } = await sb.rpc('cuidado_devolver', { p_pedido: id, p_iv: c.iv, p_dados: c.dados, p_chaves: c.chaves });
-          if (er) throw new Error(er.message); alert('Devolvido ao líder ✓'); cuidadoPedidoTela(id);
+          if (er) throw new Error(er.message); BS.aviso('Devolvido ao líder ✓'); cuidadoPedidoTela(id);
         } catch (er) { $('acErro').textContent = er.message; bt.disabled = false; bt.textContent = 'Enviar'; } };
     };
-    if ($('cConc')) $('cConc').onclick = async () => { const { error } = await sb.rpc('cuidado_status', { p_pedido: id, p_status: 'concluido' }); if (error) return alert(error.message); cuidadoPedidoTela(id); };
-    $('cExc').onclick = async () => { if (!confirm('Tirar este pedido da sua caixa? Você não poderá mais abri-lo.')) return;
-      const { error } = await sb.rpc('cuidado_excluir', { p_pedido: id }); if (error) return alert(error.message); location.hash = '#cuidado'; };
+    if ($('cConc')) $('cConc').onclick = async () => { const { error } = await sb.rpc('cuidado_status', { p_pedido: id, p_status: 'concluido' }); if (error) return BS.alerta(error.message); cuidadoPedidoTela(id); };
+    $('cExc').onclick = async () => { if (!await BS.excluir('Tirar este pedido da sua caixa?', 'Você não poderá mais abri-lo.', { sim: 'Tirar' })) return;
+      const { error } = await sb.rpc('cuidado_excluir', { p_pedido: id }); if (error) return BS.alerta(error.message); location.hash = '#cuidado'; };
   }
   async function testemunhosTela() {
-    app.innerHTML = topoIg('Testemunhos') + '<p class="mut">Carregando…</p>';
+    app.innerHTML = topoIg('Testemunhos') + BS.esq('lista');
     const { data, error } = await sb.from('testemunhos').select('*').order('publicado_em', { ascending: false }).limit(100);
     if (location.hash !== '#testemunhos') return;
     if (error) { app.innerHTML = topoIg('Testemunhos') + '<p class="mut">Os testemunhos ainda não estão disponíveis na sua igreja.</p>'; return; }
@@ -2047,7 +2047,7 @@
       ${meus.length ? `<h2>Enviados por você</h2>${meus.map(t => `<div class="card"><b>${esc(t.titulo)}</b> <span class="pill ${t.status === 'pendente' ? 'pend' : ''}">${t.status === 'pendente' ? 'aguardando a liderança' : 'não publicado'}</span></div>`).join('')}` : ''}`;
     $('fTes').onsubmit = async e => { e.preventDefault();
       const { error: er } = await sb.from('testemunhos').insert({ igreja_id: membro.igreja_id, user_id: uid, nome: membro.nome, titulo: $('tsT').value.trim(), texto: $('tsX').value.trim() });
-      if (er) { $('tsErro').textContent = 'Não foi possível enviar: ' + er.message; return; } alert('Obrigado! A liderança vai ler o seu testemunho. 🙌'); testemunhosTela(); };
+      if (er) { $('tsErro').textContent = 'Não foi possível enviar: ' + er.message; return; } BS.aviso('Obrigado! A liderança vai ler o seu testemunho. 🙌'); testemunhosTela(); };
   }
 
   // ---------------- 🌱 primeiros passos e 🤝 meu discipulado ----------------
@@ -2082,7 +2082,7 @@
     const el = $(alvo); if (!el) return; el.innerHTML = (data || []).length ? `<h2>${titulo}</h2>${data.map(l => BS.cartaoLink(l, new Date(l.criado_em).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' }))
       + (apagar && l.criado_por === membro.id ? `<button class="btn peq" data-lkx="${l.id}" style="margin:-4px 0 8px">✕ Tirar</button>` : '')).join('')}` : '';
     BS.ligarYouTube(el);
-    el.querySelectorAll('[data-lkx]').forEach(b => b.onclick = async () => { if (!confirm('Tirar este link?')) return; await sb.from('links').delete().eq('id', b.dataset.lkx); linksDe(campo, valor, alvo, titulo, apagar); });
+    el.querySelectorAll('[data-lkx]').forEach(b => b.onclick = () => { const at = `[data-lkx="${b.dataset.lkx}"]`; BS.desfazer({ css: `${at},:has(+ ${at})`, txt: 'Link tirado', plural: 'links tirados', apagar: () => sb.from('links').delete().eq('id', b.dataset.lkx), depois: () => linksDe(campo, valor, alvo, titulo, apagar) }); });
     return data || [];
   }
 
@@ -2154,7 +2154,7 @@
     if ($('condPres')) $('condPres').onclick = () => { celPasso = null; presencaCelula(c); };
   }
   async function presencaCelula(c) {
-    app.innerHTML = topoIg('Presença', '#celula') + '<p class="mut">Carregando…</p>';
+    app.innerHTML = topoIg('Presença', '#celula') + BS.esq('lista');
     const hoje = hojeISO();
     const [m, e] = await Promise.all([BS.todos(() => sb.rpc('membros_para_celula').order('nome').order('id')), sb.from('celula_encontros').select('*').eq('celula_id', c.id).eq('data', hoje).maybeSingle()]);
     if (m.error) { app.innerHTML = topoIg('Presença', '#celula') + `<p class="erro">Não foi possível carregar: ${esc(m.error.message)}</p>`; return; }
@@ -2173,7 +2173,7 @@
       $('prSalvar').onclick = async () => { $('prSalvar').disabled = true;
         const { error } = await sb.from('celula_encontros').upsert({ celula_id: c.id, igreja_id: membro.igreja_id, data: hoje, estudo: c.estudo_slug && C.paginas[c.estudo_slug] ? C.paginas[c.estudo_slug].titulo : '', presentes: [...pres], visitantes: vis, registrado_por: membro.id }, { onConflict: 'celula_id,data' });
         if (error) { $('prErro').textContent = 'Não foi possível salvar: ' + error.message; $('prSalvar').disabled = false; return; }
-        alert('Presença salva ✓ Deus abençoe a sua célula!'); location.hash = '#celula'; };
+        BS.aviso('Presença salva ✓ Deus abençoe a sua célula!'); location.hash = '#celula'; };
     };
     desenhar();
   }
@@ -2356,9 +2356,9 @@
       } catch (err) { est.textContent = 'Não foi possível enviar: ' + err.message; }
     };
     if ($('cFotoTirar')) $('cFotoTirar').onclick = async () => {
-      if (!confirm('Tirar a sua foto de perfil?')) return;
+      if (!await BS.excluir('Tirar a sua foto de perfil?', '', { sim: 'Tirar foto' })) return;
       const cam = membro.foto; await sb.storage.from('igrejas').remove([cam]).catch(() => {}); BS.esquecerUrl(cam);
-      const { error } = await sb.rpc('salvar_minha_foto', { p_foto: null }); if (error) return alert('Não foi possível tirar: ' + error.message);
+      const { error } = await sb.rpc('salvar_minha_foto', { p_foto: null }); if (error) return BS.alerta('Não foi possível tirar: ' + error.message);
       membro.foto = null; LS.set('bs-membro', { ...LS.get('bs-membro', {}), foto: null }); conta();
     };
   }
@@ -2374,7 +2374,7 @@
         <p class="mut">Desmarque se este aparelho for usado por outras pessoas: o acesso termina ao fechar o navegador.</p>
         <p style="margin:14px 0 4px"><b>Tamanho da letra</b></p><div class="linha-acoes"><button class="btn" id="cfMenos">A− Diminuir</button><button class="btn" id="cfMais">A+ Aumentar</button></div>
         <p style="margin:14px 0 4px"><b>Aparência</b></p><div class="linha-acoes" id="cfTema">${[['claro', '☀️ Claro'], ['creme', '📜 Creme'], ['escuro', '🌙 Escuro']].map(([k, t]) => `<button class="btn${(document.documentElement.dataset.tema || 'claro') === k ? ' pri' : ''}" data-tema="${k}">${t}</button>`).join('')}</div></div>
-      <div class="card" id="cDados" style="margin-top:14px"><h2 style="margin-top:0">Meus dados</h2><div id="cDadosC"><p class="mut">Carregando…</p></div></div>
+      <div class="card" id="cDados" style="margin-top:14px"><h2 style="margin-top:0">Meus dados</h2><div id="cDadosC">${BS.esq('mini')}</div></div>
       <div class="card oculto" id="cCarros" style="margin-top:14px"><h2 style="margin-top:0">🚗 Meus carros</h2><p class="mut" style="font-size:13px">Se o seu carro estiver com farol aceso ou bloqueando a saída durante o culto, a equipe do estacionamento consegue te avisar aqui no app. Só o estacionamento e a mídia consultam, e toda consulta fica registrada.</p><div id="cCarrosC"></div></div>
       <div class="card" id="cNotif" style="margin-top:14px"></div>
       <div class="card" style="margin-top:14px"><h2 style="margin-top:0">🛟 Relatar um problema</h2><p class="mut" style="margin-top:0">Algo não funcionou? Conte o que aconteceu. Vai para a equipe da sua igreja e para o suporte do app.</p>

@@ -36,7 +36,7 @@
   const mesTit = m => MESES[+m.slice(5, 7) - 1] + ' de ' + m.slice(0, 4), mesTitM = m => { const t = mesTit(m); return t[0].toUpperCase() + t.slice(1); };
   const mesMais = (m, n) => { const d = new Date(+m.slice(0, 4), +m.slice(5, 7) - 1 + n, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-01'; };
   const e = s => X.esc(s == null ? '' : String(s));
-  const erro = er => (er && er.message || String(er)).replace(/^.*?ERROR:\s*/, '');
+  const erro = er => BS.erroTx((er && er.message || String(er)).replace(/^.*?ERROR:\s*/, ''));
   const faltaSql = er => /fin_estado/.test(er && er.message || '') && /does not exist|schema cache|Could not find/i.test(er.message);
   const nivel = () => E ? E.nivel : 0; // 4 admin · 3 gerir · 2 lançar · 1 ver
   const nomeU = u => u ? X.nomeUnid(u) || 'unidade' : 'Igreja toda';
@@ -59,7 +59,7 @@
   async function abrir(el, ctx) {
     X = ctx; box = el; if (!mes) { const h = new Date(); mes = h.getFullYear() + '-' + String(h.getMonth() + 1).padStart(2, '0') + '-01'; }
     if (X.unidGestor) unidF = X.unidGestor;
-    box.innerHTML = '<h1>Financeiro</h1><p class="mut">Carregando…</p>';
+    box.innerHTML = '<h1>Financeiro</h1>' + BS.esq('lista');
     try { E = await rpc('fin_estado'); }
     catch (er) { box.innerHTML = `<h1>Financeiro</h1><p class="erro">${faltaSql(er) ? 'Rode o supabase/48_fin_base.sql (e depois o 16) no Supabase.' : 'Não foi possível carregar: ' + e(erro(er))}</p>`; return; }
     if (!E.nivel && !E.contar && !E.folha) { box.innerHTML = '<h1>Financeiro</h1><p class="mut">Você não tem acesso ao financeiro.</p>'; return; }
@@ -93,7 +93,7 @@
       ${!E.nivel ? '' : `<span class="fn-sp"></span><div class="fn-ddw fn-dir"><button type="button" class="${cadOn ? 'on' : ''}" data-fdd>${ic('cfg')} ${cadOn ? cadOn[1] : 'Cadastros'} ${ic('baixo')}</button>${ddHtml(CAD.map(([k, t, d]) => [`data-fsub="${k}"`, '', t, d]))}</div>`}</nav>`;
     const papel = E.nivel >= 3 ? 'Tesouraria' : E.nivel === 2 ? 'Lançamentos' : E.nivel ? 'Consulta' : E.contar ? 'Contagem do culto' : 'Folha';
     return `<div class="fn-hd"><div class="fn-hic">${ic('carteira')}</div><div class="fn-ht"><h1>Financeiro</h1><p>${papel}${X.unidGestor ? ' · ' + e(nomeU(X.unidGestor)) : ''} · desde ${dBR(E.data_corte)}</p></div>
-      <div class="fn-hac">${mesH}${selU}${novo}</div></div>${nav}<div id="finCorpo"><p class="mut">Carregando…</p></div>`;
+      <div class="fn-hac">${mesH}${selU}${novo}</div></div>${nav}<div id="finCorpo">${BS.esq('lista')}</div>`;
   }
   // sub-abas compactas (segmentado) + botão Configurar à direita
   function segHtml(tabs, cur, attr, cfg) {
@@ -192,7 +192,7 @@
   }
 
   async function verLanc(id) {
-    let l; try { l = await rpc('fin_ver_lanc', { p_id: id }); } catch (er) { return alert(erro(er)); }
+    let l; try { l = await rpc('fin_ver_lanc', { p_id: id }); } catch (er) { return BS.alerta(erro(er)); }
     const podeEst = nivel() >= 2 && !l.estornado_por && l.origem !== 'estorno';
     X.abrirModal(`<div class="fin-wide"><h2>Lançamento nº ${l.numero}</h2><p class="mut">${dBR(l.data)} · ${e(ORIG[l.origem] || l.origem)}${X.multi ? ' · ' + e(nomeU(l.unidade_id)) : ''} · por ${e(l.autor || '—')}</p>
       <p><b>${e(l.historico)}</b></p>${l.estornado_por ? `<p class="fin-aviso">Estornado pelo lançamento nº ${l.estornado_por}.</p>` : ''}${l.estorno_de ? `<p class="fin-aviso">Este é o estorno do nº ${l.estorno_de}. Motivo: ${e(l.motivo)}</p>` : ''}
@@ -217,7 +217,7 @@
     const opsPl = tipos => an.filter(p => tipos.includes(p.tipo) && !vinc.has(p.id)).map(p => `<option value="${p.id}">${e(p.codigo + ' ' + p.nome)}</option>`).join('');
     const opsF = fAt.map(f => `<option value="${f.id}" ${f.padrao ? 'selected' : ''}>${e(f.nome)}${f.restrito ? ' (destino certo)' : ''}</option>`).join('');
     const opsC = u => cAt.filter(c => !c.unidade_id || c.unidade_id === u).map(c => `<option value="${c.id}">${e(c.nome)}</option>`).join('');
-    if (!cAt.length) return alert('Cadastre antes um caixa ou banco (aba Caixas e bancos).');
+    if (!cAt.length) return BS.alerta('Cadastre antes um caixa ou banco (aba Caixas e bancos).');
     let modo = m0 || 'ent';
     const selU = X.multi && !X.unidGestor ? `<div><label for="flU">Unidade</label><select id="flU"><option value="">Igreja toda</option>${X.unidades.filter(u => u.ativo !== false).map(u => `<option value="${u.id}" ${u.id === unidF ? 'selected' : ''}>${e(u.nome)}</option>`).join('')}</select></div>` : '';
     const hojeM = E.hoje.slice(0, 7) === mes.slice(0, 7) ? E.hoje : mes.slice(0, 8) + String(new Date(+mes.slice(0, 4), +mes.slice(5, 7), 0).getDate()).padStart(2, '0');
@@ -295,14 +295,14 @@
       <p class="mut fin-nota">Só as contas analíticas (sem contas dentro) recebem lançamento. Conta com lançamento não é excluída: inative.${E.tem_mov ? ' Como já existem lançamentos, o plano muda conta a conta.' : ''}</p>`);
     let t; $('plBusca').oninput = () => { clearTimeout(t); t = setTimeout(() => { cache.plFil = $('plBusca').value.trim(); telaPlano(); }, 300); };
     if ($('plNova')) $('plNova').onclick = () => editarPlano(null, P);
-    if ($('plItg')) $('plItg').onclick = async () => { if (P.length && !confirm('Trocar o plano atual pelo padrão ITG 2002?')) return;
-      try { const n = await rpc('fin_plano_padrao'); recarregar(n + ' contas carregadas ✓'); } catch (er) { alert(erro(er)); } };
+    if ($('plItg')) $('plItg').onclick = async () => { if (P.length && !await BS.confirmar('Trocar o plano atual pelo padrão ITG 2002?', { sim: 'Trocar plano', ic: 'list' })) return;
+      try { const n = await rpc('fin_plano_padrao'); recarregar(n + ' contas carregadas ✓'); } catch (er) { BS.alerta(erro(er)); } };
     if ($('plCsv')) $('plCsv').onclick = () => importarCsv(linhas => rpc('fin_plano_importar', { p_linhas: linhas }));
     c.querySelectorAll('[data-pled]').forEach(b => b.onclick = () => editarPlano(P.find(p => p.id === b.dataset.pled), P));
-    c.querySelectorAll('[data-pldel]').forEach(b => b.onclick = async () => { const p = P.find(x => x.id === b.dataset.pldel); if (!confirm(`Excluir a conta ${p.codigo} ${p.nome}?`)) return;
-      try { await rpc('fin_plano_excluir', { p_id: p.id }); recarregar('Conta excluída ✓'); } catch (er) { alert(erro(er)); } });
+    c.querySelectorAll('[data-pldel]').forEach(b => b.onclick = async () => { const p = P.find(x => x.id === b.dataset.pldel); if (!await BS.excluir(`Excluir a conta ${p.codigo} ${p.nome}?`, '', { sim: 'Excluir conta' })) return;
+      try { await rpc('fin_plano_excluir', { p_id: p.id }); recarregar('Conta excluída ✓'); } catch (er) { BS.alerta(erro(er)); } });
     c.querySelectorAll('[data-plina]').forEach(b => b.onclick = async () => { const p = P.find(x => x.id === b.dataset.plina);
-      try { await rpc('fin_plano_salvar', { p_id: p.id, p_codigo: p.codigo, p_nome: p.nome, p_tipo: p.tipo, p_natureza: p.natureza, p_codigo_ext: p.codigo_ext, p_ativo: false }); recarregar('Conta inativada ✓'); } catch (er) { alert(erro(er)); } });
+      try { await rpc('fin_plano_salvar', { p_id: p.id, p_codigo: p.codigo, p_nome: p.nome, p_tipo: p.tipo, p_natureza: p.natureza, p_codigo_ext: p.codigo_ext, p_ativo: false }); recarregar('Conta inativada ✓'); } catch (er) { BS.alerta(erro(er)); } });
   }
 
   function editarPlano(p, P) {
@@ -329,7 +329,7 @@
   function importarCsv(gravar) {
     const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.csv,.txt,text/csv';
     inp.onchange = async () => {
-      const f = inp.files[0]; if (!f) return; if (f.size > 1024 * 1024) return alert('Arquivo grande demais (máximo 1 MB).');
+      const f = inp.files[0]; if (!f) return; if (f.size > 1024 * 1024) return BS.alerta('Arquivo grande demais (máximo 1 MB).');
       let txt = await f.text(); if (/�/.test(txt)) txt = new TextDecoder('windows-1252').decode(await f.arrayBuffer());
       const ls = txt.split(/\r?\n/).filter(l => l.trim()), sep = [';', '\t', ','].find(s => (ls[0] || '').includes(s)) || ';';
       const tp = t => { t = (t || '').trim().toUpperCase(); return { ATIVO: 'A', PASSIVO: 'P', 'PATRIMÔNIO LÍQUIDO': 'L', 'PATRIMONIO LIQUIDO': 'L', PL: 'L', RECEITA: 'R', RECEITAS: 'R', DESPESA: 'D', DESPESAS: 'D' }[t] || t.slice(0, 1) || null; };
@@ -343,7 +343,7 @@
         if (o.nome.length < 2) erros.push(`Linha ${i + 1}: falta o nome.`);
         if (o.tipo && !'APLRD'.includes(o.tipo)) erros.push(`Linha ${i + 1}: tipo "${ti}" (use Ativo, Passivo, PL, Receita ou Despesa).`);
         vistos.add(o.codigo); linhas.push(o); });
-      if (!linhas.length) return alert('Nenhuma conta encontrada no arquivo.');
+      if (!linhas.length) return BS.alerta('Nenhuma conta encontrada no arquivo.');
       X.abrirModal(`<div class="fin-wide"><h2>Conferir o plano importado</h2><p class="mut">${linhas.length} conta(s) em <b>${e(f.name)}</b>. Colunas: código, nome, tipo, natureza, código da contadora. Tipo e natureza em branco seguem a conta-mãe.</p>
         ${erros.length ? `<div class="fin-aviso neg">${erros.slice(0, 12).map(e).join('<br>')}${erros.length > 12 ? `<br>… e mais ${erros.length - 12}` : ''}</div>` : ''}
         <div class="fin-tab fin-prev"><table><thead><tr><th>Código</th><th>Nome</th><th>Tipo</th><th>Nat.</th><th>Contadora</th></tr></thead><tbody>${linhas.slice(0, 400).map(o => `<tr><td>${e(o.codigo)}</td><td>${e(o.nome)}</td><td>${e(o.tipo ? TIPOS[o.tipo] || o.tipo : '↑')}</td><td>${e(o.natureza || '↑')}</td><td>${e(o.codigo_ext || '')}</td></tr>`).join('')}</tbody></table></div>
@@ -371,14 +371,14 @@
     if ($('ctAbre')) $('ctAbre').onclick = () => saldoInicial(C, P);
     const salvar = (x, extra) => rpc('fin_conta_salvar', Object.assign({ p_id: x.id, p_unidade: x.unidade_id, p_nome: x.nome, p_tipo: x.tipo, p_plano: x.plano_id, p_banco: x.banco, p_agencia: x.agencia, p_numero: x.numero, p_ativo: x.ativo }, extra));
     c.querySelectorAll('[data-cted]').forEach(b => b.onclick = () => editarConta(C.find(x => x.id === b.dataset.cted), P));
-    c.querySelectorAll('[data-ctina]').forEach(b => b.onclick = async () => { try { await salvar(C.find(x => x.id === b.dataset.ctina), { p_ativo: false }); recarregar('Inativado ✓'); } catch (er) { alert(erro(er)); } });
-    c.querySelectorAll('[data-ctdel]').forEach(b => b.onclick = async () => { const x = C.find(y => y.id === b.dataset.ctdel); if (!confirm(`Excluir ${x.nome}?`)) return;
-      try { await rpc('fin_conta_excluir', { p_id: x.id }); recarregar('Excluído ✓'); } catch (er) { alert(erro(er)); } });
+    c.querySelectorAll('[data-ctina]').forEach(b => b.onclick = async () => { try { await salvar(C.find(x => x.id === b.dataset.ctina), { p_ativo: false }); recarregar('Inativado ✓'); } catch (er) { BS.alerta(erro(er)); } });
+    c.querySelectorAll('[data-ctdel]').forEach(b => b.onclick = async () => { const x = C.find(y => y.id === b.dataset.ctdel); if (!await BS.excluir(`Excluir ${x.nome}?`, '', { sim: 'Excluir' })) return;
+      try { await rpc('fin_conta_excluir', { p_id: x.id }); recarregar('Excluído ✓'); } catch (er) { BS.alerta(erro(er)); } });
   }
 
   function editarConta(x, P) {
     const at = P.filter(p => p.tipo === 'A' && p.analitica && p.ativo), trava = x && x.mov;
-    if (!at.length) return alert('O plano de contas não tem conta analítica de Ativo (ex.: 1.1.1.01 Caixa).');
+    if (!at.length) return BS.alerta('O plano de contas não tem conta analítica de Ativo (ex.: 1.1.1.01 Caixa).');
     const pad = t => (at.find(p => p.codigo === ({ caixa: '1.1.1.01', banco: '1.1.1.02', aplicacao: '1.1.1.03' })[t]) || at[0]).id;
     const selU = X.multi ? `<div><label for="ctU">Unidade</label><select id="ctU" ${trava ? 'disabled' : ''}>${X.unidGestor ? '' : '<option value="">Igreja toda</option>'}${X.unidades.filter(u => u.ativo !== false && (!X.unidGestor || u.id === X.unidGestor)).map(u => `<option value="${u.id}" ${x && x.unidade_id === u.id ? 'selected' : ''}>${e(u.nome)}</option>`).join('')}</select></div>` : '';
     X.abrirModal(`<h2>${x ? 'Editar' : 'Novo'} caixa/banco</h2>
@@ -400,7 +400,7 @@
   // saldo inicial (admin): na data de corte, contrapartida no Patrimônio Líquido
   async function saldoInicial(C, P) {
     const F = await fundos(), pl = P.filter(p => p.tipo === 'L' && p.analitica && p.ativo);
-    if (!pl.length) return alert('O plano não tem conta analítica de Patrimônio Líquido (ex.: 3.1.1.01 Patrimônio social).');
+    if (!pl.length) return BS.alerta('O plano não tem conta analítica de Patrimônio Líquido (ex.: 3.1.1.01 Patrimônio social).');
     X.abrirModal(`<h2>Saldo inicial</h2><p class="mut">Valor que cada caixa/banco tinha em ${dBR(E.data_corte)} (data de corte). Entra como lançamento de abertura.</p>
       <div class="grade fin-g"><div class="fin-span"><label for="siC">Caixa/banco</label><select id="siC">${C.filter(c => c.ativo).map(c => `<option value="${c.id}">${e(c.nome)}</option>`).join('')}</select></div>
         <div><label for="siV">Valor</label><input id="siV" inputmode="decimal" placeholder="0,00"></div><div><label for="siF">Fundo</label><select id="siF">${F.filter(f => f.ativo).map(f => `<option value="${f.id}" ${f.padrao ? 'selected' : ''}>${e(f.nome)}</option>`).join('')}</select></div>
@@ -425,9 +425,9 @@
     if ($('fuTr')) $('fuTr').onclick = () => transferirFundo(F);
     c.querySelectorAll('[data-fued]').forEach(b => b.onclick = () => editarFundo(F.find(f => f.id === b.dataset.fued)));
     c.querySelectorAll('[data-fuina]').forEach(b => b.onclick = async () => { const f = F.find(x => x.id === b.dataset.fuina);
-      try { await rpc('fin_fundo_salvar', { p_id: f.id, p_nome: f.nome, p_restrito: f.restrito, p_ativo: false }); recarregar('Fundo inativado ✓'); } catch (er) { alert(erro(er)); } });
-    c.querySelectorAll('[data-fudel]').forEach(b => b.onclick = async () => { const f = F.find(x => x.id === b.dataset.fudel); if (!confirm(`Excluir o fundo ${f.nome}?`)) return;
-      try { await rpc('fin_fundo_excluir', { p_id: f.id }); recarregar('Fundo excluído ✓'); } catch (er) { alert(erro(er)); } });
+      try { await rpc('fin_fundo_salvar', { p_id: f.id, p_nome: f.nome, p_restrito: f.restrito, p_ativo: false }); recarregar('Fundo inativado ✓'); } catch (er) { BS.alerta(erro(er)); } });
+    c.querySelectorAll('[data-fudel]').forEach(b => b.onclick = async () => { const f = F.find(x => x.id === b.dataset.fudel); if (!await BS.excluir(`Excluir o fundo ${f.nome}?`, '', { sim: 'Excluir fundo' })) return;
+      try { await rpc('fin_fundo_excluir', { p_id: f.id }); recarregar('Fundo excluído ✓'); } catch (er) { BS.alerta(erro(er)); } });
   }
 
   function editarFundo(f) {
@@ -442,7 +442,7 @@
 
   async function transferirFundo(F) {
     const [C, P] = await Promise.all([contas(), plano()]), pl = P.filter(p => p.tipo === 'L' && p.analitica && p.ativo), fa = F.filter(f => f.ativo);
-    if (!pl.length) return alert('O plano não tem conta analítica de Patrimônio Líquido.');
+    if (!pl.length) return BS.alerta('O plano não tem conta analítica de Patrimônio Líquido.');
     const opF = fa.map(f => `<option value="${f.id}">${e(f.nome)}</option>`).join('');
     X.abrirModal(`<h2>Transferir entre fundos</h2><p class="mut">O dinheiro continua no mesmo caixa/banco; muda o destino dele. Fica registrado com o motivo.</p>
       <div class="grade fin-g"><div><label for="tfD">Do fundo</label><select id="tfD">${opF}</select></div><div><label for="tfP">Para o fundo</label><select id="tfP">${opF}</select></div>
@@ -465,9 +465,9 @@
         <td data-l="Situação">${m.status === 'fechado' ? `<span class="pill fin-fech">${ic('cad')} fechado</span> <small class="mut">${m.fechado_em ? 'em ' + new Date(m.fechado_em).toLocaleDateString('pt-BR') : ''}${m.fechado_por ? ' por ' + e(m.fechado_por) : ''}</small>` : '<span class="pill">aberto</span>'}${m.reaberturas ? ` <small class="mut">· reaberto ${m.reaberturas}×</small>` : ''}</td>
         <td class="fin-acs">${g && prox && m.mes === prox.mes ? `<button type="button" class="btn peq pri" data-ffech="${m.mes}">Fechar o mês</button>` : ''}${adm && ult && m.mes === ult.mes ? `<button type="button" class="btn peq" data-freab="${m.mes}">Reabrir</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`);
     c.querySelectorAll('[data-ffech]').forEach(b => b.onclick = async () => {
-      let av = ''; try { const p = await rpc('fin_extrato_pendentes', { p_mes: b.dataset.ffech }); if (+p.total) av = `Atenção: ${p.total} linha(s) do extrato de ${mesTit(b.dataset.ffech)} ainda não foram conciliadas (${p.contas.map(x => x.nome + ': ' + x.n).join(', ')}).\n\n`; } catch (x) { /* SQL 51 ainda não rodado */ }
-      if (!confirm(`${av}Fechar ${mesTit(b.dataset.ffech)}${av ? ' mesmo assim' : ''}? Depois disso só o admin reabre.`)) return;
-      try { await rpc('fin_fechar', { p_mes: b.dataset.ffech }); recarregar('Mês fechado ✓'); } catch (er) { alert(erro(er)); } });
+      let av = ''; try { const p = await rpc('fin_extrato_pendentes', { p_mes: b.dataset.ffech }); if (+p.total) av = `${p.total} linha(s) do extrato de ${mesTit(b.dataset.ffech)} ainda não foram conciliadas (${p.contas.map(x => x.nome + ': ' + x.n).join(', ')}). `; } catch (x) { /* SQL 51 ainda não rodado */ }
+      if (!await BS.confirmar(`Fechar ${mesTit(b.dataset.ffech)}${av ? ' mesmo assim' : ''}?`, { p: av + 'Depois de fechado, só o admin reabre.', sim: 'Fechar o mês', ic: 'lock', tipo: av ? 'aten' : '' })) return;
+      try { await rpc('fin_fechar', { p_mes: b.dataset.ffech }); recarregar('Mês fechado ✓'); } catch (er) { BS.alerta(erro(er)); } });
     c.querySelectorAll('[data-freab]').forEach(b => b.onclick = () => {
       X.abrirModal(`<h2>Reabrir ${mesTit(b.dataset.freab)}</h2><label for="rbM">Motivo</label><input id="rbM" maxlength="300" placeholder="Ex.: a contadora pediu correção do nº 152">
         <p class="erro" id="rbErro"></p><div class="linha-acoes"><button type="button" class="btn pri" id="rbOk">Reabrir</button><button type="button" class="btn" id="rbCanc">Cancelar</button></div>`);
@@ -507,7 +507,7 @@
     if (CU.nivel >= 2) tabs.push(['cartoes', 'Cartões a receber'], ['dizimos', 'Dízimos por pessoa']);
     if (CU.nivel >= 3) tabs.push(['config', 'Configurar']);
     if (!tabs.some(t => t[0] === cuSub)) cuSub = 'lista';
-    corpo(`${tabs.length > 1 ? segHtml(tabs, cuSub, 'data-cus') : ''}<div id="cuCorpo"><p class="mut">Carregando…</p></div>`);
+    corpo(`${tabs.length > 1 ? segHtml(tabs, cuSub, 'data-cus') : ''}<div id="cuCorpo">${BS.esq('lista')}</div>`);
     box.querySelectorAll('[data-cus]').forEach(b => b.onclick = () => { cuSub = b.dataset.cus; pintar(); });
     await ({ lista: cuLista, cartoes: cuCartoes, dizimos: cuDizimos, config: cuConfig }[cuSub])();
   }
@@ -538,7 +538,7 @@
   }
 
   async function cgAbrir(id) {
-    let v; try { v = await rpc('fin_contagem_ver', { p_id: id }); } catch (er) { return alert(erro(er)); }
+    let v; try { v = await rpc('fin_contagem_ver', { p_id: id }); } catch (er) { return BS.alerta(erro(er)); }
     if (v.status === 'rascunho' && CU.contar && (v.minha || CU.nivel >= 2)) {
       CG = { id: v.id, unidade_id: v.unidade_id, data: v.data, culto: v.culto, evento_id: v.evento_id, caixa_id: v.caixa_id, banco_id: v.banco_id, obs: v.obs || '', devolvida: v.devolvida,
         itens: v.itens.map(i => ({ rapido_id: i.rapido_id, forma: i.forma, valor: v2(i.valor), membro_id: i.membro_id, membro: i.membro })),
@@ -577,7 +577,7 @@
       CG.evento_id = $('cgEv') ? $('cgEv').value || null : null; CG.culto = CG.evento_id ? (evs.find(v => v.id === CG.evento_id) || {}).nome || '' : $('cgNome').value.trim(); };
     if ($('cgEv')) $('cgEv').onchange = () => { $('cgNomeW').hidden = !!$('cgEv').value; if (!$('cgEv').value) $('cgNome').focus(); };
     if ($('cgU')) $('cgU').onchange = () => { lerCab(); CG.unidade_id = $('cgU').value || null; CG.caixa_id = CG.banco_id = null; cgEditar(); };
-    $('cgVolta').onclick = () => { if (CG.itens.length && !CG.id && !confirm('Sair sem salvar a contagem?')) return; CG = null; pintar(); };
+    $('cgVolta').onclick = async () => { if (CG.itens.length && !CG.id && !await BS.excluir('Sair sem salvar a contagem?', 'O que você digitou se perde.', { sim: 'Sair sem salvar', ic: 'alert' })) return; CG = null; pintar(); };
     // entrada rápida
     const pintaPes = () => { const r = CU.rapidos.find(x => x.id === ent.r), w = $('cgPw');
       if (!r || !r.pede_membro) { ent.membro = null; w.innerHTML = ''; return; }
@@ -612,7 +612,7 @@
         <div class="fin-tab"><table><thead><tr><th>#</th><th>Tipo</th><th>Forma</th><th>Pessoa</th><th class="n">Valor</th><th></th></tr></thead><tbody>${I.map((i, n) => `<tr class="${n === cgEdit ? 'fin-edit' : ''}"><td data-l="#">${n + 1}</td><td data-l="Tipo">${e(nomeR(i.rapido_id))}</td><td data-l="Forma">${FORMAS[i.forma]}</td><td data-l="Pessoa">${e(i.membro || '—')}</td><td data-l="Valor" class="n">${brlC(cent(i.valor))}</td>
           <td class="fin-acs"><button type="button" class="btn peq" data-cged="${n}">Editar</button><button type="button" class="btn peq perigo" data-cgdel="${n}">Excluir</button></td></tr>`).reverse().join('')}</tbody></table></div>`
         : '<p class="mut">Escolha o tipo e a forma, digite o valor e tecle Enter. Repita para cada envelope ou oferta.</p>';
-      $('cgItens').querySelectorAll('[data-cgdel]').forEach(b => b.onclick = () => { const n = +b.dataset.cgdel; if (!confirm(`Excluir a linha ${n + 1} (${brlC(cent(CG.itens[n].valor))})?`)) return; CG.itens.splice(n, 1); if (cgEdit === n) cgEdit = -1; lerCab(); cgEditar(); });
+      $('cgItens').querySelectorAll('[data-cgdel]').forEach(b => b.onclick = async () => { const n = +b.dataset.cgdel; if (!await BS.excluir(`Excluir a linha ${n + 1}?`, brlC(cent(CG.itens[n].valor)), { sim: 'Excluir linha' })) return; CG.itens.splice(n, 1); if (cgEdit === n) cgEdit = -1; lerCab(); cgEditar(); });
       $('cgItens').querySelectorAll('[data-cged]').forEach(b => b.onclick = () => { cgEdit = +b.dataset.cged; const it = CG.itens[cgEdit]; ent = { r: it.rapido_id, f: it.forma, membro: it.membro_id ? { id: it.membro_id, nome: it.membro } : null }; lerCab(); cgEditar(); });
       pintaCed();
     }
@@ -642,7 +642,7 @@
         try { await rpc('fin_contagem_fechar', { p_id: CG.id, p_testemunhas: ids }); CG = null; recarregar('Contagem fechada ✓ Agora as testemunhas conferem.'); }
         catch (er) { $('tsOk').disabled = false; $('tsErro').textContent = erro(er); } };
     };
-    if ($('cgExc')) $('cgExc').onclick = async () => { if (!confirm('Excluir esta contagem?')) return;
+    if ($('cgExc')) $('cgExc').onclick = async () => { if (!await BS.excluir('Excluir esta contagem?', '', { sim: 'Excluir contagem' })) return;
       try { await rpc('fin_contagem_excluir', { p_id: CG.id }); CG = null; recarregar('Contagem excluída ✓'); } catch (er) { $('cgErro').textContent = erro(er); } };
   }
 
@@ -687,14 +687,14 @@
     if ($('cgNao')) $('cgNao').onclick = () => { $('cgDev').innerHTML = `<div class="card fin-sub"><label for="cgMot">O que não confere?</label><input id="cgMot" maxlength="200" placeholder="Ex.: o dinheiro tem R$ 10,00 a menos">
         <button type="button" class="btn perigo" id="cgMotOk" style="margin-top:8px">Devolver para quem contou</button></div>`; $('cgMot').focus();
       $('cgMotOk').onclick = async () => { $('cgMotOk').disabled = true; try { await rpc('fin_contagem_devolver', { p_id: v.id, p_motivo: $('cgMot').value }); ok('Devolvida ✓'); } catch (er) { $('cgMotOk').disabled = false; falha(er); } }; };
-    if ($('cgPuxa')) $('cgPuxa').onclick = async () => { if (!confirm('Voltar para rascunho? As confirmações das testemunhas caem.')) return;
+    if ($('cgPuxa')) $('cgPuxa').onclick = async () => { if (!await BS.confirmar('Voltar para rascunho?', { p: 'As confirmações das testemunhas caem.', sim: 'Voltar para rascunho', ic: 'rotate' })) return;
       try { await rpc('fin_contagem_voltar', { p_id: v.id }); ok('De volta ao rascunho ✓'); } catch (er) { falha(er); } };
-    if ($('cgExc')) $('cgExc').onclick = async () => { if (!confirm('Excluir esta contagem?')) return;
+    if ($('cgExc')) $('cgExc').onclick = async () => { if (!await BS.excluir('Excluir esta contagem?', '', { sim: 'Excluir contagem' })) return;
       try { await rpc('fin_contagem_excluir', { p_id: v.id }); ok('Contagem excluída ✓'); } catch (er) { falha(er); } };
   }
 
   function imprimir(tit, html) {
-    const w = window.open('', '_blank'); if (!w) return alert('Libere as janelas (pop-up) para imprimir.');
+    const w = window.open('', '_blank'); if (!w) return BS.alerta('Libere as janelas (pop-up) para imprimir.');
     w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${e(tit)}</title><style>body{font:14px/1.45 system-ui,sans-serif;color:#17233E;margin:28px}h1{font-size:20px;margin:0 0 6px}h3{font-size:15px;margin:18px 0 6px}
       table{width:100%;border-collapse:collapse;margin:8px 0}th,td{border-bottom:1px solid #ccd3e0;padding:6px 8px;text-align:left}th{font-size:12px;text-transform:uppercase;color:#555}.n{text-align:right;white-space:nowrap}
       .mut{color:#666}.fin-cedv span{margin-right:14px}.ass{display:flex;gap:24px;margin-top:56px}.ass span{flex:1;border-top:1px solid #17233E;padding-top:4px;text-align:center;font-size:12px}button{display:none}</style></head>
@@ -739,7 +739,7 @@
     const per = () => { dzDe = $('dzDe').value; dzAte = $('dzAte').value; if (dzDe && dzAte) cuDizimos().catch(er => cuCorpo(`<p class="erro">${e(erro(er))}</p>`)); };
     $('dzDe').onchange = per; $('dzAte').onchange = per;
     c.querySelectorAll('[data-rec]').forEach(b => b.onclick = async () => {
-      let R; try { R = await rpc('fin_recibo', { p_membro: b.dataset.rec, p_de: dzDe, p_ate: dzAte }); } catch (er) { return alert(erro(er)); }
+      let R; try { R = await rpc('fin_recibo', { p_membro: b.dataset.rec, p_de: dzDe, p_ate: dzAte }); } catch (er) { return BS.alerta(erro(er)); }
       X.abrirModal(`<div class="fin-wide">${reciboHtml(R)}<div class="linha-acoes" style="margin-top:12px"><button type="button" class="btn pri" id="rcImp">Imprimir</button><button type="button" class="btn" id="rcF">Fechar</button></div></div>`);
       $('rcF').onclick = X.fecharModal; $('rcImp').onclick = () => imprimir('Recibo · ' + R.membro, reciboHtml(R) + '<div class="ass"><span>Tesouraria</span></div>');
     });
@@ -765,14 +765,14 @@
       ${CU.rapidos.length ? `<div class="fin-cards">${CU.rapidos.map(r => `<div class="card fin-ct ${r.ativo ? '' : 'inat'}"><b>${e(r.nome)}</b><small class="mut">${e(r.plano)} · fundo ${e(r.fundo)}${r.pede_membro ? ' · pede a pessoa' : ''}</small>${r.ativo ? '' : '<span class="pill">inativo</span>'}
         <div class="linha-acoes"><button type="button" class="btn peq" data-rped="${r.id}">Editar</button>${r.usado ? (r.ativo ? `<button type="button" class="btn peq" data-rpina="${r.id}">Inativar</button>` : '') : `<button type="button" class="btn peq perigo" data-rpdel="${r.id}">Excluir</button>`}</div></div>`).join('')}</div>` : '<p class="mut">Nenhum botão ainda.</p>'}`);
     if ($('cfAuto')) $('cfAuto').onclick = async () => { $('cfAuto').disabled = true;
-      try { const r = await rpc('fin_culto_preparar'); recarregar(r.feito.length ? 'Pronto ✓ ' + r.feito.join(', ') : 'Nada a criar: já estava preparado.'); } catch (er) { $('cfAuto').disabled = false; alert(erro(er)); } };
+      try { const r = await rpc('fin_culto_preparar'); recarregar(r.feito.length ? 'Pronto ✓ ' + r.feito.join(', ') : 'Nada a criar: já estava preparado.'); } catch (er) { $('cfAuto').disabled = false; BS.alerta(erro(er)); } };
     $('cfOk').onclick = async () => { try { await rpc('fin_culto_config', { p_cartao: $('cfC').value || null, p_taxa: $('cfT').value || null }); recarregar('Contas salvas ✓'); } catch (er) { $('cfErro').textContent = erro(er); } };
     $('rpNovo').onclick = () => editarRapido(null, P, F);
     const R = id => CU.rapidos.find(r => r.id === id), salvaR = (r, x) => rpc('fin_rapido_salvar', Object.assign({ p_id: r.id, p_nome: r.nome, p_plano: r.plano_id, p_fundo: r.fundo_id, p_pede_membro: r.pede_membro, p_ordem: r.ordem, p_ativo: r.ativo }, x));
     c.querySelectorAll('[data-rped]').forEach(b => b.onclick = () => editarRapido(R(b.dataset.rped), P, F));
-    c.querySelectorAll('[data-rpina]').forEach(b => b.onclick = async () => { try { await salvaR(R(b.dataset.rpina), { p_ativo: false }); recarregar('Botão inativado ✓'); } catch (er) { alert(erro(er)); } });
-    c.querySelectorAll('[data-rpdel]').forEach(b => b.onclick = async () => { const r = R(b.dataset.rpdel); if (!confirm(`Excluir o botão ${r.nome}?`)) return;
-      try { await rpc('fin_rapido_excluir', { p_id: r.id }); recarregar('Botão excluído ✓'); } catch (er) { alert(erro(er)); } });
+    c.querySelectorAll('[data-rpina]').forEach(b => b.onclick = async () => { try { await salvaR(R(b.dataset.rpina), { p_ativo: false }); recarregar('Botão inativado ✓'); } catch (er) { BS.alerta(erro(er)); } });
+    c.querySelectorAll('[data-rpdel]').forEach(b => b.onclick = async () => { const r = R(b.dataset.rpdel); if (!await BS.excluir(`Excluir o botão ${r.nome}?`, '', { sim: 'Excluir botão' })) return;
+      try { await rpc('fin_rapido_excluir', { p_id: r.id }); recarregar('Botão excluído ✓'); } catch (er) { BS.alerta(erro(er)); } });
   }
   function editarRapido(r, P, F) {
     const RC = P.filter(p => p.tipo === 'R' && p.analitica && p.ativo), FA = F.filter(f => f.ativo);
@@ -812,7 +812,7 @@
     const tabs = [['lista', 'Contas'], ['forn', 'Fornecedores'], ['fixas', 'Contas fixas']];
     if (nivel() >= 3) tabs.push(['config', 'Configurar']);
     if (!tabs.some(t => t[0] === pgSub) || pend === 'pagar') pgSub = 'lista';
-    corpo(`${segHtml(tabs, pgSub, 'data-pgs')}<div id="pgCorpo"><p class="mut">Carregando…</p></div>`);
+    corpo(`${segHtml(tabs, pgSub, 'data-pgs')}<div id="pgCorpo">${BS.esq('lista')}</div>`);
     box.querySelectorAll('[data-pgs]').forEach(b => b.onclick = () => { pgSub = b.dataset.pgs; pintar(); });
     PG = await rpc('fin_pagar_dados', { p_filtro: pgFil, p_mes: mes, p_unidade: unidF || null });
     await ({ lista: pgLista, forn: pgForn, fixas: pgFixas, config: pgConfig }[pgSub])();
@@ -865,7 +865,7 @@
   // ---------- nova conta (com parcelas) ou edição dos campos livres ----------
   async function pgEditar(p, fSel) {
     const [P, C, F, L] = await Promise.all([plano(), contas(), fundos(), forns()]);
-    if (!L.some(f => f.ativo)) { if (confirm('Cadastre antes o fornecedor. Abrir o cadastro agora?')) pgFornEditar(null, id => pgEditar(p, id)); return; }
+    if (!L.some(f => f.ativo)) { if (await BS.confirmar('Cadastre antes o fornecedor', { p: 'Quer abrir o cadastro agora?', sim: 'Abrir cadastro', ic: 'building' })) pgFornEditar(null, id => pgEditar(p, id)); return; }
     const ed = !!p, trava = ed ? 'disabled' : '';
     X.abrirModal(`<div class="fin-wide"><h2>${ed ? 'Editar conta a pagar' : 'Nova conta a pagar'}</h2>
       <div class="grade fin-g"><div class="fin-span"><label for="pgF">Fornecedor</label><div class="linha-acoes" style="flex-wrap:nowrap"><select id="pgF" style="margin:0">${opsForn(L, p ? p.fornecedor_id : fSel)}</select><button type="button" class="btn peq" id="pgFn">${ic('mais')} Novo</button></div></div>
@@ -920,7 +920,7 @@
 
   // ---------- ver uma conta: pagamentos, anexos e ações ----------
   async function pgVer(id) {
-    let p; try { p = await rpc('fin_pagar_ver', { p_id: id }); } catch (er) { return alert(erro(er)); }
+    let p; try { p = await rpc('fin_pagar_ver', { p_id: id }); } catch (er) { return BS.alerta(erro(er)); }
     const L = await forns().catch(() => []), f = L.find(x => x.id === p.fornecedor_id) || {}, n2 = nivel() >= 2, ab = p.status === 'aberta';
     const pix = f.pix_chave ? `<p class="fin-aviso"><span>PIX (${PIX_T[f.pix_tipo] || ''}): <b>${e(f.pix_tipo === 'cnpj' ? cnpjF(f.pix_chave) : f.pix_chave)}</b></span><button type="button" class="btn peq" id="pvPix">Copiar</button></p>` : '';
     X.abrirModal(`<div class="fin-wide"><h2>${e(p.descricao)}${p.parcelas > 1 ? ` ${p.parcela}/${p.parcelas}` : ''} ${PG_ST[p.status] || ''}</h2>
@@ -951,7 +951,7 @@
     document.querySelectorAll('[data-pvab]').forEach(b => b.onclick = async () => {
       const w = window.open('', '_blank'); const r = await X.sb.storage.from('fin-anexos').createSignedUrl(b.dataset.pvab, 120);
       if (r.error) { if (w) w.close(); return er('Não foi possível abrir: ' + r.error.message); } if (w) w.location = r.data.signedUrl; else location.href = r.data.signedUrl; });
-    document.querySelectorAll('[data-pvax]').forEach(b => b.onclick = async () => { if (!confirm('Excluir este arquivo?')) return;
+    document.querySelectorAll('[data-pvax]').forEach(b => b.onclick = async () => { if (!await BS.excluir('Excluir este arquivo?', '', { sim: 'Excluir arquivo' })) return;
       try { const cam = await rpc('fin_pagar_anexo_excluir', { p_id: b.dataset.pvax }); await X.sb.storage.from('fin-anexos').remove([cam]); cache = {}; pgVer(p.id); } catch (x) { er(erro(x)); } });
     if ($('pvAdd')) $('pvAdd').onclick = () => {
       const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'application/pdf,image/jpeg,image/png,image/webp';
@@ -972,7 +972,7 @@
   // ---------- pagar (total ou parcial) ----------
   async function pgPagar(p, f) {
     const C = (await contas()).filter(c => c.ativo && (!c.unidade_id || c.unidade_id === p.unidade_id));
-    if (!C.length) return alert('Nenhum caixa ou banco ativo para esta unidade.');
+    if (!C.length) return BS.alerta('Nenhum caixa ou banco ativo para esta unidade.');
     const pri = (C.find(c => c.tipo === 'banco' && f.pix_chave) || C.find(c => c.tipo === 'banco') || C[0]).id;
     X.abrirModal(`<h2>Pagar</h2><p class="mut">${e(p.descricao)}${p.parcelas > 1 ? ` ${p.parcela}/${p.parcelas}` : ''} · ${e(p.fornecedor)} · falta ${brl(p.saldo)}</p>
       <div class="grade fin-g"><div><label for="bxD">Data do pagamento</label><input type="date" id="bxD" value="${PG.hoje}" min="${p.emissao > PG.data_corte ? p.emissao : PG.data_corte}" max="${PG.hoje}"></div>
@@ -1008,9 +1008,9 @@
     const F = id => L.find(f => f.id === id);
     c.querySelectorAll('[data-fned]').forEach(b => b.onclick = () => pgFornEditar(F(b.dataset.fned)));
     c.querySelectorAll('[data-fnina]').forEach(b => b.onclick = async () => { const f = F(b.dataset.fnina);
-      try { await rpc('fin_fornecedor_salvar', { p_id: f.id, p_nome: f.nome, p_tipo: f.tipo, p_cnpj: f.cnpj, p_cpf_mask: f.cpf_mask, p_membro: f.membro_id, p_pix_tipo: f.pix_tipo, p_pix_chave: f.pix_chave, p_telefone: f.telefone, p_email: f.email, p_obs: f.obs, p_ativo: false }); recarregar('Inativado ✓'); } catch (er) { alert(erro(er)); } });
-    c.querySelectorAll('[data-fndel]').forEach(b => b.onclick = async () => { const f = F(b.dataset.fndel); if (!confirm(`Excluir ${f.nome}?`)) return;
-      try { await rpc('fin_fornecedor_excluir', { p_id: f.id }); recarregar('Excluído ✓'); } catch (er) { alert(erro(er)); } });
+      try { await rpc('fin_fornecedor_salvar', { p_id: f.id, p_nome: f.nome, p_tipo: f.tipo, p_cnpj: f.cnpj, p_cpf_mask: f.cpf_mask, p_membro: f.membro_id, p_pix_tipo: f.pix_tipo, p_pix_chave: f.pix_chave, p_telefone: f.telefone, p_email: f.email, p_obs: f.obs, p_ativo: false }); recarregar('Inativado ✓'); } catch (er) { BS.alerta(erro(er)); } });
+    c.querySelectorAll('[data-fndel]').forEach(b => b.onclick = async () => { const f = F(b.dataset.fndel); if (!await BS.excluir(`Excluir ${f.nome}?`, '', { sim: 'Excluir' })) return;
+      try { await rpc('fin_fornecedor_excluir', { p_id: f.id }); recarregar('Excluído ✓'); } catch (er) { BS.alerta(erro(er)); } });
   }
 
   function pgFornEditar(f, depois) {
@@ -1067,13 +1067,13 @@
     if ($('fxNova')) $('fxNova').onclick = () => pgFixaEditar(null);
     if ($('fxGerar')) $('fxGerar').onclick = () => pgGerar(R);
     c.querySelectorAll('[data-fxed]').forEach(b => b.onclick = () => pgFixaEditar(R.find(r => r.id === b.dataset.fxed)));
-    c.querySelectorAll('[data-fxdel]').forEach(b => b.onclick = async () => { const r = R.find(x => x.id === b.dataset.fxdel); if (!confirm(`Excluir a conta fixa ${r.descricao}? As contas já lançadas continuam.`)) return;
-      try { await rpc('fin_recorrente_excluir', { p_id: r.id }); recarregar('Excluída ✓'); } catch (er) { alert(erro(er)); } });
+    c.querySelectorAll('[data-fxdel]').forEach(b => b.onclick = async () => { const r = R.find(x => x.id === b.dataset.fxdel); if (!await BS.excluir(`Excluir a conta fixa ${r.descricao}?`, 'As contas já lançadas continuam.', { sim: 'Excluir conta fixa' })) return;
+      try { await rpc('fin_recorrente_excluir', { p_id: r.id }); recarregar('Excluída ✓'); } catch (er) { BS.alerta(erro(er)); } });
   }
 
   async function pgFixaEditar(r) {
     const [P, C, F, L] = await Promise.all([plano(), contas(), fundos(), forns()]);
-    if (!L.some(f => f.ativo)) { if (confirm('Cadastre antes o fornecedor. Abrir o cadastro agora?')) pgFornEditar(null, () => pgFixaEditar(r)); return; }
+    if (!L.some(f => f.ativo)) { if (await BS.confirmar('Cadastre antes o fornecedor', { p: 'Quer abrir o cadastro agora?', sim: 'Abrir cadastro', ic: 'building' })) pgFornEditar(null, () => pgFixaEditar(r)); return; }
     X.abrirModal(`<h2>${r ? 'Editar' : 'Nova'} conta fixa</h2>
       <div class="grade fin-g"><div class="fin-span"><label for="fxF">Fornecedor</label><select id="fxF">${opsForn(L, r && r.fornecedor_id)}</select></div>
         <div class="fin-span"><label for="fxD">Descrição</label><input id="fxD" maxlength="150" value="${e(r ? r.descricao : '')}" placeholder="Ex.: Aluguel, Energia, Internet"></div>
@@ -1124,7 +1124,7 @@
         <p class="erro" id="pcErro2"></p><button type="button" class="btn" id="pcOk2">Salvar contas</button></section>`);
     if ($('pcAuto')) $('pcAuto').onclick = async () => { $('pcAuto').disabled = true;
       try { const r = await rpc('fin_pagar_preparar'); recarregar(r.feito.length ? 'Pronto ✓ ' + r.feito.join(', ') : 'Nada a fazer.' + (r.falta.length ? ' Escolha à mão: ' + r.falta.join(', ') : '')); }
-      catch (er) { $('pcAuto').disabled = false; alert(erro(er)); } };
+      catch (er) { $('pcAuto').disabled = false; BS.alerta(erro(er)); } };
     $('pcOk2').onclick = async () => { try { await rpc('fin_pagar_config', { p_pagar: $('pcFo').value || null, p_juros: $('pcJu').value || null, p_desconto: $('pcDe').value || null }); recarregar('Contas salvas ✓'); }
       catch (er) { $('pcErro2').textContent = erro(er); } };
   }
@@ -1144,7 +1144,7 @@
 
   async function telaBanco() {
     const tabs = [['conc', 'Conciliar'], ['imp', 'Importações'], ['regras', 'Regras']];
-    corpo(`${segHtml(tabs, bcSub, 'data-bcs')}<div id="bcCorpo"><p class="mut">Carregando…</p></div>`);
+    corpo(`${segHtml(tabs, bcSub, 'data-bcs')}<div id="bcCorpo">${BS.esq('lista')}</div>`);
     box.querySelectorAll('[data-bcs]').forEach(b => b.onclick = () => { bcSub = b.dataset.bcs; bcSel.clear(); pintar(); });
     let R; try { R = await bcBancos(); } catch (er) { if (faltaExt(er)) return bcCorpo('<p class="erro">Rode o supabase/51_fin_extrato.sql (e depois o 16) no Supabase.</p>'); throw er; }
     if (!R.length) { pend = null; return bcCorpo(vazio('banco', 'Nenhum banco cadastrado', 'Cadastre a conta bancária em Cadastros → Caixas e bancos. Depois é só importar o extrato que o banco fornece.')); }
@@ -1227,10 +1227,10 @@
   async function bcAtualizaPend() { try { const R = await bcBancos(); bcPend = R.reduce((a, r) => a + (+r.pendentes || 0), 0); } catch (x) { bcPend = 0; } }
 
   async function bcAceitar() {
-    const ids = Object.keys(BC.sug); if (!confirm(`Conciliar ${ids.length} linha(s) do extrato com os lançamentos sugeridos (mesmo valor e data parecida)?`)) return;
+    const ids = Object.keys(BC.sug); if (!await BS.confirmar(`Conciliar ${ids.length} linha(s) do extrato?`, { p: 'Cada uma é ligada ao lançamento sugerido, de mesmo valor e data parecida.', sim: 'Conciliar', ic: 'check' })) return;
     $('bcAceita').disabled = true; let ok = 0; const fal = [];
     for (const [i, id] of ids.entries()) { X.tarefa(`Conciliando ${i + 1} de ${ids.length}…`, i * 100 / ids.length); try { await rpc('fin_extrato_conciliar', { p_linhas: [id], p_lancs: [BC.sug[id].id] }); ok++; } catch (er) { fal.push(erro(er)); } }
-    X.tarefa(); if (fal.length) alert(`${ok} conciliada(s). ${fal.length} não deu: ${fal[0]}`);
+    X.tarefa(); if (fal.length) BS.alerta(`${ok} conciliada(s). ${fal.length} não deu: ${fal[0]}`);
     bcRec(ok ? ok + ' conciliada(s) ✓' : '');
   }
 
@@ -1250,7 +1250,7 @@
     } else return bcResolver(l, cab);
     $('bvF').onclick = X.fecharModal;
     if ($('bvDesf')) $('bvDesf').onclick = async () => {
-      if (l.status === 'conciliado' && !confirm('Desfazer a conciliação? Os lançamentos continuam no sistema; se algum foi lançado errado, estorne em Lançamentos.')) return;
+      if (l.status === 'conciliado' && !await BS.confirmar('Desfazer a conciliação?', { p: 'Os lançamentos continuam no sistema. Se algum foi lançado errado, estorne em Lançamentos.', sim: 'Desfazer', ic: 'rotate' })) return;
       $('bvDesf').disabled = true;
       try { await rpc('fin_extrato_desfazer', { p_linha: l.id }); bcRec('Desfeito ✓'); } catch (er) { $('bvDesf').disabled = false; $('bvErro').textContent = erro(er); } };
   }
@@ -1377,10 +1377,10 @@
       const n = vis[base] = (vis[base] || 0) + 1; return { chave: n > 1 || !l.fitid ? base + '|' + (n - 1) : base, data: l.data, valor: l.valor, descricao: l.descricao, documento: l.documento || null }; }); }
 
   function bcImportar(R) {
-    const Ra = R.filter(r => r.ativo); if (!Ra.length) return alert('Nenhum banco ativo.');
+    const Ra = R.filter(r => r.ativo); if (!Ra.length) return BS.alerta('Nenhum banco ativo.');
     const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.ofx,.qfx,.csv,.txt,text/csv';
     inp.onchange = async () => {
-      const fl = inp.files[0]; if (!fl) return; if (fl.size > 8e6) return alert('Arquivo grande demais (máximo 8 MB). Exporte um período menor.');
+      const fl = inp.files[0]; if (!fl) return; if (fl.size > 8e6) return BS.alerta('Arquivo grande demais (máximo 8 MB). Exporte um período menor.');
       const buf = await fl.arrayBuffer(); let txt; try { txt = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch (x) { txt = new TextDecoder('windows-1252').decode(buf); }
       if (/<OFX>|<STMTTRN>/i.test(txt)) bcPrevOfx(Ra, fl.name, lerOfx(txt)); else bcPrevCsv(Ra, fl.name, lerCsv(txt));
     };
@@ -1411,7 +1411,7 @@
   }
 
   function bcPrevCsv(Ra, nome, rows) {
-    const nc = Math.max(...rows.map(r => r.length)); if (nc < 2) return alert('Não reconheci colunas neste arquivo. Use OFX ou um CSV separado por ponto e vírgula.');
+    const nc = Math.max(...rows.map(r => r.length)); if (nc < 2) return BS.alerta('Não reconheci colunas neste arquivo. Use OFX ou um CSV separado por ponto e vírgula.');
     const okD = c => rows.slice(0, 30).filter(r => dataTxt(r[c])).length, cab = !rows[0].some(c => dataTxt(c)) ? rows[0] : null;
     const achar = re => cab ? cab.findIndex(h => re.test(normT(h))) : -1;
     const colD = achar(/^(data|dt)/) >= 0 ? achar(/^(data|dt)/) : [...Array(nc).keys()].sort((a, b) => okD(b) - okD(a))[0];
@@ -1465,7 +1465,7 @@
       bcConta = conta; bcSub = 'conc'; bcFil = 'pendente';
       const dt = L.map(l => l.data).filter(d => d >= E.data_corte && d <= E.hoje).sort(); if (r.novas && dt.length) mes = dt[dt.length - 1].slice(0, 8) + '01';
       bcRec(`${r.novas} movimento(s) novo(s) ✓${ex.length ? ' · ' + ex.join(', ') : ''}`);
-      if (r.parecidas) setTimeout(() => alert(`${r.parecidas} movimento(s) novo(s) têm a mesma data e o mesmo valor de outros já importados por outro arquivo. Se forem repetidos, marque e use Ignorar.`), 300);
+      if (r.parecidas) setTimeout(() => BS.avisar(`${r.parecidas} movimento(s) podem estar repetidos`, { p: 'Têm a mesma data e o mesmo valor de outros já importados por outro arquivo. Se forem repetidos, marque e use Ignorar.' }), 300);
     } catch (er) { $('biOk').disabled = false; $('biOk').textContent = 'Importar'; $('biErro').textContent = erro(er); } finally { X.tarefa(); }
   }
 
@@ -1481,8 +1481,8 @@
     bcLigConta();
     [$('bcImp'), $('bcImp2')].forEach(b => { if (b) b.onclick = () => bcImportar(R); });
     c.querySelectorAll('[data-bie]').forEach(b => b.onclick = async () => {
-      if (!confirm(`Excluir esta importação? ${b.dataset.n} linha(s) pendente(s) ou ignorada(s) somem. As já conciliadas ficam.`)) return;
-      try { const r = await rpc('fin_extrato_import_excluir', { p_id: b.dataset.bie }); bcRec(r.apagadas + ' linha(s) excluída(s) ✓'); } catch (er) { alert(erro(er)); } });
+      if (!await BS.excluir('Excluir esta importação?', `${b.dataset.n} linha(s) pendente(s) ou ignorada(s) somem. As já conciliadas ficam.`, { sim: 'Excluir importação' })) return;
+      try { const r = await rpc('fin_extrato_import_excluir', { p_id: b.dataset.bie }); bcRec(r.apagadas + ' linha(s) excluída(s) ✓'); } catch (er) { BS.alerta(erro(er)); } });
   }
 
   // ---------- regras ----------
@@ -1496,8 +1496,8 @@
         : vazio('filtro', 'Nenhuma regra ainda', 'Ao usar "Lançar agora" numa linha do extrato, marque "Lembrar para as próximas". Ex.: TAR PACOTE → Tarifas bancárias.', '')}`);
     if ($('brNova')) $('brNova').onclick = () => bcRegraEd(null, R);
     c.querySelectorAll('[data-bre]').forEach(b => b.onclick = () => bcRegraEd(G.find(r => r.id === b.dataset.bre), R));
-    c.querySelectorAll('[data-brx]').forEach(b => b.onclick = async () => { const r = G.find(x => x.id === b.dataset.brx); if (!confirm(`Excluir a regra "${r.texto}"?`)) return;
-      try { await rpc('fin_extrato_regra_excluir', { p_id: r.id }); bcRec('Regra excluída ✓'); } catch (er) { alert(erro(er)); } });
+    c.querySelectorAll('[data-brx]').forEach(b => b.onclick = async () => { const r = G.find(x => x.id === b.dataset.brx); if (!await BS.excluir(`Excluir a regra ${r.texto}?`, '', { sim: 'Excluir regra' })) return;
+      try { await rpc('fin_extrato_regra_excluir', { p_id: r.id }); bcRec('Regra excluída ✓'); } catch (er) { BS.alerta(erro(er)); } });
   }
   async function bcRegraEd(r, R) {
     const [P, C, F] = await Promise.all([plano(), contas(), fundos()]);

@@ -26,14 +26,14 @@
 
   async function abrir(el, utils) {
     U = utils; box = el;
-    box.innerHTML = '<div class="carregando">Carregando conteúdo…</div>';
+    box.innerHTML = BS.esq('lista');
     try { await carregar(); } catch (e) { box.innerHTML = `<p class="erro">Erro: ${esc(e.message)}. Rodou o arquivo 03_conteudo.sql?</p>`; return; }
     render();
   }
 
   function render() {
     if (!T.length) return telaPrimeiraImportacao();
-    box.innerHTML = `<h1>📚 Conteúdo</h1><p class="mut">As alterações aparecem para todos os usuários assim que você salva.</p>
+    box.innerHTML = `${BS.cab('folder', 'Conteúdo', 'As alterações aparecem para todos assim que você salva')}
       <div class="linha-acoes" style="margin-bottom:14px">${[['paginas', '📄 Páginas'], ['trilhas', '🧭 Trilhas'], ['importar', '⬆️ Importar .md']]
         .map(([k, t]) => `<button class="btn peq ${sub === k ? 'pri' : ''}" data-sub="${k}">${t}</button>`).join('')}</div><div id="edArea"></div>`;
     box.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => { sub = b.dataset.sub; selP = null; render(); });
@@ -42,7 +42,7 @@
 
   // ---------------- primeira importação ----------------
   function telaPrimeiraImportacao() {
-    box.innerHTML = `<h1>📚 Conteúdo</h1><div class="card"><h2 style="margin-top:0">Importar o conteúdo inicial</h2>
+    box.innerHTML = `${BS.cab('folder', 'Conteúdo', '')}<div class="card"><h2 style="margin-top:0">Importar o conteúdo inicial</h2>
       <p>O banco ainda está vazio. Este botão copia para o banco todo o conteúdo atual do site (trilhas de Jesus e Gênesis e o plano de estudo). Depois disso, tudo pode ser editado aqui.</p>
       <button class="btn pri" id="btImp">Importar conteúdo inicial</button><p class="mut" id="impMsg"></p></div>`;
     $('btImp').onclick = async () => {
@@ -108,7 +108,7 @@
     const mud = nova.map((p, k) => ({ p, o: k + 1 })).filter(({ p, o }) => p.ordem !== o);
     for (const { p, o } of mud) {
       const { error } = await sb.from('conteudo_paginas').update({ ordem: o }).eq('slug', p.slug);
-      if (error) return alert(error.message);
+      if (error) return BS.alerta(error.message);
       p.ordem = o;
     }
     limparCache(); telaPaginas();
@@ -167,7 +167,7 @@
         <div class="linha-acoes"><button class="btn pri" id="dSim">Excluir</button><button class="btn" data-fechar>Cancelar</button></div>`);
       $('dSim').onclick = async () => {
         const { error } = await sb.from('conteudo_paginas').delete().eq('slug', p.slug);
-        if (error) return alert(error.message);
+        if (error) return BS.alerta(error.message);
         U.fecharModal(); selP = null; limparCache(); await carregar(); telaPaginas();
       };
     };
@@ -191,13 +191,14 @@
       const id = c.dataset.tri;
       c.querySelector('.tSalvar').onclick = async () => {
         const { error } = await sb.from('conteudo_trilhas').update({ titulo: c.querySelector('.tTit').value.trim(), descricao: c.querySelector('.tDesc').value.trim(), livros: c.querySelector('.tLiv').value.trim(), ordem: +c.querySelector('.tOrd').value || 0, publicado: c.querySelector('.tPub').checked }).eq('id', id);
-        if (error) return alert(error.message);
+        if (error) return BS.alerta(error.message);
         limparCache(); await carregar(); U.alertaRapido('Trilha salva ✓'); telaTrilhas();
       };
       c.querySelector('.tDel').onclick = async () => {
-        if (P.some(p => p.trilha_id === id)) return alert('Mova ou exclua as páginas desta trilha antes de excluí-la.');
+        if (P.some(p => p.trilha_id === id)) return BS.alerta('Mova ou exclua as páginas desta trilha antes de excluí-la.');
+        if (!await BS.excluir('Excluir esta trilha?', '', { sim: 'Excluir trilha' })) return;
         const { error } = await sb.from('conteudo_trilhas').delete().eq('id', id);
-        if (error) return alert(error.message);
+        if (error) return BS.alerta(error.message);
         limparCache(); await carregar(); render();
       };
     });
@@ -224,24 +225,24 @@
       <button class="btn" id="plNova">+ Nova semana</button>`;
     $('plSalvar').onclick = async () => {
       const { error } = await sb.from('conteudo_config').upsert([{ chave: 'plano_titulo', valor: $('plTit').value.trim() }, { chave: 'plano_rodape', valor: $('plRod').value }]);
-      if (error) return alert(error.message); limparCache(); U.alertaRapido('Salvo ✓');
+      if (error) return BS.alerta(error.message); limparCache(); U.alertaRapido('Salvo ✓');
     };
     area().querySelectorAll('[data-sem]').forEach(c => {
       const n = +c.dataset.sem;
       c.querySelector('.sSalvar').onclick = async () => {
         const { error } = await sb.from('conteudo_semanas').update({ titulo: c.querySelector('.sTit').value.trim(), leitura: c.querySelector('.sLei').value.trim(), perguntas: c.querySelector('.sPer').value.split('\n').map(x => x.trim()).filter(Boolean) }).eq('n', n);
-        if (error) return alert(error.message); limparCache(); await carregar(); U.alertaRapido(`Semana ${n} salva ✓`);
+        if (error) return BS.alerta(error.message); limparCache(); await carregar(); U.alertaRapido(`Semana ${n} salva ✓`);
       };
       c.querySelector('.sDel').onclick = async () => {
-        if (!confirm(`Excluir a semana ${n}?`)) return;
+        if (!await BS.excluir(`Excluir a semana ${n}?`, '', { sim: 'Excluir semana' })) return;
         const { error } = await sb.from('conteudo_semanas').delete().eq('n', n);
-        if (error) return alert(error.message); limparCache(); await carregar(); telaPlano();
+        if (error) return BS.alerta(error.message); limparCache(); await carregar(); telaPlano();
       };
     });
     $('plNova').onclick = async () => {
       const n = Math.max(0, ...S.map(s => s.n)) + 1;
       const { error } = await sb.from('conteudo_semanas').insert({ n, titulo: 'Nova semana', leitura: '', perguntas: [] });
-      if (error) return alert(error.message); limparCache(); await carregar(); telaPlano();
+      if (error) return BS.alerta(error.message); limparCache(); await carregar(); telaPlano();
     };
   }
 

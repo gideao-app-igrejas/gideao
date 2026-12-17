@@ -4,8 +4,8 @@
 // - livros da Bíblia: usa a cópia guardada; se não tiver, busca e guarda
 // - biblioteca do Supabase e fontes: cópia guardada, atualizada em segundo plano
 // Dados do Supabase (login, progresso, anotações) nunca passam por aqui.
-const V = '1.74'; // igual à VERSAO do comum.js
-const APP = 'bs-app-v89', BIBLIA = 'bs-biblia-v1', EXTRA = 'bs-extra-v1';
+const V = '1.75'; // igual à VERSAO do comum.js
+const APP = 'bs-app-v90', BIBLIA = 'bs-biblia-v1', EXTRA = 'bs-extra-v1';
 const BASICOS = ['./', 'assets/app.css', 'assets/config.js', 'assets/comum.js', 'assets/biblia.js', 'assets/livros.js', 'assets/glossario.js', 'assets/citacoes.js', 'assets/quiz.js', 'assets/planos.js', 'assets/contrib.js', 'assets/app.js', 'manifest.webmanifest', 'assets/icone-192.png'];
 
 // Só guarda resposta inteira e do tipo certo: nunca arquivo vazio (13/12) nem a página do site no lugar de um js/css
