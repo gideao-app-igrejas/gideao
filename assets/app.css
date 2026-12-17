@@ -2140,5 +2140,5 @@ html[data-tema="escuro"] dialog.jn{border:1px solid var(--lin)}
 
 /* 1.75.1 · ajustes depois da padronização */
 html[data-tema="escuro"] .rc-novo,html[data-tema="escuro"] .ac-kpi.rd b{color:var(--erro)}
-html[data-tema="escuro"] .avatar,html[data-tema="escuro"] .aviso-acesso{background:var(--az600)}
+html[data-tema="escuro"] .avatar,html[data-tema="escuro"] .aviso-acesso{background-color:var(--az600)}
 @media(max-width:480px){.pg-sub .btn{padding-left:9px!important;padding-right:9px!important}}
