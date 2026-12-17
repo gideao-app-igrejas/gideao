@@ -7,14 +7,14 @@
 <meta name="theme-color" content="#F5F7FB">
 <title>Gideão</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=Merriweather:wght@400;700&family=Plus+Jakarta+Sans:wght@700;800&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Manrope:wght@600;700;800&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="icon" type="image/png" href="assets/icone-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Gideão">
-<link rel="stylesheet" href="assets/app.css?v=1.51">
+<link rel="stylesheet" href="assets/app.css?v=1.75.1">
 </head>
 <body>
 <header class="topo">
@@ -22,7 +22,7 @@
   <nav class="menutopo oculto" id="menuTopo" aria-label="Menu">
     <span class="mt-t">Leitura</span><a href="#inicio" data-r="inicio">Início</a><a href="#biblia" data-r="biblia">Bíblia</a><a href="#plano" data-r="plano">Planos</a><a href="#favoritos" data-r="favoritos">Favoritos</a><a href="#diario" data-r="diario">Meu diário</a><a href="#revisar" data-r="revisar">Revisar</a>
     <span class="mt-t">Descobrir</span><a href="#explorar" data-r="explorar">Explorar</a><a href="#arvore" data-r="arvore">Árvore de personagens</a><a href="#biblioteca" data-r="biblioteca">Biblioteca</a>
-    <div class="mt-g oculto" id="mtIgreja"><span class="mt-t">Minha igreja</span><a href="#recados" data-r="recados"><span class="mt-n">Recados</span><i class="badge oculto" id="bdIgreja"></i></a><a href="#agenda" data-r="agenda">Agenda</a><a href="#celula" data-r="celula" class="oculto" id="mtCel"><span class="mt-n" id="mtCelN">Minha célula</span></a><a href="#discipulado" data-r="discipulado" class="oculto" id="mtDisc">Meu discipulado</a><a href="#passos" data-r="passos" class="oculto" id="mtPassos">Primeiros passos</a><a href="#oracao" data-r="oracao">Oração</a><a href="#testemunhos" data-r="testemunhos">Testemunhos</a><a href="#filhos" data-r="filhos">Meus filhos</a><a href="#sala" data-r="sala" class="oculto" id="mtSala">Modo sala</a><a href="#cuidado" data-r="cuidado"><span class="mt-n">Pedidos protegidos</span><i class="badge oculto" id="bdCuid"></i></a><a href="#ajuda" data-r="ajuda">Preciso de ajuda</a><a href="#igreja" data-r="igreja">Sobre a igreja</a></div>
+    <div class="mt-g oculto" id="mtIgreja"><span class="mt-t">Minha igreja</span><a href="#recados" data-r="recados"><span class="mt-n">Recados</span><i class="badge oculto" id="bdIgreja"></i></a><a href="#agenda" data-r="agenda">Agenda</a><a href="#celula" data-r="celula" class="oculto" id="mtCel"><span class="mt-n" id="mtCelN">Minha célula</span></a><a href="#discipulado" data-r="discipulado" class="oculto" id="mtDisc">Meu discipulado</a><a href="#escalas" data-r="escalas" class="oculto" id="mtEsc">Minhas escalas</a><a href="#contribuicoes" data-r="contribuicoes" id="mtDiz">Minhas contribuições</a><a href="#recibos" data-r="recibos" class="oculto" id="mtRec">Meus recibos</a><a href="#passos" data-r="passos" class="oculto" id="mtPassos">Primeiros passos</a><a href="#oracao" data-r="oracao">Oração</a><a href="#testemunhos" data-r="testemunhos">Testemunhos</a><a href="#filhos" data-r="filhos">Meus filhos</a><a href="#sala" data-r="sala" class="oculto" id="mtSala">Modo sala</a><a href="#cuidado" data-r="cuidado"><span class="mt-n">Pedidos protegidos</span><i class="badge oculto" id="bdCuid"></i></a><a href="#ajuda" data-r="ajuda">Preciso de ajuda</a><a href="#igreja" data-r="igreja">Sobre a igreja</a></div>
   </nav>
   <button id="fMenos" title="Diminuir letra" aria-label="Diminuir letra">A−</button>
   <button id="fMais" title="Aumentar letra" aria-label="Aumentar letra">A+</button>
@@ -31,7 +31,7 @@
   <a class="ic oculto" id="btAdmin" href="admin.html" title="Painel do administrador">Painel</a>
   <button id="btSair" class="oculto" title="Sair">Sair da conta</button>
 </header>
-<main id="app"><div class="carregando">Carregando…</div></main>
+<main id="app"><div class="esq" role="status" aria-label="Carregando"><div class="l"><b class="q"></b><div class="c"><b style="width:62%"></b><b style="width:31%;height:10px"></b></div></div><div class="l"><b class="q"></b><div class="c"><b style="width:48%"></b><b style="width:24%;height:10px"></b></div></div><div class="l"><b class="q"></b><div class="c"><b style="width:70%"></b><b style="width:35%;height:10px"></b></div></div></div></main>
 <nav class="navbaixo oculto" id="navBaixo" aria-label="Navegação">
   <a href="#inicio" data-r="inicio"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Início</a>
   <a href="#explorar" data-r="explorar"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>Explorar</a>
@@ -40,15 +40,16 @@
   <a href="#conta" data-r="conta"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>Conta</a>
 </nav>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/config.js?v=1.51"></script>
-<script src="assets/comum.js?v=1.51"></script>
-<script src="assets/biblia.js?v=1.51"></script>
-<script src="assets/livros.js?v=1.51"></script>
-<script src="assets/glossario.js?v=1.51"></script>
-<script src="assets/citacoes.js?v=1.51"></script>
-<script src="assets/quiz.js?v=1.51"></script>
-<script src="assets/planos.js?v=1.51"></script>
-<script src="assets/app.js?v=1.51"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1"></script>
+<script src="assets/config.js?v=1.75.1"></script>
+<script src="assets/comum.js?v=1.75.1"></script>
+<script src="assets/biblia.js?v=1.75.1"></script>
+<script src="assets/livros.js?v=1.75.1"></script>
+<script src="assets/glossario.js?v=1.75.1"></script>
+<script src="assets/citacoes.js?v=1.75.1"></script>
+<script src="assets/quiz.js?v=1.75.1"></script>
+<script src="assets/planos.js?v=1.75.1"></script>
+<script src="assets/contrib.js?v=1.75.1"></script>
+<script src="assets/app.js?v=1.75.1"></script>
 </body>
 </html>
