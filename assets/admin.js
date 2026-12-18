@@ -271,7 +271,7 @@
       ${I.nome_presidente !== undefined ? `<h2 style="margin-top:28px">👑 Liderança maior</h2>
       <div class="card"><label for="igPres">Como a igreja chama o líder maior</label><input id="igPres" maxlength="40" value="${esc(I.nome_presidente || 'Pastor presidente')}" placeholder="Pastor presidente, Bispo, Apóstolo…">
         <p class="mut" style="font-size:13px;margin-bottom:0">Aparece no perfil 👑 da ficha e nos pedidos protegidos. Quem tem esse perfil recebe os 🆘 e os encaminhamentos, e vê a igreja toda.</p></div>` : ''}
-      <div id="igPixBox"></div>
+      <div id="igImplBox"></div><div id="igPixBox"></div>
       <h2 style="margin-top:28px">⛪ Unidades (sede e congregações)</h2>
       <div class="card" id="unBox"></div>
       <h2 style="margin-top:28px">🔗 Quando o líder adiciona alguém que já é membro</h2>
@@ -287,7 +287,7 @@
     const ler = () => { I.nome = $('igN').value; I.cidade = $('igC').value; I.historia = $('igH').value; };
     box.querySelectorAll('[name=vmodo]').forEach(r => r.onchange = async () => { const { error } = await sb.rpc('definir_vinculo_modo', { p_modo: r.value });
       if (error) return BS.alerta(/definir_vinculo_modo|function/i.test(error.message) ? 'Rode o arquivo supabase/19_lideranca.sql.' : error.message); I.vinculo_modo = igrejaModo = r.value; alertaRapido('Configuração salva ✓'); });
-    telaWhatsApp(); telaUnidades(); telaPix();
+    telaWhatsApp(); telaUnidades(); telaPix(); implIgreja();
     if ($('igPres')) $('igPres').onchange = async () => { const v = $('igPres').value.trim(); const { error } = await sb.rpc('definir_nome_presidente', { p_nome: v });
       if (error) return BS.alerta(error.message); I.nome_presidente = v; nomePres = NOME_PERFIL.presidente = v; alertaRapido('Nome salvo ✓'); };
     if ($('igAl')) $('igAl').onchange = async () => { const { error } = await sb.rpc('definir_alerta_dias', { p_dias: +$('igAl').value }); if (error) return BS.alerta(error.message); igCfg.alerta_dias = +$('igAl').value; alertaRapido('Prazo salvo ✓'); };
@@ -2018,7 +2018,7 @@
 
       ${incentivo()}
       <section class="card"><div class="linha-acoes" style="justify-content:space-between"><div><h2 style="margin:0">➕ Adicionar ${souAdmin || perms.has('membros') ? 'membro' : 'liderado'}</h2>
-        <p class="mut" style="margin:4px 0 0">Comece pelo WhatsApp: o sistema confere se a pessoa já tem cadastro, para não duplicar.</p></div><button class="btn pri" id="btAdd">+ Adicionar</button></div></section>
+        <p class="mut" style="margin:4px 0 0">Comece pelo WhatsApp: o sistema confere se a pessoa já tem cadastro, para não duplicar.</p></div><div class="linha-acoes">${souAdmin || perms.has('membros') ? '<button class="btn" id="btImp"><span class="tt-ic" data-i="download"></span> Importar planilha</button>' : ''}<button class="btn pri" id="btAdd">+ Adicionar</button></div></div></section>
 
       <h2>👥 Membros</h2>
       <div class="grade" style="margin-bottom:10px">
@@ -2038,6 +2038,7 @@
       <p class="mut" style="font-size:13px">Nas mensagens de aniversário use <b>{irmao}</b> (vira "irmão" ou "irmã" conforme o cadastro).</p>` : ''}`;
     ligarAbas();
     $('btAdd').onclick = () => adicionarMembro({ depois: async () => { await carregarMembros(); render(); } });
+    if ($('btImp')) $('btImp').onclick = abrirImport;
     if ($('fc')) $('fc').onchange = e => { filtro.cel = e.target.value; tabela(); };
     if ($('fu')) $('fu').onchange = e => { filtro.uni = e.target.value; tabela(); };
     $('fq').oninput = e => { filtro.q = e.target.value; tabela(); };
@@ -2297,6 +2298,87 @@
         fecharModal(); await carregarMembros(); render();
       };
     }
+  }
+
+  // ---------- 1.76 · importar membros por planilha (assets/importar.js, baixado só aqui) ----------
+  let impArq = null;
+  async function abrirImport() {
+    if (!window.GID_IMP) {
+      try { await (impArq ||= baixarJs('importar.js')); } catch (e) { impArq = null; return BS.alerta('Não foi possível abrir a importação. Confira a internet.'); }
+    }
+    window.GID_IMP.abrir({ sb, esc, abrirModal, fecharModal, unidades, multi: multiUnid(), souAdmin,
+      depois: async () => { await carregarMembros(); if (aba === 'membros') render(); else if (aba === 'inicio' && $('implIni')) implCard(); },
+      irConvites: () => { filtro.tipo = 'pendentes'; irAba('membros', aba === 'membros'); } });
+  }
+
+  // ---------- 1.76 · implantação da igreja (checklist do admin; SQL 58) ----------
+  let implSt = null;
+  function implItens(st) {
+    const off = st.off || [], pct = st.com_tel ? Math.round(st.ativados * 100 / st.com_tel) : 0, pres = st.nome_presidente || 'Pastor presidente';
+    return [
+      { k: 'dados', ic: 'church', t: 'Dados da igreja', s: 'Nome, cidade e logo que os membros veem no app', ok: st.logo && st.cidade, aba: 'igreja' },
+      { k: 'presidente', ic: 'crown', t: `Liderança maior (${pres})`, s: st.presidente ? 'Já marcado na ficha da pessoa' : `Abra a ficha da pessoa e marque o perfil ${pres}`, ok: st.presidente, aba: 'membros', na: 1 },
+      { k: 'unidades', ic: 'building', t: 'Congregações', s: st.unidades > 1 ? `${st.unidades} unidades cadastradas` : 'Cadastre as congregações, se a igreja tiver', ok: st.unidades > 1, aba: 'igreja', na: 1 },
+      { k: 'celulas', ic: 'users', t: 'Células e líderes', s: st.celulas ? `${st.celulas} célula(s)${st.cel_sem_lider ? `, ${st.cel_sem_lider} sem líder` : ', todas com líder'}` : 'Crie as células e escolha os líderes', ok: st.celulas > 0 && !st.cel_sem_lider, aba: 'celulas', na: 1, off: 'celulas' },
+      { k: 'membros', ic: 'userplus', t: 'Membros', s: `${st.membros} cadastrado(s). Dá para importar a planilha da igreja de uma vez`, ok: st.membros >= 10, imp: 1 },
+      { k: 'convites', ic: 'mail', t: 'Convites', s: st.com_tel ? `${st.ativados} de ${st.com_tel} já entraram no app (${pct}%)` : 'Mande o link de convite pelo WhatsApp', ok: st.com_tel > 1 && pct >= 50, conv: 1 },
+      { k: 'agenda', ic: 'cal', t: 'Agenda', s: 'Cultos e eventos que os membros veem no app', ok: st.agenda, aba: 'agenda', na: 1 },
+      { k: 'pix', ic: 'wallet', t: 'PIX da igreja', s: 'A chave aparece em Minhas contribuições', ok: st.pix, aba: 'igreja', na: 1, op: 1 },
+      { k: 'kids', ic: 'baby', t: 'Ministério Infantil', s: 'Turmas e equipe do Kids', ok: st.kids, aba: 'infantil', na: 1, op: 1, off: 'infantil' },
+      { k: 'escala', ic: 'calclock', t: 'Escala de serviço', s: 'Departamentos, funções e cultos fixos', ok: st.escala, aba: 'escala', na: 1, op: 1 },
+      { k: 'fin', ic: 'fin', t: 'Financeiro', s: 'Data de corte, plano de contas, caixa e banco', ok: st.fin, aba: 'fin', na: 1, op: 1, off: 'financeiro' }
+    ].filter(x => !(x.off && off.includes(x.off)) && !(['agenda', 'pix', 'kids', 'escala', 'fin'].includes(x.k) && (st[x.k] === undefined || st[x.k] === null)))
+     .map(x => ({ ...x, ok: !!x.ok, na: x.na ? 1 : 0, nao: !x.ok && ((st.cfg && st.cfg.na) || []).includes(x.k) }));
+  }
+  const implConta = L => ({ feitos: L.filter(x => x.ok || x.nao).length, total: L.length });
+  async function implLer() { const { data, error } = await sb.rpc('implantacao_status'); implSt = error ? null : data; return implSt; }
+  function implIr(x) {
+    fecharModal();
+    if (x.imp) return abrirImport();
+    if (x.conv) { filtro.tipo = 'pendentes'; return irAba('membros', aba === 'membros'); }
+    irAba(x.aba, aba === x.aba);
+  }
+  async function implSalvar(na, oculto) {
+    const { error } = await sb.rpc('implantacao_salvar', { p_na: na, p_oculto: oculto });
+    if (error) { BS.alerta(error.message); return false; }
+    await implLer(); return true;
+  }
+  const implRing = (f, t) => `<span class="impl-ring" style="--p:${t ? Math.round(f * 100 / t) : 0}"><b>${f}/${t}</b></span>`;
+  async function implCard() {
+    const box = $('implIni'); if (!box) return;
+    const st = await implLer(); if (!st || !box.isConnected) return;
+    const L = implItens(st), { feitos, total } = implConta(L), prox = L.find(x => !x.ok && !x.nao && !x.op) || L.find(x => !x.ok && !x.nao);
+    if ((st.cfg && st.cfg.oculto) || !prox) { box.innerHTML = ''; return; }
+    box.innerHTML = `<section class="card impl-card">${implRing(feitos, total)}<div class="impl-tx"><h2>Implantação da igreja</h2>
+        <p><span class="mut">Próximo passo:</span> <b>${esc(prox.t)}</b> <span class="mut">· ${esc(prox.s)}</span></p></div>
+      <div class="impl-bts"><button class="btn pri peq" id="implGo">Fazer agora</button><button class="btn peq" id="implVer">Ver tudo</button><button class="btn peq" id="implEsc" title="Esconder este cartão">Esconder</button></div></section>`;
+    $('implGo').onclick = () => implIr(prox);
+    $('implVer').onclick = () => implLista();
+    $('implEsc').onclick = async () => { if (await BS.confirmar('Esconder a implantação do Início?', { p: 'Você abre de novo em Igreja → Implantação da igreja.', sim: 'Esconder', ic: 'eye' }) && await implSalvar((st.cfg && st.cfg.na) || [], true)) implCard(); };
+  }
+  async function implLista() {
+    const st = implSt || await implLer(); if (!st) return BS.alerta('Rode o arquivo supabase/58_importar_implantacao.sql no Supabase.');
+    const L = implItens(st), { feitos, total } = implConta(L), na = (st.cfg && st.cfg.na) || [], oculto = !!(st.cfg && st.cfg.oculto);
+    const item = x => `<li class="impl-it ${x.ok ? 'ok' : x.nao ? 'na' : ''}"><span class="impl-ck"><span class="tt-ic" data-i="${x.ok ? 'check' : x.ic}"></span></span>
+      <span class="impl-c"><b>${esc(x.t)}</b><small>${x.nao ? 'Marcado como "não se aplica"' : esc(x.s)}</small></span>
+      <span class="impl-a">${!x.ok && !x.nao ? `<button class="btn pri peq" data-igo="${x.k}">Fazer agora</button>` : ''}${x.na && !x.ok ? `<button class="btn peq" data-ina="${x.k}">${x.nao ? 'Desfazer' : 'Não se aplica'}</button>` : ''}${x.ok && (x.imp || x.conv) ? `<button class="btn peq" data-igo="${x.k}">Abrir</button>` : ''}</span></li>`;
+    abrirModal(`<div class="impl-w"><div class="impl-mh">${implRing(feitos, total)}<div><h2>Implantação da igreja</h2><p class="mut">${feitos === total ? 'Tudo pronto. A igreja pode começar a usar.' : 'O que falta para a igreja começar a usar o app. Comece pelos líderes e a equipe; depois convide todos.'}</p></div></div>
+      <h3 class="impl-g">Essencial</h3><ul class="impl-l">${L.filter(x => !x.op).map(item).join('')}</ul>
+      ${L.some(x => x.op) ? `<h3 class="impl-g">Quando a igreja estiver pronta</h3><ul class="impl-l">${L.filter(x => x.op).map(item).join('')}</ul>` : ''}
+      <label class="impl-mostra"><input type="checkbox" id="implMos" ${oculto ? '' : 'checked'}> Mostrar o cartão no Início</label>
+      <div class="linha-acoes" style="justify-content:flex-end"><button class="btn" data-fechar>Fechar</button></div></div>`);
+    document.querySelectorAll('[data-igo]').forEach(b => b.onclick = () => implIr(L.find(x => x.k === b.dataset.igo)));
+    document.querySelectorAll('[data-ina]').forEach(b => b.onclick = async () => { const k = b.dataset.ina; b.disabled = true;
+      if (await implSalvar(na.includes(k) ? na.filter(x => x !== k) : [...na, k], oculto)) { implLista(); if ($('implIni')) implCard(); if ($('igImplBox')) implIgreja(); } else b.disabled = false; });
+    $('implMos').onchange = async e => { if (await implSalvar(na, !e.target.checked)) { if ($('implIni')) implCard(); implLista(); } };
+  }
+  async function implIgreja() {
+    const b = $('igImplBox'); if (!b || !souAdmin) return;
+    const st = await implLer(); if (!st || !b.isConnected) return; // sem o SQL 58: não mostra
+    const L = implItens(st), { feitos, total } = implConta(L);
+    b.innerHTML = `<h2 style="margin-top:28px">Implantação da igreja</h2><div class="card impl-card">${implRing(feitos, total)}<div class="impl-tx"><p style="margin:0"><b>${feitos === total ? 'Tudo pronto' : `Faltam ${total - feitos} passo(s)`}</b></p><p class="mut" style="margin:2px 0 0">Checklist para a igreja começar a usar: dados, células, membros, convites e o resto.</p></div>
+      <div class="impl-bts"><button class="btn peq pri" id="igImplVer">Abrir checklist</button></div></div>`;
+    $('igImplVer').onclick = () => implLista();
   }
 
   // ---------- ➕ Adicionar membro: começa pelo WhatsApp (evita cadastro duplicado) ----------
@@ -3159,7 +3241,7 @@
       && !(cR.data || []).some(c => c.lider_id === r.membro_id) && !membros.some(x => x.lider_id === r.membro_id)) : [];
     const ST = { pendente: '<span class="pill pend">aguardando</span>', aceito: '<span class="pill ok">aceito</span>', recusado: '<span class="pill parado">recusado</span>', cancelado: '<span class="pill">cancelado</span>' };
     // 1.58: estes cartões vão para a aba "Pessoas" do Início (dshExtraEl)
-    box.innerHTML = `<div id="dashIni">${BS.esq('cartoes')}</div><div id="dshExtra" class="dsh-extra" hidden>
+    box.innerHTML = `${souAdmin ? '<div id="implIni"></div>' : ''}<div id="dashIni">${BS.esq('cartoes')}</div><div id="dshExtra" class="dsh-extra" hidden>
       <section class="card"><div class="linha-acoes" style="justify-content:space-between"><h2 style="margin:0">🎂 Aniversariantes</h2>
         <div class="linha-acoes">${[['hoje', 'Hoje'], ['semana', 'Esta semana'], ['mes', 'Este mês']].map(([k, t]) => `<button class="btn peq ${aniPer === k ? 'pri' : ''}" data-per="${k}">${t}</button>`).join('')}</div></div>
         ${lista.length ? `<div class="lista" style="margin-top:10px">${lista.map(a => `<div class="item" style="cursor:default"><span class="mini-foto" ${a.foto ? `data-foto="${esc(a.foto)}"` : ''}></span><span style="flex:1"><b>${esc(a.nome)}</b>${a.parabenizado ? ' <span class="pill ok">✔ parabenizado</span>' : ''}<br><span class="mut">${quandoAniv(a)}${a.idade ? ' · faz ' + a.idade + ' anos' : ''}${a.celula ? ' · ' + esc(a.celula) : ''}</span></span>
@@ -3177,7 +3259,7 @@
       ${souAdmin && multiUnid() ? `<section class="card" style="margin-top:12px"><h2 style="margin-top:0">⛪ Por unidade</h2><div class="resumo">${unidades.filter(u => u.ativo).map(u => { const ms = membros.filter(m => m.unidade_id === u.id);
         return `<div class="card"><b>${ms.length}</b>${esc(u.nome)}<br><span class="mut" style="font-size:12px">${ms.filter(m => m.ativado).length} ativos · ${(cR.data || []).filter(c => c.unidade_id === u.id).length} células</span></div>`; }).join('')}</div></section>` : ''}
       </div>`;
-    dshExtraEl = $('dshExtra'); ligarAbas(); montarDash($('dashIni'), false, { d: d1, resto });
+    dshExtraEl = $('dshExtra'); ligarAbas(); montarDash($('dashIni'), false, { d: d1, resto }); if (souAdmin) implCard();
     box.querySelectorAll('[data-per]').forEach(b => b.onclick = () => { aniPer = b.dataset.per; telaInicio(); });
     box.querySelectorAll('[data-foto]').forEach(el => BS.urlArquivo(el.dataset.foto).then(u => { if (u) el.style.backgroundImage = `url("${u}")`; }));
     box.querySelectorAll('[data-outra]').forEach(b => b.onclick = () => { const a = anis.find(x => x.membro_id === b.dataset.outra); aniMsgIdx[a.membro_id] = idxAniv(a) + 1;
