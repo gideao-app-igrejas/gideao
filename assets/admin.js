@@ -63,7 +63,7 @@
   const PADRAO = { pastor: ['membros', 'discipulado', 'oracao', 'testemunhos', 'cuidado_pastoral', 'avisos'], presidente: ['membros', 'celulas', 'discipulado', 'oracao', 'testemunhos', 'cuidado_pastoral', 'avisos', 'fin_ver'], kids: ['sala_kids'], midia: ['central'], tesoureiro: ['fin_lancar'] };
   // 1.44 · rótulo do topo a partir dos perfis (ex.: Líder/Kids)
   const rotuloPerfis = () => [PF.has('presidente') && nomePres, PF.has('lider') && 'Líder', PF.has('pastor') && 'Pastor', (PF.has('kids') || funcoes.has('kids')) && 'Kids',
-    (PF.has('midia') || funcoes.has('midia')) && 'Mídia', funcoes.has('estacionamento') && !funcoes.has('midia') && 'Estacionamento', PF.has('tesoureiro') && 'Tesoureiro'].filter(Boolean).join('/');
+    (PF.has('midia') || funcoes.has('midia')) && 'Mídia', funcoes.has('estacionamento') && !funcoes.has('midia') && 'Estacionamento', PF.has('tesoureiro') && 'Tesoureiro', ...minLid().map(x => x.nome.replace(/^Minist[eé]rio (de |da |do )?/i, ''))].filter(Boolean).join('/');
   const nomePerm = k => ((PERMS.flatMap(g => g[1]).find(x => x[0] === k) || [k, nomeModulo(k)])[1]).replace(/^\S+\s(?=[A-Z])/u, '');
 
   // ---------- modal ----------
@@ -979,6 +979,11 @@
   // Quem entra: admin, permissão "departamentos" (na unidade dela) e o responsável de um departamento (só o dele)
   let escPode = false, escSub = 'mes', escMes = null, escDep = null;
   // 1.77 · Inventário: permissão "inventario", responsável de setor ou líder com itens na célula (inv_entra, SQL 59)
+  // 1.78 · ministérios (min_meus): admin vê todos; líder vê os dele no menu
+  let minMeus = [], minArq = null;
+  const minLid = () => minMeus.filter(x => x.papel === 'lider');
+  const minVejo = id => minMeus.some(x => x.id === id && x.papel !== 'voluntario');
+  async function lerMin() { minMeus = []; if (recursosOff.includes('ministerios')) return; try { const { data, error } = await sb.rpc('min_meus'); if (!error) minMeus = data || []; } catch (e) {} }
   let invPode = false, invSub = null;
   async function lerInvPode() {
     invPode = false; if (recursosOff.includes('inventario')) return;
@@ -1709,13 +1714,13 @@
     await lerAcesso(m); eu = m;
     const { data: ig } = await sb.from('igrejas').select('*').eq('id', m.igreja_id).maybeSingle();
     if (ig) { nomeIgreja = ig.nome; BS.marcaIgreja(ig.nome); if (ig.cor) BS.aplicarCorIgreja(ig.cor); if (ig.vinculo_modo) igrejaModo = ig.vinculo_modo; igCfg = ig; recursosOff = ig.recursos_off || []; }
-    await lerEscPode(); await lerInvPode();
+    await lerEscPode(); await lerInvPode(); await lerMin();
     titulos();
     if (souAdmin) { const { data: sa } = await sb.from('superadmins').select('user_id').eq('user_id', session.user.id).maybeSingle(); souSuper = !!sa; }
     await carregarTudo(); render(); alIniciar();
     // perfil ou permissão mudou no Painel: remonta o menu sem sair e entrar
     if (acessoIni && BS.vigiarAcesso) BS.vigiarAcesso(acessoIni, async () => {
-      await lerAcesso(eu); await lerEscPode(); await lerInvPode(); titulos();
+      await lerAcesso(eu); await lerEscPode(); await lerInvPode(); await lerMin(); titulos();
       if (souAdmin && !souSuper) { const { data: sa } = await sb.from('superadmins').select('user_id').eq('user_id', session.user.id).maybeSingle(); souSuper = !!sa; }
       await carregarTudo(); render(); alNomes = null; if (aba !== 'inicio') alAtualizar(); });
   }
@@ -1925,7 +1930,8 @@
       ${g('Principal', `${bt('inicio', 'Início')}${lk('index.html', 'Estudo e Bíblia', 'biblia')}${lk('index.html#contribuicoes', 'Minhas contribuições', 'contrib')}${podeCentral() ? bt('central', 'Central') : ''}${bt('avisar', 'Avisar a mídia')}${cuidLk}${bt('membros', 'Membros')}${bt('recados', 'Recados')}${bt('cargos', 'Cargos')}`)}
       ${g('Pastoreio', `${bt('acomp', 'Acompanhamento')}${off('celulas') ? '' : bt('celulas', 'Células')}${off('discipulado') ? '' : bt('discipulado', 'Discipulado')}${off('integracao') ? '' : bt('integracao', 'Integração')}${bt('oracao', 'Oração')}${bt('testemunhos', 'Testemunhos')}`)}
       ${g('Operação', `${bt('inscricoes', 'Inscrições')}${off('infantil') ? '' : bt('infantil', 'Infantil') + bt('sala', 'Leitor de QR')}${off('departamentos') ? '' : bt('escala', 'Escala')}${off('inventario') ? '' : bt('inventario', 'Inventário')}${bt('biblioteca', 'Biblioteca')}${bt('agenda', 'Agenda')}${bt('placa', 'Buscar placa')}`)}
-      ${g('Administração', bt('igreja', 'Igreja') + (off('financeiro') ? '' : bt('fin', 'Financeiro')) + bt('planos', 'Planos') + bt('saude', 'Saúde'))}
+      ${g('Ministérios', off('ministerios') ? '' : minMeus.map(x => bt('min:' + x.id + ':geral', x.nome)).join(''))}
+      ${g('Administração', bt('igreja', 'Igreja') + (off('ministerios') ? '' : bt('ministerios', 'Ministérios')) + (off('financeiro') ? '' : bt('fin', 'Financeiro')) + bt('planos', 'Planos') + bt('saude', 'Saúde'))}
       ${g('Plataforma', souSuper ? bt('erros', 'Erros') + bt('igrejas', 'Igrejas') + bt('planosApp', 'Planos do app') + bt('conteudo', 'Conteúdo') : '')}</div>`;
     const pri = `${bt('inicio', 'Início')}${lk('index.html', 'Estudo e Bíblia', 'biblia')}${lk('index.html#contribuicoes', 'Minhas contribuições', 'contrib')}${podeAvisar() && !vKids ? bt('avisar', 'Avisar a mídia') : ''}${pastor ? '' : cuidLk}${eu.restrito ? '' : bt('recados', 'Recados')}`;
     const lid = PF.has('lider') ? `${bt('acomp', 'Acompanhamento')}${off('celulas') ? '' : bt('celulas', 'Minha célula')}${bt('membros', pode('membros') ? 'Membros' : 'Meus liderados')}${off('discipulado') ? '' : bt('discipulado', 'Discipulado')}${off('integracao') ? '' : bt('integracao', 'Integração')}` : '';
@@ -1935,7 +1941,7 @@
     const mid = vMid ? `${bt('central', 'Central ao vivo')}${bt('placa', 'Buscar placa')}` : vEst ? `${bt('placa', 'Buscar placa')}${bt('avisar', 'Avisar a mídia')}` : '';
     const op = `${!eu.restrito && pode('membros') ? bt('membros', 'Membros') : ''}${!eu.restrito && pode('celulas') ? bt('celulas', 'Todas as células') : ''}${!eu.restrito && pode('discipulado') ? bt('discipulado', 'Discipulado') + bt('integracao', 'Integração') : ''}${!eu.restrito && (pode('avisos') || pode('membros')) ? bt('cargos', 'Cargos') : ''}
       ${pode('eventos') || pode('checkin') || (!eu.restrito && pode('membros')) ? bt('inscricoes', 'Inscrições') : ''}${pode('infantil') ? bt('infantil', 'Infantil') : ''}${podeSala() ? bt('sala', 'Leitor de QR') : ''}${escPode ? bt('escala', 'Escala') : ''}${invPode ? bt('inventario', 'Inventário') : ''}${pode('agenda') ? bt('agenda', 'Agenda') : ''}${pode('biblioteca') ? bt('biblioteca', 'Biblioteca') : ''}${pode('oracao') ? bt('oracao', 'Oração') : ''}${pode('testemunhos') ? bt('testemunhos', 'Testemunhos') : ''}`;
-    return `${voltar}<div class="linha-acoes abas-adm" style="margin-bottom:8px">${g('Principal', pri)}${g('Líder', lid)}${g(pres ? nomePres : 'Pastor', pas, pres ? 'igreja toda' : pastor ? nomeUnid(unidGestor()) || 'igreja toda' : '')}${g(kLid ? 'Ministério Infantil' : 'Kids', kid)}${g(vMid ? 'Mídia' : 'Estacionamento', mid)}${g('Operação', op)}${g('Financeiro', finPode() ? bt('fin', 'Financeiro') : '')}</div>`;
+    return `${voltar}<div class="linha-acoes abas-adm" style="margin-bottom:8px">${g('Principal', pri)}${g('Líder', lid)}${g(pres ? nomePres : 'Pastor', pas, pres ? 'igreja toda' : pastor ? nomeUnid(unidGestor()) || 'igreja toda' : '')}${g(kLid ? 'Ministério Infantil' : 'Kids', kid)}${g(vMid ? 'Mídia' : 'Estacionamento', mid)}${minLid().map(x => g(x.nome, (x.modelo === 'arte' ? [['geral', 'Visão geral'], ['pecas', 'Peças e roteiros'], ['elenco', 'Equipe e elenco'], ['ensaios', 'Ensaios'], ['fig', 'Figurino e cenário']] : [['geral', 'Visão geral'], ['elenco', 'Equipe'], ['ensaios', 'Ensaios e reuniões']]).map(([k, t]) => bt('min:' + x.id + ':' + k, t)).join(''))).join('')}${g('Operação', op)}${g('Financeiro', finPode() ? bt('fin', 'Financeiro') : '')}</div>`;
   }
   // abas com histórico: o botão voltar (da tela e do celular) volta para a aba anterior
   function irAba(a, trocar) {
@@ -1985,6 +1991,19 @@
     const sub = invSub; invSub = null;
     return window.GID_INV.abrir(box, { sb, esc, abrirModal, fecharModal, unidades, nomeUnid, multi: multiUnid(), unidGestor: unidGestor(), eu, membros, nomeIgreja, sub });
   }
+  // 1.78 · ministerios.js só é baixado por quem abre um ministério ou o cadastro
+  async function minJs(box) {
+    if (window.GID_MIN) return true;
+    box.innerHTML = BS.esq('cartoes');
+    try { await (minArq ||= baixarJs('ministerios.js')); if (!window.GID_MIN) throw new Error('ministerios.js'); return box.isConnected; }
+    catch (e) { minArq = null; if (box.isConnected) box.innerHTML = '<p class="erro">Não foi possível carregar. Confira a internet.</p>'; return false; }
+  }
+  const minCtx = () => ({ sb, esc, abrirModal, fecharModal, unidades, nomeUnid, multi: multiUnid(), eu,
+    irMin: id => irAba('min:' + id + ':geral'),
+    recarregarMenu: async () => { await lerMin(); const a = document.querySelector('.abas-adm'); if (a) { const t = document.createElement('div'); t.innerHTML = abas(); const n = t.querySelector('.abas-adm'); if (n) { a.replaceWith(n); ligarAbas(); } } },
+    marcar: (id, sub) => { aba = 'min:' + id + ':' + sub; history.replaceState({ gAba: aba }, '', 'admin.html?aba=' + aba); document.querySelectorAll('.abas-adm [data-aba]').forEach(b => b.classList.toggle('pri', b.dataset.aba === aba || (souAdmin && b.dataset.aba === 'min:' + id + ':geral'))); } });
+  async function abrirMin(id, sub) { const box = $('minAdm'); if (await minJs(box)) window.GID_MIN.abrir(box, minCtx(), id, sub); }
+  async function abrirMinCfg() { const box = $('minCfg'); if (await minJs(box)) window.GID_MIN.config(box, minCtx()); }
   const finCtx = () => ({ sb, esc, tarefa: alTarefa, abrirModal, fecharModal, alertaRapido, souAdmin, unidades, nomeUnid, multi: multiUnid(), unidGestor: unidGestor(), eu });
   function render() {
     const tela = (id, fn) => { app.innerHTML = abas() + `<div id="${id}"></div>`; ligarAbas(); fn(); };
@@ -1998,6 +2017,10 @@
     if (aba === 'inicio' && eu.restrito && finPode() && !podeSala() && !podeCentral() && !podeAvisar() && !escPode && !invPode) aba = 'fin'; // só financeiro (tesoureiro, contadora): abre direto nele
     if (aba === 'fin' && finPode()) return tela('finAdm', abrirFin);
     if (aba === 'inventario' && invPode) return tela('invAdm', abrirInv); // 1.77
+    if (!aba.startsWith('min:') && window.GID_MIN) window.GID_MIN.parar();
+    if (aba === 'inicio' && eu.restrito && minLid().length && !finPode() && !podeSala() && !podeCentral() && !podeAvisar() && !escPode && !invPode) aba = 'min:' + minLid()[0].id + ':geral'; // 1.78: só líder de ministério
+    if (aba.startsWith('min:')) { const [, mid, sub] = aba.split(':'); if (minVejo(mid)) return tela('minAdm', () => abrirMin(mid, sub || 'geral')); aba = 'inicio'; return render(); }
+    if (aba === 'ministerios' && souAdmin && !recursosOff.includes('ministerios')) return tela('minCfg', abrirMinCfg); // 1.78
     if (aba === 'inicio') return tela('inicioAdm', eu.restrito ? telaInicioKids : telaInicio);
     if (aba === 'cargos' && !eu.restrito && (souAdmin || pode('avisos') || pode('membros'))) return tela('cargosAdm', telaCargos);
     const livres = eu.restrito ? ['agenda', 'oracao', 'testemunhos', 'inscricoes', 'biblioteca', 'infantil'] : ['membros', 'acomp', 'recados', 'celulas', 'discipulado', 'integracao', 'agenda', 'oracao', 'testemunhos', 'inscricoes', 'biblioteca', 'infantil'];
@@ -2209,7 +2232,7 @@
       const selU = (id, rot, atual, toda) => multiUnid() ? `<label for="${id}">${rot}</label><select id="${id}">${toda ? '<option value="">Na igreja toda</option>' : ''}${unidades.filter(u => u.ativo || u.id === atual).map(u => `<option value="${u.id}" ${atual === u.id ? 'selected' : ''}>${toda ? 'Só na ' : ''}${esc(u.nome)}</option>`).join('')}</select>` : '';
       const blocoPerfis = !souAdmin ? '' : !ac || ac.erro ? `<p class="erro">Perfis e permissões: rode o supabase/35_perfis_permissoes.sql. ${esc(ac && ac.erro || '')}</p>` : `
         <label style="margin-top:12px">Perfis <span class="mut" style="font-weight:400">(marque todos que a pessoa exerce)</span></label>
-        <div class="perfis-f" id="ePf"></div><div id="eKidsN"></div><div id="eSobra"></div>
+        <div class="perfis-f" id="ePf"></div><div id="eKidsN"></div><div id="eSobra"></div><div id="eMin"></div>
         ${eu0 ? '<p class="mut">Você não pode mudar o seu próprio perfil. Peça a outro administrador.</p>' : ''}
         <div id="ePasU">${selU('ePU', 'Pastor da unidade', ac.gestor_unidade || r.unidade_id, false)}</div>
         <div id="eGestW">${selU('eGest', 'Onde as permissões valem', ac.gestor_unidade, true)}</div>
@@ -2256,6 +2279,14 @@
         $('ePermL').querySelectorAll('[data-dono]').forEach(x => x.onchange = () => { dono[x.dataset.dono] = x.value; });
       };
       pintarPf(); if ($('ePermBt')) $('ePermBt').onclick = () => $('ePermBox').classList.toggle('oculto');
+      // 1.78 · cada ministério criado em Administração → Ministérios ganha os cartões Líder e Voluntário
+      let minF = null; const minQ = new Map(), minP = x => minQ.has(x.id) ? minQ.get(x.id) : x.papel || null;
+      const pintarMin = () => { const bx = $('eMin'); if (!bx || !minF || !minF.length) { if (bx) bx.innerHTML = ''; return; }
+        const nm = x => x.nome.replace(/^Minist[eé]rio (de |da |do )?/i, '');
+        bx.innerHTML = `<label style="margin-top:12px">Ministérios <span class="mut" style="font-weight:400">(criados em Administração → Ministérios)</span></label><div class="perfis-f mn-pfs">${minF.map(x => [['lider', 'Líder', 'Vê o painel do ministério e cuida da equipe.'], ['voluntario', 'Voluntário', 'Vê os ensaios no app e confirma presença.']].map(([k, t, d]) =>
+          `<label class="pf ${minP(x) === k ? 'on' : ''} ${eu0 ? 'fixo' : ''}"><input type="checkbox" data-mnp="${x.id}" data-k="${k}" ${minP(x) === k ? 'checked' : ''} ${eu0 ? 'disabled' : ''}><span><b>${t} ${/^(arte|dança|danca|música|musica|recepção|recepcao|intercessão|intercessao|mídia|midia)/i.test(nm(x)) ? 'da' : 'do'} ${esc(nm(x))}</b><small>${d}</small></span></label>`).join('')).join('')}</div>`;
+        bx.querySelectorAll('[data-mnp]').forEach(i => i.onchange = () => { const x = minF.find(y => y.id === i.dataset.mnp); minQ.set(x.id, i.checked ? i.dataset.k : null); if (minQ.get(x.id) === (x.papel || null)) minQ.delete(x.id); pintarMin(); }); };
+      if (souAdmin && !recursosOff.includes('ministerios')) sb.rpc('min_equipe_de', { p_membro: r.membro_id }).then(({ data, error }) => { if (!error) { minF = data || []; pintarMin(); } });
       sb.from('celulas').select('id,nome').order('nome').then(({ data }) => { if ($('eCel')) $('eCel').insertAdjacentHTML('beforeend', (data || []).map(c => `<option value="${c.id}" ${r.celula_id === c.id ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')); });
       let trans = null; // 1.45: o que cada perfil desmarcado deixa (células, liderados, unidade, Kids, pedidos)
       const RS = { lider: 'Líder', pastor: 'Pastor', presidente: nomePres, kids: 'Kids', midia: 'Mídia' };
@@ -2304,8 +2335,12 @@
         if ($('eUni') && !novaCel && $('eUni').value !== r.unidade_id) upd.unidade_id = $('eUni').value;
         if (!r.ativado) { const v = $('eTel').value.trim(), t = telefoneLimpo(v); if (v && !t) return ($('eErro').textContent = 'Telefone inválido. Use DDD + número, ou deixe em branco.'); if (t !== (r.telefone || null)) upd.telefone = t; }
         if (mudouCel && r.celula_id && novaCel && !await BS.confirmar(`Mover ${r.nome.split(' ')[0]} para a nova célula?`, { p: `Hoje está na ${r.celula_nome || 'outra célula'}.`, sim: 'Mover', ic: 'users' })) return;
+        const minSai = minF ? [...minQ].filter(([id, pp]) => { const x = minF.find(y => y.id === id); return x && x.papel === 'lider' && pp !== 'lider' && Number(x.n_lideres) <= 1; }).map(([id]) => minF.find(y => y.id === id).nome) : [];
+        if (minSai.length && !await BS.confirmar(`${minSai.join(', ')} vai ficar sem líder`, { p: 'Ninguém vai ver o painel do ministério até você apontar outro líder.', sim: 'Salvar assim', ic: 'users' })) return;
         const { error } = await sb.from('membros').update(upd).eq('id', r.membro_id);
         if (error) return ($('eErro').textContent = /duplicate|unique/i.test(error.message) ? 'Este telefone já está cadastrado.' : error.message);
+        if (minQ.size) { const { error: em } = await sb.rpc('min_equipe_definir', { p_membro: r.membro_id, p_itens: [...minQ].map(([m, papel]) => ({ m, papel })) });
+          if (em) return ($('eErro').textContent = 'Dados salvos, mas o ministério não: ' + em.message); }
         if ($('eCargos')) { const quer = new Set([...document.querySelectorAll('#eCargos input:checked')].map(x => x.value)), tem = new Set(cargosDe(r.membro_id).map(c => c.id));
           const add = [...quer].filter(id => !tem.has(id)), del = [...tem].filter(id => !quer.has(id));
           const e1 = add.length ? (await sb.from('membro_cargos').insert(add.map(cargo_id => ({ membro_id: r.membro_id, cargo_id, igreja_id: eu.igreja_id })))).error : null;

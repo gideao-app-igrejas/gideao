@@ -181,14 +181,14 @@
       return null;
     };
     const botaoPainel = () => { const ba = $('btAdmin'), fs = membro.funcoes || [], pf = membro.perfis || [];
-      const g0 = membro.papel !== 'membro' || pf.includes('pastor') || pf.includes('presidente') || (membro.perms || []).some(k => !['sala_kids', 'central', 'estacionamento', 'cuidado_pastoral'].includes(k)), gest = g0 || escResp;
+      const g0 = membro.papel !== 'membro' || pf.includes('pastor') || pf.includes('presidente') || (membro.perms || []).some(k => !['sala_kids', 'central', 'estacionamento', 'cuidado_pastoral'].includes(k)), ml = minLidApp(), gest = g0 || escResp || ml.length > 0;
       const cul = fs.some(k => ['midia', 'estacionamento', 'kids'].includes(k));
       ba.classList.toggle('oculto', !gest && !cul);
       // 1.44 · rótulo pelos perfis somados (ex.: Líder/Kids)
       const rot = [pf.includes('presidente') && (membro.nomePres || 'Presidente'), pf.includes('lider') && 'Líder', pf.includes('pastor') && 'Pastor', (pf.includes('kids') || fs.includes('kids')) && 'Kids', (pf.includes('midia') || fs.includes('midia')) && 'Mídia',
-        fs.includes('estacionamento') && !fs.includes('midia') && 'Estacionamento', pf.includes('tesoureiro') && 'Tesoureiro'].filter(Boolean).join('/');
+        fs.includes('estacionamento') && !fs.includes('midia') && 'Estacionamento', pf.includes('tesoureiro') && 'Tesoureiro', ...ml.map(x => x.nome.replace(/^Minist[eé]rio (de |da |do )?/i, ''))].filter(Boolean).join('/');
       ba.textContent = ba.title = membro.papel === 'admin' || pf.includes('admin') ? 'Painel' : rot || (membro.papel === 'lider' ? 'Líder' : g0 ? 'Painel' : cul ? 'Avisar mídia' : 'Escala');
-      ba.href = !g0 && !cul && escResp ? 'admin.html?aba=escala' : 'admin.html'; };
+      ba.href = !g0 && !cul && escResp ? 'admin.html?aba=escala' : !g0 && !cul && ml.length ? 'admin.html?aba=min:' + ml[0].id + ':geral' : 'admin.html'; };
     refazPainel = botaoPainel;
     lerAcessoApp().then(a => { pintarMenuIg(); botaoPainel();
       if (a && BS.vigiarAcesso) BS.vigiarAcesso(a, async () => { await lerAcessoApp(); pintarMenuIg(); botaoPainel(); if (location.hash === '#sala') rota(); }); });
@@ -490,6 +490,7 @@
     if (h !== 'sala' && typeof salaParar === 'function') { salaParar(); salaParar = null; }
     if (h !== 'celqr' && celQrParar) { celQrParar(); celQrParar = null; }
     if (h !== 'presenca' && presParar) { presParar(); presParar = null; }
+    if (!h.startsWith('minpres') && minParar) { minParar(); minParar = null; }
     if (h === 'biblia' && rotaAnterior !== 'biblia') { livroAberto = null; capAtual = null; buscaBib = buscaPendente || ''; resBusca = null; vezBusca++; }
     rotaAnterior = h;
     if (h.startsWith('t-')) trilha(h.slice(2));
@@ -512,6 +513,8 @@
     else if (h === 'celula') celulaTela();
     else if (h === 'celqr') celQrTela();
     else if (h === 'escalas') escalasTela();
+    else if (h === 'ministerio') ministerioTela(); // 1.78
+    else if (h.startsWith('minpres')) minPresTela(h);
     else if (h === 'dizimos') { location.replace('#contribuicoes'); return; } // link antigo
     else if (h === 'contribuicoes') contribuicoesTela();
     else if (h === 'recibos') recibosTela();
@@ -1224,6 +1227,7 @@
   let souAniversariante = false, nParabens = 0;
   let temRec = false; // 1.71
   let recados = null, recadosLidos = new Set(), agendaIg = null, minhaCel = null, meusPassos = null, meuDisc = null, meusPedidos = [], meuPerfil = null;
+  var minApp = null, minParar = null; // 1.78 · ministérios
   var minhasEsc = [], escResp = false, refazPainel = null, minhasInd = null, minhasTrocas = null, trocaItem = null; // 1.53 · escala de serviço · 1.54 indisponibilidade
   async function carregarIgrejaVida() {
     const [r, l, a, ce, ps, dc] = await Promise.all([
@@ -1234,8 +1238,9 @@
       sb.rpc('integracao_situacao', { p_membro: membro.id }),
       sb.rpc('meu_discipulado')
     ]);
-    const [pv, pf, me, er, mi, tr, rc] = await Promise.all([sb.rpc('vinculo_pedidos_lista'), sb.rpc('meu_perfil'), sb.rpc('minhas_escalas'), sb.rpc('esc_entra'), sb.rpc('minhas_indisp'), sb.rpc('esc_trocas'),
-      sb.rpc('fin_folha_meus', { p_ano: null })]);
+    const [pv, pf, me, er, mi, tr, rc, mn] = await Promise.all([sb.rpc('vinculo_pedidos_lista'), sb.rpc('meu_perfil'), sb.rpc('minhas_escalas'), sb.rpc('esc_entra'), sb.rpc('minhas_indisp'), sb.rpc('esc_trocas'),
+      sb.rpc('fin_folha_meus', { p_ano: null }), sb.rpc('min_app')]);
+    { const l0 = minLidApp().map(x => x.id).join(); minApp = mn.error ? null : mn.data; if (l0 !== minLidApp().map(x => x.id).join() && refazPainel) refazPainel(); } // 1.78
     temRec = !rc.error && !!(rc.data && rc.data.length); // 1.71 · Meus recibos só aparece para quem recebe pela folha
     if (!me.error) minhasEsc = me.data || [];
     minhasTrocas = tr.error ? null : tr.data; // 1.56
@@ -1309,11 +1314,19 @@
     v('mtDisc', !!meuDisc);
     v('mtEsc', !!((minhasEsc || []).length || trocasP().length || escResp || (minhasInd && (minhasInd.dep || (minhasInd.itens || []).length))));
     v('mtRec', temRec);
+    { const mm = (minApp && minApp.ministerios) || []; v('mtMin', mm.length > 0); if ($('mtMin')) $('mtMin').textContent = mm.length === 1 ? mm[0].nome : 'Meus ministérios'; }
     v('mtPassos', !!(meusPassos && meusPassos.length && meusPassos.some(x => !x.feito)));
     v('mtSala', !!soEquipeInfantil());
   }
   // 1.53 · escala: o que falta confirmar (ou o próximo serviço em até 3 dias)
   const trocasP = () => (minhasTrocas && minhasTrocas.pedidos) || []; // 1.56 · pedidos de troca que posso assumir
+  // 1.78 · ensaio para confirmar (ou o próximo em até 2 dias)
+  const minLidApp = () => ((minApp && minApp.ministerios) || []).filter(x => x.papel === 'lider');
+  function cartaoMin() {
+    const es = (minApp && minApp.ensaios) || [], pend = es.filter(x => !x.resposta && new Date(x.inicio) > Date.now()), prox = es.filter(x => x.resposta === 'sim' && new Date(x.inicio) - Date.now() < 2 * 864e5 && new Date(x.inicio) > Date.now());
+    const x = pend[0] || prox[0]; if (!x) return '';
+    return `<a class="aviso-ev" href="#ministerio"><span class="ar-ico">🎭</span><span><small>${pend.length ? (pend.length > 1 ? pend.length + ' ensaios para confirmar' : 'Ensaio para confirmar') : 'Você tem ensaio em breve'}</small><b>${esc(x.peca || x.ministerio)}</b><small>${esc(quandoEv(new Date(x.inicio)))}${x.local ? ' · ' + esc(x.local) : ''}</small></span>${IC.seta}</a>`;
+  }
   function cartaoEsc() {
     const tp = trocasP()[0];
     if (tp) return `<a class="aviso-ev" href="#escalas"><span class="ar-ico">🔁</span><span><small>${trocasP().length > 1 ? trocasP().length + ' pedidos de troca' : esc(tp.nome.split(' ')[0]) + ' pede troca' + (tp.para_mim ? ' com você' : '')}</small><b>${esc(tp.departamento)} · ${esc(tp.funcao)}</b><small>${esc(tp.evento)} · ${esc(quandoEv(new Date(tp.inicio)))}</small></span>${IC.seta}</a>`;
@@ -1331,7 +1344,7 @@
     const r = naoLidos()[0], evs = proximos(8), ev = evs[0], sem = evs.filter(x => x.d - Date.now() < 7 * 864e5);
     const cartaoAniv = souAniversariante ? `<a class="card" href="#alertas" style="display:block;margin:0 0 12px;text-decoration:none;color:inherit;border:2px solid var(--ouro)"><b style="font-size:18px">🎂 Feliz aniversário, ${esc(membro.nome.split(' ')[0])}!</b>
       <p style="margin:6px 0 0">“O SENHOR te abençoe, e te guarde” (Números 6:24).${nParabens ? ` <b>Você recebeu ${nParabens} mensage${nParabens > 1 ? 'ns' : 'm'} de parabéns 💌</b>` : ''}</p></a>` : '';
-    box.innerHTML = cartaoAniv + cartaoEsc() + cartaoPedidos() + cartaoTermos() + (r ? `<a class="aviso-recado" href="#recados"><span class="ar-ico">📣</span><span><small>${n > 1 ? n + ' recados novos' : 'Recado novo'} · ${esc(r.autor_nome)}</small><b>${esc(r.titulo)}</b></span>${IC.seta}</a>` : '')
+    box.innerHTML = cartaoAniv + cartaoMin() + cartaoEsc() + cartaoPedidos() + cartaoTermos() + (r ? `<a class="aviso-recado" href="#recados"><span class="ar-ico">📣</span><span><small>${n > 1 ? n + ' recados novos' : 'Recado novo'} · ${esc(r.autor_nome)}</small><b>${esc(r.titulo)}</b></span>${IC.seta}</a>` : '')
       + (ev ? `<a class="aviso-ev" href="#agenda"><span class="ar-ico">📅</span><span><small>${sem.length > 1 ? sem.length + ' programações nos próximos 7 dias · ' : ''}${esc(quandoEv(ev.d))}</small><b>${esc(ev.a.titulo)}</b>${ev.a.local ? `<small>${esc(ev.a.local)}</small>` : ''}
           ${sem.slice(1, 3).map(x => `<small class="ev-prox">• ${esc(quandoEv(x.d))} · ${esc(x.a.titulo)}</small>`).join('')}${sem.length > 3 ? `<small class="ev-prox">e mais ${sem.length - 3}…</small>` : ''}</span>${IC.seta}</a>` : '');
     ligarPedidos(box); ligarTermos();
@@ -2253,6 +2266,61 @@
       catch (err) { $('mpMsg').innerHTML = `<p class="erro">${esc(err.message || 'Não foi possível abrir a câmera.')}</p>`; }
     }
     $('mpLer').onclick = abrir; abrir();
+  }
+
+  // ---------------- 1.78 · Meus ministérios (ensaios, papel, roteiro e presença por QR) ----------------
+  async function ministerioTela() {
+    const topo = topoIg('Meus ministérios');
+    app.innerHTML = topo + BS.esq('lista');
+    const { data, error } = await sb.rpc('min_app'); if (location.hash !== '#ministerio') return;
+    if (error) { app.innerHTML = topo + `<p class="erro">Não foi possível carregar: ${esc(error.message)}</p>`; return; }
+    minApp = data; pintarMenuIg();
+    const mm = data.ministerios || [], es = data.ensaios || [], pp = data.papeis || [];
+    if (!mm.length) { app.innerHTML = topo + '<p class="mut">Você ainda não está na equipe de um ministério.</p>'; return; }
+    const quando = s => { const d = new Date(s); return d.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace('.', '') + ', ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); };
+    const pend = es.filter(x => !x.resposta), resto = es.filter(x => x.resposta);
+    const card = x => { const comecou = new Date(x.inicio) <= Date.now();
+      return `<div class="card mn-app"><span class="mn-pill ${x.resposta === 'sim' ? 'ok' : x.resposta === 'nao' ? 'vm' : 'am'}">${x.resposta === 'sim' ? 'Você confirmou' : x.resposta === 'nao' ? 'Você não pode' : 'Responda'}</span>${x.presente ? ' <span class="mn-pill ok">Presença marcada</span>' : ''}
+        <h3>Ensaio · ${esc(quando(x.inicio))}</h3><div class="mut">${esc(x.peca || x.ministerio)}${x.local ? ' · ' + esc(x.local) : ''}</div>${x.obs ? `<p class="mn-obs">${esc(x.obs)}</p>` : ''}
+        ${comecou ? `<div class="mn-ab2"><a class="btn pri" href="#minpres">Marcar presença</a></div>` : `<div class="mn-ab2"><button type="button" class="btn ${x.resposta === 'sim' ? 'pri' : ''}" data-mns="${x.id}">Confirmo</button><button type="button" class="btn ${x.resposta === 'nao' ? 'pri' : ''}" data-mnn="${x.id}">Não posso</button></div>`}</div>`; };
+    app.innerHTML = topo + `<h1>${mm.length === 1 ? esc(mm[0].nome) : 'Meus ministérios'}</h1><p class="mut">${mm.map(x => esc(x.nome) + ' · ' + (x.papel === 'lider' ? 'líder' : esc(x.funcao || 'voluntário'))).join('<br>')}</p>
+      ${mm.some(x => x.papel === 'lider') ? `<a class="btn" href="admin.html?aba=min:${minLidApp()[0].id}:geral" style="margin:6px 0 12px">Abrir o painel do ministério</a>` : ''}
+      <div class="mn-appl">${pend.map(card).join('')}
+      ${pp.map(x => `<div class="card mn-app"><div class="mut">Seu papel</div><h3>${esc(x.papel)}</h3><div class="mut">${esc(x.peca)}${x.data ? ' · ' + esc(x.data.split('-').reverse().slice(0, 2).join('/')) : ''}</div>
+        <div class="mn-ab2">${x.roteiro ? `<button type="button" class="btn" data-mnr="${esc(x.roteiro)}">Roteiro</button>` : ''}<a class="btn" href="#minpres">Marcar presença</a></div></div>`).join('')}
+      ${resto.length ? `<div class="card mn-app"><h3>Próximos</h3>${resto.map(x => `<div class="mn-prox"><b>${esc(quando(x.inicio))}</b> · ${esc(x.peca || x.ministerio)} ${x.resposta === 'sim' ? '<span class="mn-pill ok">vou</span>' : '<span class="mn-pill vm">não vou</span>'} <button type="button" class="btn peq" data-mnmud="${x.id}">Mudar</button></div>`).join('')}</div>` : ''}
+      ${!es.length ? '<p class="mut">Nenhum ensaio marcado por enquanto.</p>' : ''}</div>`;
+    const responder = async (id, sim) => { let mot = null;
+      if (!sim) { mot = await BS.perguntar('Não pode ir?', { l: 'Quer contar o motivo? (opcional)', max: 200 }, { sim: 'Avisar o líder' }); if (mot === null) return; }
+      const { error: e } = await sb.rpc('min_responder', { p_ensaio: id, p_sim: sim, p_motivo: mot || null });
+      if (e) return BS.alerta(e.message); BS.aviso(sim ? 'Presença confirmada' : 'Avisamos o líder'); ministerioTela(); };
+    app.querySelectorAll('[data-mns]').forEach(b => b.onclick = () => responder(b.dataset.mns, true));
+    app.querySelectorAll('[data-mnn]').forEach(b => b.onclick = () => responder(b.dataset.mnn, false));
+    app.querySelectorAll('[data-mnmud]').forEach(b => b.onclick = () => { const x = es.find(y => y.id === b.dataset.mnmud); responder(x.id, x.resposta !== 'sim'); });
+    app.querySelectorAll('[data-mnr]').forEach(b => b.onclick = async () => { const w = window.open('', '_blank'); const u = await BS.urlDe('min-arquivos', b.dataset.mnr); if (!u) { if (w) w.close(); return BS.alerta('Roteiro indisponível.'); } if (w) w.location = u; else location.href = u; });
+  }
+  async function minPresTela(h) {
+    const topo = topoIg('Marcar presença', '#ministerio'), q = new URLSearchParams(h.split('?')[1] || '');
+    const marcar = async (e, t) => {
+      $('mnMsg').innerHTML = '<p class="mut">Confirmando…</p>';
+      const { data, error } = await sb.rpc('min_checkin', { p_ensaio: e, p_token: t }); if (!location.hash.startsWith('#minpres')) return;
+      if (error || !data || !data.ok) { $('mnMsg').innerHTML = `<p class="erro">${esc(data ? data.msg : 'Não foi possível marcar' + (error ? ': ' + error.message : '.'))}</p>`; $('mnLer').textContent = 'Ler de novo'; $('mnLer').onclick = abrir; return; }
+      if (navigator.vibrate) navigator.vibrate(80);
+      $('mnMsg').innerHTML = `<div class="card mp-ok"><b>Presença confirmada</b><small>${esc(data.ministerio || '')} · ${hojeLongo()}</small></div>`;
+      $('mnLer').textContent = 'Voltar'; $('mnLer').onclick = () => { location.hash = '#ministerio'; };
+    };
+    app.innerHTML = topo + `<h1>Marcar presença</h1><p class="mut">Aponte a câmera para o QR que está na tela do líder.</p><div id="mnCam" class="mp-cam"></div><div id="mnMsg"></div><button type="button" class="btn pri" id="mnLer" style="width:100%;margin-top:12px">Abrir câmera</button>`;
+    const parar = () => { if (minParar) { minParar(); minParar = null; } const k = $('mnCam'); if (k) k.innerHTML = ''; };
+    let ocupado = false;
+    const ler = async cod => { if (ocupado) return; let u = null; try { u = new URL(cod); } catch (e) {}
+      const p = u && u.hash.startsWith('#minpres') ? new URLSearchParams(u.hash.split('?')[1] || '') : null, e = p && p.get('e'), t = p && p.get('t');
+      if (!e || !t) { $('mnMsg').innerHTML = '<p class="erro">Esse não é o QR de presença do ensaio.</p>'; return; }
+      ocupado = true; parar(); await marcar(e, t); ocupado = false; };
+    async function abrir() { parar(); $('mnMsg').innerHTML = '';
+      try { minParar = await BS.lerQR($('mnCam'), ler); if (!location.hash.startsWith('#minpres')) { parar(); return; } $('mnLer').textContent = 'Fechar câmera'; $('mnLer').onclick = () => { parar(); $('mnLer').textContent = 'Abrir câmera'; $('mnLer').onclick = abrir; }; }
+      catch (err) { $('mnMsg').innerHTML = `<p class="erro">${esc(err.message || 'Não foi possível abrir a câmera.')}</p>`; } }
+    $('mnLer').onclick = abrir;
+    if (q.get('e') && q.get('t')) { history.replaceState(null, '', '#minpres'); marcar(q.get('e'), q.get('t')); } else abrir();
   }
 
   // ---------------- notificações no celular ----------------
