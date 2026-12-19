@@ -876,6 +876,7 @@
         const st = pub > agora ? `<span class="pill pend">agendado · ${esc(dataHora(r.publicar_em))}</span>` : exp ? '<span class="pill">expirado</span>' : '<span class="pill ok">no ar</span>';
         return `<div class="item" style="cursor:default;align-items:flex-start"><span style="flex:1"><b>${esc(r.titulo)}</b> ${st}<br><span class="mut">${r.publico === 'igreja' ? (r.unidade_id ? esc(nomeUnid(r.unidade_id)) : 'Toda a igreja') : r.publico === 'cargo' ? '👔 ' + esc(nomeCargo(r.cargo_id)) + (r.unidade_id ? ' · ' + esc(nomeUnid(r.unidade_id)) : '') : r.publico === 'pessoa' ? '✉️ Só para ' + esc(nomeMembro(r.para_membro)) : r.publico === 'lideres' ? '🧭 Todos os líderes' + (r.unidade_id ? ' · ' + esc(nomeUnid(r.unidade_id)) : '') : 'Liderados'} · ${esc(r.autor_nome)} · ${esc(dataHora(r.publicar_em))}${r.expira_em ? ' até ' + esc(dataHora(r.expira_em)) : ''}</span>${r.texto ? `<br><span style="white-space:pre-wrap">${esc(r.texto)}</span>` : ''}${(r.anexos || []).length ? `<br><span class="mut">📎 ${r.anexos.length} anexo(s) · apagados em ${r.anexos_ate ? dataBR(r.anexos_ate) : '—'}</span>` : r.anexos_removidos ? '<br><span class="mut">📎 anexos já removidos</span>' : ''}<span data-rlk="${r.id}"></span><br><span class="mut" data-vis="${r.id}"></span></span>
           <button class="btn peq" data-vistos="${r.id}">👁 Vistos</button><button class="btn peq" data-ed="${r.id}">✏️ Editar</button><button class="btn peq" data-apagar="${r.id}">Apagar</button></div>`; }).join('') || '<p class="mut">Nenhum recado ainda.</p>'}</div>`;
+    if (!$('rcArq')) return; // 1.77.1: trocou de tela enquanto carregava
     BS.ligarLinks('rcLk'); $('rcArq').onchange = () => $('rcDirBox').classList.toggle('oculto', !$('rcArq').files.length);
     const togU = () => { const v = $('rcP').value, u = $('rcUBox'); if (u) u.classList.toggle('oculto', !['igreja', 'cargo', 'lideres'].includes(v)); $('rcCBox').classList.toggle('oculto', v !== 'cargo'); $('rcMBox').classList.toggle('oculto', v !== 'pessoa'); }; $('rcP').onchange = togU; togU(); recPre = {};
     if ($('rcCanc')) $('rcCanc').onclick = () => { recEdit = null; telaRecados(); };
@@ -2048,7 +2049,7 @@
         ${(() => { const cs = [...new Map(membros.filter(r => r.celula_id).map(r => [r.celula_id, r.celula_nome])).entries()].sort((a, b) => String(a[1]).localeCompare(b[1])); return cs.length ? `<select id="fc"><option value="">Todas as células</option><option value="-" ${filtro.cel === '-' ? 'selected' : ''}>Sem célula</option>${cs.map(([id, n]) => `<option value="${id}" ${filtro.cel === id ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : ''; })()}
         ${multiUnid() && !unidGestor() ? `<select id="fu"><option value="">Todas as unidades</option>${unidades.map(u => `<option value="${u.id}" ${filtro.uni === u.id ? 'selected' : ''}>${esc(u.nome)}</option>`).join('')}</select>` : ''}
         <select id="ft">
-          ${[['todos', 'Todos'], ['ativos', 'Ativos'], ['pendentes', 'Aguardando 1º acesso'], ['parados', 'Parados há 7+ dias']].map(([v, t]) => `<option value="${v}" ${filtro.tipo === v ? 'selected' : ''}>${t}</option>`).join('')}
+          ${[['todos', 'Todos'], ['ativos', 'Ativos'], ['pendentes', 'Aguardando 1º acesso'], ['parados', 'Parados há 7+ dias'], ...(souAdmin ? [['inativos', 'Inativos']] : [])].map(([v, t]) => `<option value="${v}" ${filtro.tipo === v ? 'selected' : ''}>${t}</option>`).join('')}
         </select>
       </div>
       <div id="tabela"></div>
@@ -2070,6 +2071,7 @@
   }
 
   function tabela() {
+    if (filtro.tipo === 'inativos') return tabelaInativos();
     const q = filtro.q.toLowerCase().replace(/\D/g, '') || null;
     const qt = filtro.q.toLowerCase();
     const rows = membros.filter(r => {
@@ -2096,7 +2098,7 @@
             ${!r.ativado && r.convite_token ? `<button class="btn peq" data-acao="copiar" data-id="${r.membro_id}">Copiar link</button>` : ''}${!r.ativado && (souAdmin || r.papel === 'membro') ? `<button class="btn peq" data-acao="novolink" data-id="${r.membro_id}">Novo link</button>` : ''}
             ${souAdmin && r.ativado ? `<button class="btn peq" data-acao="senha" data-id="${r.membro_id}">Nova senha</button>` : ''}
             ${souAdmin ? `<button class="btn peq" data-acao="editar" data-id="${r.membro_id}">Editar</button>` : ''}
-            ${souAdmin && r.membro_id !== eu.id ? `<button class="btn peq" data-acao="remover" data-id="${r.membro_id}">Remover</button>` : ''}
+            ${souAdmin && r.membro_id !== eu.id ? `<button class="btn peq" data-acao="remover" data-id="${r.membro_id}">Inativar</button>` : ''}
           </div></td></tr>`;
       }).join('')}</tbody></table></div>`;
     $('tabela').querySelectorAll('button[data-acao]').forEach(b => b.onclick = () => acao(b.dataset.acao, membros.find(r => r.membro_id === b.dataset.id)));
@@ -2167,6 +2169,7 @@
       catch (e) { abrirModal(`<h3>Link de convite</h3><input value="${esc(linkConvite(r.convite_token))}" readonly onclick="this.select()"><p></p><button class="btn" data-fechar>Fechar</button>`); }
     }
     if (tipo === 'novolink') {
+      if (souAdmin && r.telefone && await contaAntiga(r)) return;
       const { error } = await sb.rpc('gerar_novo_convite', { p_membro: r.membro_id });
       if (error) return BS.alerta(error.message);
       await carregarMembros(); tabela(); alertaRapido('Novo link gerado. O link anterior não funciona mais.');
@@ -2311,15 +2314,75 @@
         fecharModal(); await carregarMembros(); render();
       };
     }
-    if (tipo === 'remover') {
-      abrirModal(`<h2 style="margin-top:0">Remover ${esc(r.nome)}?</h2><p>O cadastro deixa de ter acesso ao estudo. O progresso dessa pessoa deixa de aparecer no painel.</p>
-        <div class="linha-acoes"><button class="btn pri" id="rSim">Remover</button><button class="btn" data-fechar>Cancelar</button></div>`);
-      $('rSim').onclick = async () => {
-        const { error } = await sb.from('membros').delete().eq('id', r.membro_id);
-        if (error) return BS.alerta(error.message);
-        fecharModal(); await carregarMembros(); render();
-      };
+    if (tipo === 'remover') { // 1.77.1: inativar (o histórico fica; dá para reativar)
+      const pn = r.nome.split(' ')[0];
+      if ((r.perfis || []).length) return BS.avisar(`Antes, tire os perfis de ${pn}`, { p: 'Abra Editar, desmarque os perfis e salve: o sistema pergunta quem assume as células, os liderados e o resto. Depois volte e inative.' });
+      const x = await BS.janela({ t: `Inativar ${r.nome}?`, ic: 'users', sim: 'Inativar',
+        p: 'A pessoa perde o acesso na hora, sai da célula, dos cargos, dos departamentos e das escalas futuras. Presenças, leitura e contribuições ficam guardadas. Para trazer de volta: Membros → Inativos → Reativar.',
+        campos: [{ l: 'Motivo (opcional, só os administradores veem)', max: 200 }] });
+      if (!x) return;
+      const { error } = await sb.rpc('membro_inativar', { p_membro: r.membro_id, p_motivo: x[0] || null });
+      if (error) return BS.alerta(/membro_inativar|function/i.test(error.message) ? 'Rode o SQL 61 no Supabase.' : error.message);
+      await carregarMembros(); render(); BS.aviso(`${pn} foi inativado(a).`, { d: 'Está em Membros → Inativos.' });
     }
+  }
+
+  // ---------- 1.77.1 · inativos: lista, reativar e conta antiga (SQL 61) ----------
+  async function tabelaInativos() {
+    const t = $('tabela'); t.innerHTML = BS.esq('lista');
+    const { data, error } = await sb.rpc('membros_inativos');
+    if (filtro.tipo !== 'inativos' || !$('tabela')) return;
+    if (error) { t.innerHTML = `<p class="erro">${esc(/membros_inativos|function/i.test(error.message) ? 'Rode o SQL 61 no Supabase.' : BS.erroTx(error.message))}</p>`; return; }
+    const qt = filtro.q.toLowerCase(), q = qt.replace(/\D/g, '');
+    const rows = (data || []).filter(r => !qt || r.nome.toLowerCase().includes(qt) || (q && (r.telefone || '').includes(q)));
+    if (!rows.length) { t.innerHTML = `<p class="mut">${qt ? 'Ninguém inativo com essa busca.' : 'Nenhuma pessoa inativa.'}</p>`; return; }
+    t.innerHTML = `<div class="scroll"><table class="adm"><thead><tr><th>Nome</th><th>Inativo desde</th><th>Motivo</th><th>Ações</th></tr></thead><tbody>
+      ${rows.map(r => `<tr><td data-l="Nome"><b>${esc(r.nome)}</b> <span class="pill">Inativo</span>${r.unidade && multiUnid() ? `<br><span class="mut" style="font-size:12px">⛪ ${esc(r.unidade)}</span>` : ''}<br><span class="mut">${esc(telefoneFormatado(r.telefone))}</span></td>
+        <td data-l="Desde">${new Date(r.inativo_em).toLocaleDateString('pt-BR')}${r.por ? `<br><span class="mut" style="font-size:12px">por ${esc(r.por)}</span>` : ''}</td>
+        <td data-l="Motivo">${r.motivo ? esc(r.motivo) : '<span class="mut">—</span>'}</td>
+        <td><div class="linha-acoes"><button class="btn pri peq" data-reat="${r.id}">Reativar</button></div></td></tr>`).join('')}</tbody></table></div>`;
+    t.querySelectorAll('[data-reat]').forEach(b => b.onclick = () => reativar(rows.find(r => r.id === b.dataset.reat)));
+  }
+  async function reativar(r, depois) {
+    if (!r) return;
+    const pn = r.nome.split(' ')[0];
+    if (!await BS.confirmar(`Reativar ${r.nome}?`, { ic: 'users', sim: 'Reativar',
+      p: (r.conta ? 'O acesso volta com o mesmo telefone e a mesma senha. Em seguida você pode mandar uma senha nova pelo WhatsApp.' : 'Um convite novo é gerado para você mandar pelo WhatsApp.') + ' A pessoa volta sem célula e sem perfis: ajuste em Editar.' })) return;
+    const { data: x, error } = await sb.rpc('membro_reativar', { p_membro: r.id });
+    if (error) return BS.alerta(error.message);
+    await carregarMembros();
+    if (depois) depois(); else if (aba === 'membros') { filtro.tipo = 'todos'; render(); }
+    const m = membros.find(z => z.membro_id === r.id) || { membro_id: r.id, nome: r.nome, telefone: r.telefone, convite_token: x.token };
+    if (x.conta) return voltouComConta(m);
+    if (!x.token || !m.telefone) return BS.aviso(`${pn} foi reativado(a).`);
+    if (!m.convite_token) m.convite_token = x.token;
+    const conv = modelos.find(y => (y.tipo || 'geral') === 'geral' && y.texto.includes('{link}')) || { texto: MODELOS_PADRAO[0][1] };
+    abrirModal(`<h2 style="margin-top:0">✓ ${esc(r.nome)} voltou</h2><p>Agora mande o convite novo. O link antigo não vale mais.</p>
+      <div class="linha-acoes"><a class="btn zap" target="_blank" rel="noopener" href="${esc(zap(m.telefone, textoModelo(conv, m)))}">Enviar convite pelo WhatsApp</a><button class="btn" id="reCp">Copiar link</button><button class="btn" data-fechar>Fechar</button></div>`);
+    $('reCp').onclick = () => acao('copiar', m);
+  }
+  function voltouComConta(m) {
+    const pn = m.nome.split(' ')[0], txt = `Olá, ${pn}! Seu acesso ao app da igreja voltou. Entre em ${BASE}index.html com seu telefone e a sua senha de antes. Se não lembrar, me avise que eu mando uma nova.`;
+    abrirModal(`<h2 style="margin-top:0">✓ ${esc(m.nome)} voltou</h2><p>O acesso é o mesmo de antes: telefone e senha. Se ${esc(pn)} não lembrar a senha, gere uma nova e mande pelo WhatsApp.</p>
+      <div class="linha-acoes"><button class="btn pri" id="vcSenha">Gerar nova senha e mandar</button><a class="btn zap" target="_blank" rel="noopener" href="${esc(zap(m.telefone, txt))}">Avisar sem trocar a senha</a><button class="btn" data-fechar>Fechar</button></div>`);
+    $('vcSenha').onclick = () => acao('senha', m);
+  }
+  // Excluído antes da 1.77.1 e cadastrado de novo: o telefone ainda tem a conta antiga, e o convite não funciona
+  async function contaAntiga(r) {
+    const { data: st, error } = await sb.rpc('membro_ligar_conta', { p_membro: r.membro_id, p_confirmo: false });
+    if (error || st !== 'tem_conta') return false;
+    const pn = r.nome.split(' ')[0];
+    if (!await BS.confirmar(`${pn} já usou o app antes?`, { ic: 'users', sim: 'É a mesma pessoa', nao: 'Não é a mesma',
+      p: 'Este telefone já tem uma conta de acesso, de um cadastro que foi excluído. Por isso o convite não funciona. Se for a mesma pessoa, a conta volta (com a leitura e as anotações dela) e você manda uma senha nova.' })) {
+      BS.avisar('O convite não vai funcionar para este número', { p: 'Existe uma conta antiga com este telefone. Peça ao suporte do Gideão para liberar o número.' });
+      return true;
+    }
+    const { data: l2, error: e2 } = await sb.rpc('membro_ligar_conta', { p_membro: r.membro_id, p_confirmo: true });
+    if (e2) { BS.alerta(e2.message); return true; }
+    if (l2 !== 'ligado') return false;
+    await carregarMembros(); if (aba === 'membros') tabela();
+    acao('senha', membros.find(z => z.membro_id === r.membro_id) || r);
+    return true;
   }
 
   // ---------- 1.76 · importar membros por planilha (assets/importar.js, baixado só aqui) ----------
@@ -2424,6 +2487,11 @@
       if (error) return ($('adErro').textContent = /buscar_whatsapp|function/i.test(error.message) ? 'Rode o arquivo supabase/19_lideranca.sql no Supabase.' : error.message);
       const res = $('adRes');
       if (r.situacao === 'outra_igreja') { res.innerHTML = '<div class="card" style="background:var(--bg)">⚠️ Este número já está cadastrado <b>em outra igreja</b>. Se a pessoa mudou de igreja, o cadastro antigo precisa ser removido lá primeiro.</div>'; return; }
+      if (r.situacao === 'inativo') { // 1.77.1
+        res.innerHTML = `<div class="card" style="background:var(--bg)">Este número é de <b>${esc(r.nome)}</b>, que está <b>inativo(a)</b>. ${r.admin ? '<button class="btn pri peq" id="adReat">Reativar</button>' : 'Peça a um administrador para reativar.'}</div>`;
+        if ($('adReat')) $('adReat').onclick = async () => { const { data: L, error: eL } = await sb.rpc('membros_inativos'); if (eL) return BS.alerta(eL.message); fecharModal(); reativar((L || []).find(x => x.id === r.membro_id), depois); };
+        return;
+      }
       if (r.situacao === 'novo') {
         res.innerHTML = `<div class="card" style="background:var(--bg)"><p style="margin-top:0">✨ Número sem cadastro. Vamos cadastrar:</p>
           <label for="adNome">Nome completo</label><input id="adNome" maxlength="120" required value="${esc(opc.nome || '')}">
