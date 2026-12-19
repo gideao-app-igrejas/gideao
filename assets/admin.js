@@ -58,6 +58,7 @@
     ['Financeiro', [['fin_contar', 'Contar a oferta do culto', 'Diáconos e voluntários: fazem a contagem do culto e são testemunhas. Não veem saldos nem lançamentos.'], ['fin_ver', 'Ver o financeiro', 'Conselho Fiscal e contadora: lançamentos, saldos, relatórios e exportação.'], ['fin_lancar', 'Lançar no financeiro', 'Tesoureiro: lançar e estornar (na unidade dele).'],
       ['fin_gerir', 'Gerir o financeiro', 'Tesoureiro geral: plano de contas, caixas e bancos, fundos, folha e fechamento do mês.'],
       ['fin_folha', 'Folha (pastores e autônomos)', 'Contadora: vê quanto cada pessoa recebe, cadastra e monta a folha. Para lançar e pagar, precisa também de Lançar no financeiro.']]],
+    ['Inventário', [['inventario', 'Inventário (patrimônio)', 'Itens, setores, empréstimos e etiquetas (na unidade dela). Vê os valores. O responsável de um setor não precisa desta marcação.']]],
     ['Em breve', [['relatorios', 'Relatórios', 'Números e acompanhamento.']]]];
   const PADRAO = { pastor: ['membros', 'discipulado', 'oracao', 'testemunhos', 'cuidado_pastoral', 'avisos'], presidente: ['membros', 'celulas', 'discipulado', 'oracao', 'testemunhos', 'cuidado_pastoral', 'avisos', 'fin_ver'], kids: ['sala_kids'], midia: ['central'], tesoureiro: ['fin_lancar'] };
   // 1.44 · rótulo do topo a partir dos perfis (ex.: Líder/Kids)
@@ -976,6 +977,13 @@
   // ---------- 📋 Departamentos e escala de serviço (1.53 · 41_escalas.sql) ----------
   // Quem entra: admin, permissão "departamentos" (na unidade dela) e o responsável de um departamento (só o dele)
   let escPode = false, escSub = 'mes', escMes = null, escDep = null;
+  // 1.77 · Inventário: permissão "inventario", responsável de setor ou líder com itens na célula (inv_entra, SQL 59)
+  let invPode = false, invSub = null;
+  async function lerInvPode() {
+    invPode = false; if (recursosOff.includes('inventario')) return;
+    if (souAdmin || perms.has('inventario')) { invPode = true; return; }
+    try { const { data } = await sb.rpc('inv_entra'); invPode = data === true; } catch (e) {}
+  }
   async function lerEscPode() {
     escPode = false; if (recursosOff.includes('departamentos')) return;
     if (souAdmin || perms.has('departamentos')) { escPode = true; return; }
@@ -1700,13 +1708,13 @@
     await lerAcesso(m); eu = m;
     const { data: ig } = await sb.from('igrejas').select('*').eq('id', m.igreja_id).maybeSingle();
     if (ig) { nomeIgreja = ig.nome; BS.marcaIgreja(ig.nome); if (ig.cor) BS.aplicarCorIgreja(ig.cor); if (ig.vinculo_modo) igrejaModo = ig.vinculo_modo; igCfg = ig; recursosOff = ig.recursos_off || []; }
-    await lerEscPode();
+    await lerEscPode(); await lerInvPode();
     titulos();
     if (souAdmin) { const { data: sa } = await sb.from('superadmins').select('user_id').eq('user_id', session.user.id).maybeSingle(); souSuper = !!sa; }
     await carregarTudo(); render(); alIniciar();
     // perfil ou permissão mudou no Painel: remonta o menu sem sair e entrar
     if (acessoIni && BS.vigiarAcesso) BS.vigiarAcesso(acessoIni, async () => {
-      await lerAcesso(eu); await lerEscPode(); titulos();
+      await lerAcesso(eu); await lerEscPode(); await lerInvPode(); titulos();
       if (souAdmin && !souSuper) { const { data: sa } = await sb.from('superadmins').select('user_id').eq('user_id', session.user.id).maybeSingle(); souSuper = !!sa; }
       await carregarTudo(); render(); alNomes = null; if (aba !== 'inicio') alAtualizar(); });
   }
@@ -1915,7 +1923,7 @@
     if (souAdmin) return `${voltar}<div class="linha-acoes abas-adm" style="margin-bottom:8px">
       ${g('Principal', `${bt('inicio', 'Início')}${lk('index.html', 'Estudo e Bíblia', 'biblia')}${lk('index.html#contribuicoes', 'Minhas contribuições', 'contrib')}${podeCentral() ? bt('central', 'Central') : ''}${bt('avisar', 'Avisar a mídia')}${cuidLk}${bt('membros', 'Membros')}${bt('recados', 'Recados')}${bt('cargos', 'Cargos')}`)}
       ${g('Pastoreio', `${bt('acomp', 'Acompanhamento')}${off('celulas') ? '' : bt('celulas', 'Células')}${off('discipulado') ? '' : bt('discipulado', 'Discipulado')}${off('integracao') ? '' : bt('integracao', 'Integração')}${bt('oracao', 'Oração')}${bt('testemunhos', 'Testemunhos')}`)}
-      ${g('Operação', `${bt('inscricoes', 'Inscrições')}${off('infantil') ? '' : bt('infantil', 'Infantil') + bt('sala', 'Leitor de QR')}${off('departamentos') ? '' : bt('escala', 'Escala')}${bt('biblioteca', 'Biblioteca')}${bt('agenda', 'Agenda')}${bt('placa', 'Buscar placa')}`)}
+      ${g('Operação', `${bt('inscricoes', 'Inscrições')}${off('infantil') ? '' : bt('infantil', 'Infantil') + bt('sala', 'Leitor de QR')}${off('departamentos') ? '' : bt('escala', 'Escala')}${off('inventario') ? '' : bt('inventario', 'Inventário')}${bt('biblioteca', 'Biblioteca')}${bt('agenda', 'Agenda')}${bt('placa', 'Buscar placa')}`)}
       ${g('Administração', bt('igreja', 'Igreja') + (off('financeiro') ? '' : bt('fin', 'Financeiro')) + bt('planos', 'Planos') + bt('saude', 'Saúde'))}
       ${g('Plataforma', souSuper ? bt('erros', 'Erros') + bt('igrejas', 'Igrejas') + bt('planosApp', 'Planos do app') + bt('conteudo', 'Conteúdo') : '')}</div>`;
     const pri = `${bt('inicio', 'Início')}${lk('index.html', 'Estudo e Bíblia', 'biblia')}${lk('index.html#contribuicoes', 'Minhas contribuições', 'contrib')}${podeAvisar() && !vKids ? bt('avisar', 'Avisar a mídia') : ''}${pastor ? '' : cuidLk}${eu.restrito ? '' : bt('recados', 'Recados')}`;
@@ -1925,7 +1933,7 @@
     const kid = vKids ? `${bt('sala', 'Leitor de QR')}${podeAvisar() ? bt('avisar', 'Chamar responsável') : ''}${kLid ? bt('infantil', 'Crianças, turmas e cronograma') : ''}` : '';
     const mid = vMid ? `${bt('central', 'Central ao vivo')}${bt('placa', 'Buscar placa')}` : vEst ? `${bt('placa', 'Buscar placa')}${bt('avisar', 'Avisar a mídia')}` : '';
     const op = `${!eu.restrito && pode('membros') ? bt('membros', 'Membros') : ''}${!eu.restrito && pode('celulas') ? bt('celulas', 'Todas as células') : ''}${!eu.restrito && pode('discipulado') ? bt('discipulado', 'Discipulado') + bt('integracao', 'Integração') : ''}${!eu.restrito && (pode('avisos') || pode('membros')) ? bt('cargos', 'Cargos') : ''}
-      ${pode('eventos') || pode('checkin') || (!eu.restrito && pode('membros')) ? bt('inscricoes', 'Inscrições') : ''}${pode('infantil') ? bt('infantil', 'Infantil') : ''}${podeSala() ? bt('sala', 'Leitor de QR') : ''}${escPode ? bt('escala', 'Escala') : ''}${pode('agenda') ? bt('agenda', 'Agenda') : ''}${pode('biblioteca') ? bt('biblioteca', 'Biblioteca') : ''}${pode('oracao') ? bt('oracao', 'Oração') : ''}${pode('testemunhos') ? bt('testemunhos', 'Testemunhos') : ''}`;
+      ${pode('eventos') || pode('checkin') || (!eu.restrito && pode('membros')) ? bt('inscricoes', 'Inscrições') : ''}${pode('infantil') ? bt('infantil', 'Infantil') : ''}${podeSala() ? bt('sala', 'Leitor de QR') : ''}${escPode ? bt('escala', 'Escala') : ''}${invPode ? bt('inventario', 'Inventário') : ''}${pode('agenda') ? bt('agenda', 'Agenda') : ''}${pode('biblioteca') ? bt('biblioteca', 'Biblioteca') : ''}${pode('oracao') ? bt('oracao', 'Oração') : ''}${pode('testemunhos') ? bt('testemunhos', 'Testemunhos') : ''}`;
     return `${voltar}<div class="linha-acoes abas-adm" style="margin-bottom:8px">${g('Principal', pri)}${g('Líder', lid)}${g(pres ? nomePres : 'Pastor', pas, pres ? 'igreja toda' : pastor ? nomeUnid(unidGestor()) || 'igreja toda' : '')}${g(kLid ? 'Ministério Infantil' : 'Kids', kid)}${g(vMid ? 'Mídia' : 'Estacionamento', mid)}${g('Operação', op)}${g('Financeiro', finPode() ? bt('fin', 'Financeiro') : '')}</div>`;
   }
   // abas com histórico: o botão voltar (da tela e do celular) volta para a aba anterior
@@ -1963,6 +1971,19 @@
     if (finSub) { window.GID_FIN.ir(finSub); finSub = null; }
     return window.GID_FIN.abrir(box, finCtx());
   }
+  // 1.77 · inventario.js só é baixado por quem abre o Inventário
+  let invArq = null;
+  async function abrirInv() {
+    const box = $('invAdm');
+    if (!window.GID_INV) {
+      box.innerHTML = BS.esq('cartoes');
+      try { await (invArq ||= baixarJs('inventario.js')); if (!window.GID_INV) throw new Error('inventario.js'); }
+      catch (e) { invArq = null; if (box.isConnected) { box.innerHTML = '<p class="erro">Não foi possível carregar o Inventário. Confira a internet.</p><button type="button" class="btn pri" id="invDeNovo">Tentar de novo</button>'; $('invDeNovo').onclick = abrirInv; } return; }
+      if (!box.isConnected) return;
+    }
+    const sub = invSub; invSub = null;
+    return window.GID_INV.abrir(box, { sb, esc, abrirModal, fecharModal, unidades, nomeUnid, multi: multiUnid(), unidGestor: unidGestor(), eu, membros, nomeIgreja, sub });
+  }
   const finCtx = () => ({ sb, esc, tarefa: alTarefa, abrirModal, fecharModal, alertaRapido, souAdmin, unidades, nomeUnid, multi: multiUnid(), unidGestor: unidGestor(), eu });
   function render() {
     const tela = (id, fn) => { app.innerHTML = abas() + `<div id="${id}"></div>`; ligarAbas(); fn(); };
@@ -1973,8 +1994,9 @@
     if (aba === 'sala' && podeSala()) return tela('salaAdm', telaSala);
     if (aba === 'kids') aba = 'inicio'; // 1.44: o Painel do Kids agora fica dentro do Início
     if (aba === 'placa' && podePlaca()) return tela('placaAdm', telaPlaca);
-    if (aba === 'inicio' && eu.restrito && finPode() && !podeSala() && !podeCentral() && !podeAvisar() && !escPode) aba = 'fin'; // só financeiro (tesoureiro, contadora): abre direto nele
+    if (aba === 'inicio' && eu.restrito && finPode() && !podeSala() && !podeCentral() && !podeAvisar() && !escPode && !invPode) aba = 'fin'; // só financeiro (tesoureiro, contadora): abre direto nele
     if (aba === 'fin' && finPode()) return tela('finAdm', abrirFin);
+    if (aba === 'inventario' && invPode) return tela('invAdm', abrirInv); // 1.77
     if (aba === 'inicio') return tela('inicioAdm', eu.restrito ? telaInicioKids : telaInicio);
     if (aba === 'cargos' && !eu.restrito && (souAdmin || pode('avisos') || pode('membros'))) return tela('cargosAdm', telaCargos);
     const livres = eu.restrito ? ['agenda', 'oracao', 'testemunhos', 'inscricoes', 'biblioteca', 'infantil'] : ['membros', 'acomp', 'recados', 'celulas', 'discipulado', 'integracao', 'agenda', 'oracao', 'testemunhos', 'inscricoes', 'biblioteca', 'infantil'];
@@ -2485,7 +2507,7 @@
   let dshTab = null, dshTabs = [], dshP = null, dshInt = null, dshExtraEl = null;
   const dshTabChave = () => 'gid-dsh-aba-' + (eu && eu.id || '');
   const podeAcomp = () => souAdmin || PF.has('lider') || PF.has('pastor') || PF.has('presidente');
-  const AL_TAB = { recem: 'pessoas', aus: 'pessoas', disc: 'pessoas', conv: 'pessoas', ani: 'pessoas', pedcel: 'pessoas', acret: 'pessoas', integ: 'geral', finvenc: 'geral', finprox: 'geral', finrec: 'geral', celsem: 'celulas', cem: 'celulas', kids: 'kids', sala: 'kids', cuidesp: 'kids', envios: 'sis', erros: 'sis' };
+  const AL_TAB = { recem: 'pessoas', aus: 'pessoas', disc: 'pessoas', conv: 'pessoas', ani: 'pessoas', pedcel: 'pessoas', acret: 'pessoas', integ: 'geral', finvenc: 'geral', finprox: 'geral', finrec: 'geral', invatr: 'geral', invped: 'geral', celsem: 'celulas', cem: 'celulas', kids: 'kids', sala: 'kids', cuidesp: 'kids', envios: 'sis', erros: 'sis' };
   const alTab = id => AL_TAB[id] || (/^(pres_|hojecel_)/.test(id) ? 'celulas' : '');
   const dshVz = t => `<div class="dsh-vz">${t}</div>`;
   const dshAddPessoa = () => adicionarMembro({ depois: async () => { await carregarMembros(); render(); } });
@@ -2596,9 +2618,9 @@
   //  trava = só sai quando o problema for resolvido no banco (sem Concluir nem Lembrar depois); loc = ids que podem sair por aqui mesmo assim.
   //  pes  = linhas com ação: { k (id), n, d, id (membro), tel, msg, ops[] }.
   let dshAL = null, alVistos = null, alAba = 'aberto', alFil = 'todos', alPan = null, alSub = null, alMenu = null, alNovo = null, alFoco = null, alGuard = 0, alOcup = false, alDeNovo = false, alUlt = 0, alCav = null, alNomes = null, alNts = new Map();
-  const AL_MOD = { pessoas: 'Pessoas', celulas: 'Células', cuidado: 'Cuidado', kids: 'Kids', midia: 'Mídia', escala: 'Escala', fin: 'Financeiro', sis: 'Sistema', voce: 'Para você' };
+  const AL_MOD = { pessoas: 'Pessoas', celulas: 'Células', cuidado: 'Cuidado', kids: 'Kids', midia: 'Mídia', escala: 'Escala', fin: 'Financeiro', inv: 'Inventário', sis: 'Sistema', voce: 'Para você' };
   const AL_DE = { kids: 'kids', sala: 'kids', cuidesp: 'kids', central: 'midia', cuid: 'cuidado', cuidand: 'cuidado', ora: 'cuidado', envios: 'sis', erros: 'sis', app: 'voce', pedcel: 'celulas', celsem: 'celulas', aus: 'celulas', cem: 'celulas' };
-  const alMod = id => AL_DE[id] || (/^(pres_|hojecel_)/.test(id) ? 'celulas' : /^esc/.test(id) ? 'escala' : /^fin/.test(id) ? 'fin' : 'pessoas');
+  const alMod = id => AL_DE[id] || (/^(pres_|hojecel_)/.test(id) ? 'celulas' : /^esc/.test(id) ? 'escala' : /^fin/.test(id) ? 'fin' : /^inv/.test(id) ? 'inv' : 'pessoas');
   const alTxt = h => { const d = document.createElement('div'); d.innerHTML = h; return d.textContent; };
   const alAch = id => (dshAL || []).find(a => a.id === id);
   const alOn = () => !!($('alCen') && $('alCen').classList.contains('on'));
@@ -2660,7 +2682,7 @@
   // os botões de navegação dos alertas e dos cartões do Início
   function alAcoes(root) {
     const fecha = () => { alFechar(true); if (!$('modal').classList.contains('oculto')) fecharModal(); };
-    root.querySelectorAll('[data-aba]').forEach(b => b.onclick = ev => { ev.preventDefault(); fecha(); if (b.dataset.finsub) finSub = b.dataset.finsub; irAba(b.dataset.aba); });
+    root.querySelectorAll('[data-aba]').forEach(b => b.onclick = ev => { ev.preventDefault(); fecha(); if (b.dataset.finsub) finSub = b.dataset.finsub; if (b.dataset.invsub) invSub = b.dataset.invsub; irAba(b.dataset.aba); });
     root.querySelectorAll('[data-href]').forEach(b => b.onclick = () => { location.href = b.dataset.href; });
     root.querySelectorAll('[data-et]').forEach(b => b.onclick = () => { fecha(); dshEtapa(b.dataset.et); });
   }
@@ -2921,6 +2943,7 @@
     escA: () => sb.rpc('esc_alertas'),
     acR: () => sb.rpc('acomp_retomar'),
     finA: () => sb.rpc('fin_pagar_alertas'),
+    invA: () => sb.rpc('inv_alertas'),
     modo: () => sb.from('igrejas').select('vinculo_modo').eq('id', eu.igreja_id).maybeSingle().then(r => ({ data: r.data && r.data.vinculo_modo })) };
   let iniSem = false; // true = o banco ainda não tem o inicio_dados
   async function iniDados(ch) {
@@ -2939,6 +2962,7 @@
     S(souAdmin, 'env', 'errs'); S(vInf, 'sU', 'sP', 'infL'); S(vInf || podeCentral(), 'cav'); S(pode('testemunhos'), 'tst'); S(escPode, 'escA');
     S(past && (souAdmin || PF.has('lider') || PF.has('pastor') || PF.has('presidente')), 'acR');
     S(finPode() && (souAdmin || perms.has('fin_lancar') || perms.has('fin_gerir')), 'finA'); // 1.66
+    S(invPode, 'invA'); // 1.77
     return c;
   }
   // ja: o que o telaInicio já buscou (d) ou está buscando (resto)
@@ -2949,8 +2973,8 @@
     const vMid = podeCentral(), kEmb = vInf && pode('infantil'); // 1.44: Líder do Kids / admin veem o Painel do Kids no Início
     const hj = hojeISO(), agoraD = new Date();
     const ch = iniChaves(), DD = ja ? { ...ja.d, ...await ja.resto } : await iniDados(ch);
-    const [cels, pes, encs, integ, ora, peds, disc, ag, env, errs, cuid, sU, sP, cav, anis, tst, escA, acR, finA, infL] =
-      ['cels', 'pes', 'encs', 'integ', 'ora', 'peds', 'disc', 'ag', 'env', 'errs', 'cuid', 'sU', 'sP', 'cav', 'anis', 'tst', 'escA', 'acR', 'finA', 'infL'].map(k => ch.includes(k) ? DD[k] ?? null : null);
+    const [cels, pes, encs, integ, ora, peds, disc, ag, env, errs, cuid, sU, sP, cav, anis, tst, escA, acR, finA, infL, invA] =
+      ['cels', 'pes', 'encs', 'integ', 'ora', 'peds', 'disc', 'ag', 'env', 'errs', 'cuid', 'sU', 'sP', 'cav', 'anis', 'tst', 'escA', 'acR', 'finA', 'infL', 'invA'].map(k => ch.includes(k) ? DD[k] ?? null : null);
     if (!so && !$(box.id)) return alUlt ? undefined : alAtualizar(); // saiu da tela enquanto carregava
     // 1.70: recusas da escala → quem pode substituir (e se a vaga já foi preenchida por outra pessoa)
     const recA = (escA || []).filter(x => x.tipo === 'recusa'), escD = [];
@@ -3072,6 +3096,14 @@
       if (ven.length) A('finvenc', 'urg', 'alert', ven.length === 1 ? 'Conta vencida: ' + esc(ven[0].d) : ven.length + ' contas vencidas', `${soma(ven)} · ${esc(ven[0].f)}${ven.length > 1 ? ' e outros' : ''}`, ven.map(x => x.id), fb, fl(ven), { trava: 1 });
       if (prx.length) A('finprox', 'hoje', 'fin', prx.length === 1 ? 'Conta a pagar: ' + esc(prx[0].d) : prx.length + ' contas vencem em 7 dias', `${soma(prx)} · a primeira em ${dd(prx[0].v)}`, prx.map(x => x.id), fb, fl(prx));
       if (+finA.rec_pend) A('finrec', 'hoje', 'fin', +finA.rec_pend === 1 ? 'Uma conta fixa do mês para lançar' : finA.rec_pend + ' contas fixas do mês para lançar', 'Aluguel, luz, internet… (Contas a pagar → Contas fixas)', Array.from({ length: Math.min(60, +finA.rec_pend) }, (_, n) => 'rec' + hj.slice(0, 7) + n), fb);
+    }
+    // 1.77 · inventário: empréstimo atrasado (dono e quem está com o item) e pedido esperando aprovação
+    if (invA) {
+      const dd = d => new Date(d + 'T12:00').toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }), atr = invA.atrasados || [], ped = invA.pedidos || [];
+      if (atr.length) A('invatr', 'urg', 'repeat', atr.length === 1 ? `Empréstimo atrasado: ${esc(atr[0].item)}` : atr.length + ' empréstimos atrasados', atr.length === 1 ? `${esc(atr[0].para)} devia devolver em ${dd(atr[0].prazo)}` : 'Itens do inventário que já deviam ter voltado',
+        atr.map(x => x.id + x.prazo), [B('Abrir empréstimos', 'data-aba="inventario" data-invsub="emp"', 1)], atr.map(x => [dd(x.prazo), `${esc(x.codigo)} · ${esc(x.item)} · ${esc(x.dono)} → ${esc(x.para)}${x.retirou ? ' · ' + esc(x.retirou) : ''}`]), { trava: 1 });
+      if (ped.length) A('invped', 'hoje', 'repeat', ped.length === 1 ? `${esc(ped[0].para)} pediu ${esc(ped[0].item)}` : ped.length + ' pedidos de empréstimo', 'Esperando você aprovar', ped.map(x => x.id),
+        [B('Ver pedidos', 'data-aba="inventario" data-invsub="emp"', 1)], ped.map(x => [dd(x.prazo), `${esc(x.codigo)} · ${esc(x.item)} · ${esc(x.para)}${x.por ? ' · ' + esc(x.por) : ''}`]), { trava: 1 });
     }
     dshAL = AL; alUlt = Date.now(); alNovos();
     if (so) return alPintar();
