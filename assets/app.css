@@ -2297,3 +2297,17 @@ button.tx:not(:disabled):hover b{color:var(--az)}.iv-el>.tx{flex-direction:colum
 .iv-mcl{list-style:none;margin:0;padding:0}.iv-mcl li{padding:8px 0;border-top:1px solid var(--n800);font-size:var(--t14)}.iv-mcl span{display:block;color:var(--n300);font-size:var(--t12)}
 @media (max-width:900px){.iv-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:640px){.iv-fc{grid-template-columns:1fr}.iv-qr{order:-1}.iv-2{grid-template-columns:1fr}.iv-fil select{flex:1 1 calc(50% - 4px);min-width:0}.iv-fil .iv-vis{margin-left:0;flex:1 1 100%}.iv-fil .iv-vis button{flex:1}.iv-kpi b{font-size:var(--t18)}.iv-th.gr{width:72px;height:72px}}
+
+/* 1.77.2 · janelas do painel ocupam a tela (computador: até 1100px; celular: tela cheia). Confirmações (dialog.jn) continuam pequenas */
+#modal>.card{max-width:min(720px,100%);max-height:92vh}
+#modal>.card:has(form,table,.fin-wide,.imp-w,.iv-fi){max-width:min(1100px,94vw);width:100%}
+#modal form>.linha-acoes:last-child{position:sticky;bottom:-18px;margin:14px -18px -18px;padding:12px 18px;background:var(--card);border-top:1px solid var(--lin);justify-content:flex-end;z-index:2}
+dialog.jn:has(.cp){width:min(640px,calc(100vw - 32px))}
+@media (max-width:700px){
+  #modal{padding:0;place-items:stretch}
+  #modal>.card,#modal>.card:has(form,table,.fin-wide,.imp-w,.iv-fi){max-width:none;width:100%;height:100dvh;max-height:100dvh;border-radius:0;border:0}
+  #modal form:has(>.linha-acoes:last-child){padding-bottom:76px}
+  #modal form>.linha-acoes:last-child{position:fixed;left:0;right:0;bottom:0;margin:0;padding:12px 18px calc(12px + env(safe-area-inset-bottom))}
+}
+.sent-mais{display:inline-block;margin:6px 12px 0 0;padding:7px 14px;border:1px solid var(--lin);border-radius:999px;background:var(--card);color:var(--az);font:inherit;font-size:var(--t14);font-weight:700;cursor:pointer}
+.sent-mais:hover{background:var(--azc)}

@@ -966,17 +966,20 @@
 
   // "Como estou hoje?": versículos para o momento (só o texto bíblico) + jornada ligada.
   const SENTIR = [
-    ['😟', 'Ansioso', ['PHP.4.6-7', '1PE.5.7', 'MAT.6.34'], 'aprendendo-a-orar'],
-    ['😢', 'Triste', ['PSA.34.18', 'MAT.5.4', 'PSA.30.5'], 'fe-em-tempos-dificeis'],
-    ['😨', 'Com medo', ['ISA.41.10', 'PSA.23.4', 'JOS.1.9'], 'fe-em-tempos-dificeis'],
-    ['😩', 'Cansado', ['MAT.11.28-29', 'ISA.40.29', 'ISA.40.31'], 'fe-em-tempos-dificeis'],
-    ['😔', 'Culpado', ['1JN.1.9', 'PSA.32.5', 'ROM.8.1'], 'vencendo-o-pecado'],
-    ['🫥', 'Sozinho', ['HEB.13.5', 'PSA.27.10', 'MAT.28.20'], 'quem-e-jesus'],
-    ['😠', 'Com raiva', ['EPH.4.26', 'JAS.1.19-20', 'PRO.15.1'], 'vencendo-o-pecado'],
-    ['🧭', 'Sem direção', ['PRO.3.5-6', 'PSA.119.105', 'JAS.1.5'], 'aprendendo-a-orar'],
-    ['⚔️', 'Tentado', ['1CO.10.13', 'HEB.4.15-16', 'MAT.26.41'], 'vencendo-o-pecado'],
-    ['🙌', 'Grato', ['PSA.103.1-2', '1TH.5.18', 'PSA.136.1'], null]
+    ['😟', 'Ansioso', ['PHP.4.6-7', '1PE.5.7', 'MAT.6.34', 'PSA.94.19', 'ISA.26.3', 'JHN.14.27', 'MAT.6.25-26', 'PSA.55.22', 'PRO.12.25', 'PSA.56.3', 'ISA.41.13', 'COL.3.15'], 'aprendendo-a-orar'],
+    ['😢', 'Triste', ['PSA.34.18', 'MAT.5.4', 'PSA.30.5', 'PSA.147.3', 'REV.21.4', 'PSA.42.11', 'JHN.16.22', '2CO.1.3-4', 'ISA.61.3', 'PSA.126.5', 'ROM.8.28', 'LAM.3.22-23'], 'fe-em-tempos-dificeis'],
+    ['😨', 'Com medo', ['ISA.41.10', 'PSA.23.4', 'JOS.1.9', 'PSA.27.1', '2TI.1.7', 'PSA.56.3-4', 'ISA.43.1', 'PSA.46.1-2', 'DEU.31.6', 'PSA.91.1-2', 'JHN.14.27', '1JN.4.18'], 'fe-em-tempos-dificeis'],
+    ['😩', 'Cansado', ['MAT.11.28-29', 'ISA.40.29', 'ISA.40.31', 'PSA.23.1-3', 'GAL.6.9', '2CO.4.16', 'PSA.73.26', 'EXO.33.14', 'PHP.4.13', 'HEB.12.3', 'PSA.62.1-2', '2CO.12.9'], 'fe-em-tempos-dificeis'],
+    ['😔', 'Culpado', ['1JN.1.9', 'PSA.32.5', 'ROM.8.1', 'PSA.103.12', 'ISA.1.18', 'MIC.7.18-19', 'PSA.51.10', 'ACT.3.19', '2CO.5.17', 'EPH.1.7', 'HEB.8.12', 'PSA.130.3-4'], 'vencendo-o-pecado'],
+    ['🫥', 'Sozinho', ['HEB.13.5', 'PSA.27.10', 'MAT.28.20', 'DEU.31.8', 'ISA.41.10', 'PSA.68.6', 'JHN.14.18', 'PSA.139.7-10', 'ROM.8.38-39', 'ISA.49.15', 'PSA.25.16', 'ZEP.3.17'], 'quem-e-jesus'],
+    ['😠', 'Com raiva', ['EPH.4.26', 'JAS.1.19-20', 'PRO.15.1', 'EPH.4.31-32', 'PRO.29.11', 'COL.3.8', 'PSA.37.8', 'ECC.7.9', 'PRO.16.32', 'ROM.12.19', 'PRO.19.11', 'MAT.5.44'], 'vencendo-o-pecado'],
+    ['🧭', 'Sem direção', ['PRO.3.5-6', 'PSA.119.105', 'JAS.1.5', 'PSA.32.8', 'ISA.30.21', 'PRO.16.9', 'JER.29.11', 'PSA.37.5', 'ISA.58.11', 'PRO.16.3', 'PSA.25.4-5', 'JHN.8.12'], 'aprendendo-a-orar'],
+    ['⚔️', 'Tentado', ['1CO.10.13', 'HEB.4.15-16', 'MAT.26.41', 'JAS.4.7', 'JAS.1.12', 'HEB.2.18', 'PSA.119.11', 'GAL.5.16', 'EPH.6.11', '2PE.2.9', 'ROM.6.14', '1PE.5.8-9'], 'vencendo-o-pecado'],
+    ['🙌', 'Grato', ['PSA.103.1-2', '1TH.5.18', 'PSA.136.1', 'PSA.100.4', 'COL.3.17', 'PSA.118.24', 'JAS.1.17', 'PSA.9.1', 'EPH.5.20', 'PSA.107.1', 'PHP.4.4', 'PSA.92.1'], null]
   ];
+  // 1.77.2: 3 versículos por dia (muda todo dia, igual para a mesma pessoa no mesmo dia) e "Outros versículos" anda pela lista
+  const sentDia = () => { const d = new Date(); return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5); };
+  const sentPega = (refs, k) => { const n = refs.length, ini = (k * 3) % n; return [0, 1, 2].map(i => refs[(ini + i) % n]); };
   function comoEstou() {
     return `<div class="b-sentir"><div class="secao-t"><h2>💬 Como estou hoje?</h2></div>
       <div class="sent-chips">${SENTIR.map(([e, r], i) => `<button type="button" class="sent-chip" data-sent="${i}">${e} ${esc(r)}</button>`).join('')}</div>
@@ -988,7 +991,10 @@
       raiz.querySelectorAll('.sent-chip').forEach(x => x.classList.remove('on'));
       const res = $('sentRes'); if (ja) { res.innerHTML = ''; return; }
       b.classList.add('on');
-      const [, rot, refs, jor] = SENTIR[+b.dataset.sent], B = BS_BIBLIA;
+      const [, rot, todas, jor] = SENTIR[+b.dataset.sent], B = BS_BIBLIA, ix = +b.dataset.sent;
+      let k = sentDia() + ix;
+      const pintar = async () => {
+      const refs = sentPega(todas, k);
       res.innerHTML = BS.esq('lista');
       try {
         const blocos = await Promise.all(refs.map(async r => {
@@ -998,9 +1004,13 @@
         }));
         const j = jor && catalogo().find(x => x.id === 'jor:' + jor);
         res.innerHTML = `<p class="mut" style="margin:10px 0 6px">A Bíblia para quem está ${esc(rot.toLowerCase())}:</p>${blocos.join('')}`
+          + `<button type="button" class="sent-mais" id="sentMais">Outros versículos</button>`
           + (j ? `<a class="sent-jor" href="#plano">Jornada: <b>${esc(j.titulo)}</b> ${IC.seta}</a>` : '');
         res.querySelectorAll('[data-r]').forEach(x => x.onclick = () => { const [cd, c, a, z] = x.dataset.r.split('.'); B.abrir(cd, +c, +a, +z); });
+        $('sentMais').onclick = () => { k++; pintar(); };
       } catch (e) { res.innerHTML = '<p class="mut">Não foi possível carregar agora. Tente de novo com internet.</p>'; }
+      };
+      pintar();
     });
   }
   const itemJornada = x => BS_PLANOS.item(C, x);
