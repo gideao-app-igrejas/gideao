@@ -2298,16 +2298,16 @@ button.tx:not(:disabled):hover b{color:var(--az)}.iv-el>.tx{flex-direction:colum
 @media (max-width:900px){.iv-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:640px){.iv-fc{grid-template-columns:1fr}.iv-qr{order:-1}.iv-2{grid-template-columns:1fr}.iv-fil select{flex:1 1 calc(50% - 4px);min-width:0}.iv-fil .iv-vis{margin-left:0;flex:1 1 100%}.iv-fil .iv-vis button{flex:1}.iv-kpi b{font-size:var(--t18)}.iv-th.gr{width:72px;height:72px}}
 
-/* 1.77.2 · janelas do painel ocupam a tela (computador: até 1100px; celular: tela cheia). Confirmações (dialog.jn) continuam pequenas */
-#modal>.card{max-width:min(720px,100%);max-height:92vh}
-#modal>.card:has(form,table,.fin-wide,.imp-w,.iv-fi){max-width:min(1100px,94vw);width:100%}
-#modal form>.linha-acoes:last-child{position:sticky;bottom:-18px;margin:14px -18px -18px;padding:12px 18px;background:var(--card);border-top:1px solid var(--lin);justify-content:flex-end;z-index:2}
+/* 1.77.3 · janelas do painel ocupam toda a área ao lado do menu (e crescem quando o menu é recolhido). Confirmações (dialog.jn) continuam pequenas */
+#modal{--mp:16px;--mx:16px;padding:var(--mp) var(--mp) var(--mp) var(--mx);place-items:stretch}
+@media (min-width:1000px){body.pg-adm #modal{--mp:20px;--mx:280px}body.pg-adm.menu-off #modal{--mx:76px}}
+@media (max-width:700px){#modal{--mp:0px;--mx:0px}}
+#modal>.card{max-width:none;width:100%;max-height:100%;align-self:center;justify-self:center}
+#modal>.card:not(:has(input,select,textarea,table)){width:auto;max-width:min(720px,100%)}
+#modal>.card:has(input,select,textarea,table){height:100%;padding-bottom:88px}
+#modal>.card:has(input,select,textarea,table)>.linha-acoes:last-child,
+#modal>.card:has(input,select,textarea,table)>form>.linha-acoes:last-child{position:fixed;left:var(--mx);right:var(--mp);bottom:var(--mp);margin:0;padding:12px 18px calc(12px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--lin);border-radius:0 0 16px 16px;justify-content:flex-end;z-index:2}
+@media (max-width:700px){#modal>.card{border-radius:0;border:0}#modal>.card:has(input,select,textarea,table)>.linha-acoes:last-child,#modal>.card:has(input,select,textarea,table)>form>.linha-acoes:last-child{border-radius:0}}
 dialog.jn:has(.cp){width:min(640px,calc(100vw - 32px))}
-@media (max-width:700px){
-  #modal{padding:0;place-items:stretch}
-  #modal>.card,#modal>.card:has(form,table,.fin-wide,.imp-w,.iv-fi){max-width:none;width:100%;height:100dvh;max-height:100dvh;border-radius:0;border:0}
-  #modal form:has(>.linha-acoes:last-child){padding-bottom:76px}
-  #modal form>.linha-acoes:last-child{position:fixed;left:0;right:0;bottom:0;margin:0;padding:12px 18px calc(12px + env(safe-area-inset-bottom))}
-}
 .sent-mais{display:inline-block;margin:6px 12px 0 0;padding:7px 14px;border:1px solid var(--lin);border-radius:999px;background:var(--card);color:var(--az);font:inherit;font-size:var(--t14);font-weight:700;cursor:pointer}
 .sent-mais:hover{background:var(--azc)}
