@@ -235,11 +235,35 @@
     janela('Registrado pela igreja', `<div class="mc-ct"><b>${x.t} · ${real(x.v)}</b><br>${dBRa(x.d)}</div><p class="mc-pq">Foi lançado pela tesouraria no seu nome e já conta no seu controle. Só ela pode alterar. Se tiver alguma dúvida, fale com a tesouraria.</p>`, x.outra ? '<button type="button" class="mc-bt" id="mcJu">Conferir de novo com o meu lançamento</button>' : '');
     if ($('mcJu')) $('mcJu').onclick = () => { D.close(); grava('contrib_ligar', { p_chave: x.k, p_acao: 'desfazer' }); };
   }
-  function verPix() {
-    const x = X().pix, T = { cnpj: 'CNPJ', email: 'E-mail', telefone: 'Telefone', aleatoria: 'Chave aleatória' }, vis = x.tipo === 'cnpj' ? x.chave.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : x.chave;
-    janela('PIX da igreja', `<div class="mc-ct"><small>${T[x.tipo]}</small><br><b class="mc-px">${esc(vis)}</b></div><p>No banco, confira se aparece <b>${esc(x.titular)}</b> antes de confirmar.</p>`, `<button type="button" class="mc-bt" id="mcPr">Registrar entrega</button><button type="button" class="mc-bt pri" id="mcPc">${ic('cop')}Copiar chave</button>`);
-    $('mcPr').onclick = () => form('g');
-    $('mcPc').onclick = async () => { try { await navigator.clipboard.writeText(x.chave); avisar('Chave PIX copiada'); } catch (e) { BS.janela({ t: 'Copie a chave PIX', ic: 'key', campos: [{ l: 'Selecione e copie', v: x.chave, so: 1 }], nao: null, sim: 'Pronto' }); } };
+  // 1.79 · PIX com QR (BR Code do Banco Central), montado no aparelho. Precisa da cidade (SQL 63); sem ela, só a chave.
+  const ascii = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9 .-]/g, ' ').replace(/\s+/g, ' ').trim().toUpperCase();
+  const crc16 = s => { let c = 0xFFFF; for (let i = 0; i < s.length; i++) { c ^= s.charCodeAt(i) << 8; for (let j = 0; j < 8; j++) c = c & 0x8000 ? ((c << 1) ^ 0x1021) & 0xFFFF : (c << 1) & 0xFFFF; } return c.toString(16).toUpperCase().padStart(4, '0'); };
+  const tlv = (id, v) => id + p2(v.length) + v;
+  function brCode(x, c) {
+    const nm = ascii(x.titular).slice(0, 25).trim(), cid = ascii(x.cidade).slice(0, 15).trim();
+    if (!x.chave || x.chave.length > 77 || !nm || !cid) return null;
+    const s = tlv('00', '01') + tlv('26', tlv('00', 'br.gov.bcb.pix') + tlv('01', x.chave)) + tlv('52', '0000') + tlv('53', '986')
+      + (c > 0 ? tlv('54', `${Math.floor(c / 100)}.${p2(c % 100)}`) : '') + tlv('58', 'BR') + tlv('59', nm) + tlv('60', cid) + tlv('62', tlv('05', '***')) + '6304';
+    return s + crc16(s);
+  }
+  async function copiar(t, ok, tit) { try { await navigator.clipboard.writeText(t); avisar(ok); } catch (e) { BS.janela({ t: tit, ic: 'key', campos: [{ l: 'Selecione e copie', v: t, so: 1 }], nao: null, sim: 'Pronto' }); } }
+  async function verPix() {
+    let x = X().pix; try { const q = await rpc('igreja_pix_qr'); if (q && q.chave) x = q; } catch (e) {} // sem o SQL 63 ou sem internet: só a chave
+    const T = { cnpj: 'CNPJ', email: 'E-mail', telefone: 'Telefone', aleatoria: 'Chave aleatória' }, vis = x.tipo === 'cnpj' ? x.chave.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : x.chave;
+    const temQr = !!brCode(x, 0);
+    janela('PIX da igreja', `${temQr ? `<label class="mc-f"><span>Valor (opcional)</span>${inpV('mcPv', 0, 1)}</label><div class="mc-qr" id="mcQr" aria-live="polite"></div>
+      <p class="mc-pq">No app do banco, escolha pagar com PIX e aponte a câmera para o QR. Ou copie o código e cole em PIX Copia e Cola.</p>` : ''}
+      <div class="mc-ct"><small>${T[x.tipo]}</small><br><b class="mc-px">${esc(vis)}</b></div><p>No banco, confira se aparece <b>${esc(x.titular)}</b> antes de confirmar.</p>`,
+      `<button type="button" class="mc-bt" id="mcPr">Registrar entrega</button>${temQr ? `<button type="button" class="mc-bt pri" id="mcPq">${ic('cop')}Copiar código PIX</button>` : ''}<button type="button" class="mc-bt ${temQr ? '' : 'pri'}" id="mcPc">${ic('cop')}Copiar chave</button>`);
+    const val = () => $('mcPv') ? cent($('mcPv').value) : 0;
+    let vez = 0, tq = null;
+    const desenha = async () => { const el = $('mcQr'); if (!el) return; const n = ++vez, s = brCode(x, val());
+      try { const svg = await BS.qrSvg(s, 220); if (n === vez && el.isConnected) el.innerHTML = svg; }
+      catch (e) { if (n === vez && el.isConnected) el.innerHTML = '<p class="mc-pq">Não foi possível desenhar o QR agora. Use Copiar código PIX.</p>'; } };
+    if (temQr) { masc($('mcPv'), () => { clearTimeout(tq); tq = setTimeout(desenha, 250); }); desenha(); }
+    $('mcPr').onclick = () => { const c = val(); form('g'); const v = $('mcVl'); if (c && v) { v.value = txt(c); v.dispatchEvent(new Event('input')); } };
+    if ($('mcPq')) $('mcPq').onclick = () => copiar(brCode(x, val()), 'Código PIX copiado', 'Copie o código PIX');
+    $('mcPc').onclick = () => copiar(x.chave, 'Chave PIX copiada', 'Copie a chave PIX');
   }
   function formP(p) {
     const r = X(), q = p ? { t: p.t, modo: p.modo, v: p.v, l: p.l } : { t: 'Oferta', modo: 'culto', v: 0, l: 60 }, tem = c => p ? p.c.some(y => y.a === c.a && String(y.d) === String(c.d) && y.h === c.h) : false;

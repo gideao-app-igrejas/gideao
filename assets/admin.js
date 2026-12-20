@@ -235,14 +235,22 @@
   // ---------- ⛪ Igreja (admin): nome, cidade, logo, cor e história ----------
   let igEdit = null, igLogoBlob = null;
   // 1.72 · PIX da igreja: aparece para os membros em Minhas contribuições. Só o admin edita; CPF não é aceito.
+  // 1.79 · cidade (SQL 63): com ela, o membro também vê o QR Code com valor.
   async function telaPix() {
-    const b = $('igPixBox'), { data: x, error } = await sb.rpc('igreja_pix_ler'); if (!b || !b.isConnected || error) return; // sem o SQL 54 ou sem ser admin: não mostra
+    const b = $('igPixBox'), [{ data: x, error }, { data: q, error: eq }] = await Promise.all([sb.rpc('igreja_pix_ler'), sb.rpc('igreja_pix_qr')]);
+    if (!b || !b.isConnected || error) return; // sem o SQL 54 ou sem ser admin: não mostra
+    const temCid = !eq, cid = q && q.cidade ? q.cidade : ''; // sem o SQL 63: sem o campo Cidade
     const T = { cnpj: 'CNPJ', email: 'E-mail', telefone: 'Telefone', aleatoria: 'Chave aleatória' };
     b.innerHTML = `<h2 style="margin-top:28px">PIX da igreja</h2><div class="card"><div class="grade"><div><label for="pxT">Tipo da chave</label><select id="pxT">${Object.entries(T).map(([k, t]) => `<option value="${k}" ${x && x.tipo === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-      <div><label for="pxC">Chave</label><input id="pxC" maxlength="100" autocomplete="off" value="${esc(x ? x.chave : '')}"></div></div><label for="pxN">Nome que aparece no banco</label><input id="pxN" maxlength="100" value="${esc(x ? x.titular : '')}" placeholder="Ex.: Igreja Evangélica…">
-      <p class="mut" style="font-size:13px">Aparece para os membros em Minhas contribuições, com o botão Copiar. CPF não é aceito, porque todos os membros veem a chave.${x && x.em ? ` Última mudança: ${new Date(x.em).toLocaleDateString('pt-BR')}${x.por ? ', por ' + esc(x.por) : ''}.` : ''}</p>
+      <div><label for="pxC">Chave</label><input id="pxC" maxlength="100" autocomplete="off" value="${esc(x ? x.chave : '')}"></div></div>
+      <div class="grade"><div><label for="pxN">Nome que aparece no banco</label><input id="pxN" maxlength="100" value="${esc(x ? x.titular : '')}" placeholder="Ex.: Igreja Evangélica…"></div>
+      ${temCid ? `<div><label for="pxCi">Cidade</label><input id="pxCi" maxlength="60" autocomplete="address-level2" value="${esc(cid)}" placeholder="Ex.: Rio de Janeiro"></div>` : ''}</div>
+      <p class="mut" style="font-size:13px">Aparece para os membros em Minhas contribuições, com o botão Copiar. CPF não é aceito, porque todos os membros veem a chave.${temCid ? ' Com a cidade preenchida, eles também veem o QR Code, com o valor que digitarem. No QR vão as 25 primeiras letras do nome e as 15 da cidade, sem acento.' : ''}${x && x.em ? ` Última mudança: ${new Date(x.em).toLocaleDateString('pt-BR')}${x.por ? ', por ' + esc(x.por) : ''}.` : ''}</p>
       <p class="erro" id="pxE" role="alert"></p><div class="linha-acoes"><button type="button" class="btn pri" id="pxS">Salvar PIX</button>${x ? '<button type="button" class="btn" id="pxX">Tirar</button>' : ''}</div></div>`;
-    const gravar = async (c, msg) => { const { error: er } = await sb.rpc('igreja_pix_salvar', { p_tipo: $('pxT').value, p_chave: c, p_titular: $('pxN').value }); if (er) return ($('pxE').textContent = er.message); alertaRapido(msg); telaPix(); };
+    const gravar = async (c, msg) => {
+      const { error: er } = await sb.rpc('igreja_pix_salvar', { p_tipo: $('pxT').value, p_chave: c, p_titular: $('pxN').value }); if (er) return ($('pxE').textContent = er.message);
+      if (c && temCid) { const { error: e2 } = await sb.rpc('igreja_pix_cidade_salvar', { p_cidade: $('pxCi').value }); if (e2) return ($('pxE').textContent = e2.message); }
+      alertaRapido(msg); telaPix(); };
     $('pxS').onclick = () => { const c = $('pxC').value.trim(); if (!c) return ($('pxE').textContent = 'Digite a chave.'); gravar(c, 'PIX salvo'); };
     if ($('pxX')) $('pxX').onclick = async () => { if (await BS.excluir('Tirar o PIX?', 'Os membros deixam de ver a chave.', { sim: 'Tirar PIX' })) gravar('', 'PIX retirado'); };
   }
