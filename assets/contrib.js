@@ -284,7 +284,7 @@
 
   // ---------- impressão ----------
   function imprimir(w, tit, corpo) {
-    w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${tit}</title><style>body{font:14px/1.45 system-ui,sans-serif;color:#17233E;margin:28px}h1{font-size:20px}table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #ccd3e0;padding:6px 8px;text-align:left}.n{text-align:right;white-space:nowrap}.ass{margin-top:60px;width:260px;border-top:1px solid #17233E;text-align:center;font-size:12px;padding-top:4px}</style></head><body>${corpo}<script>onload=()=>setTimeout(()=>print(),200)<\/script></body></html>`); w.document.close();
+    w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${tit}</title><style>body{font:14px/1.45 system-ui,sans-serif;color:#17233E;margin:28px}h1{font-size:20px}table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #ccd3e0;padding:6px 8px;text-align:left}.n{text-align:right;white-space:nowrap}.ass{margin-top:60px;width:260px;border-top:1px solid #17233E;text-align:center;font-size:12px;padding-top:4px}</style></head><body>${corpo}</body></html>`); w.document.close(); setTimeout(() => w.print(), 300); // 1.80: sem <script> na janela (CSP)
   }
   const abreJ = () => { const w = window.open('', '_blank'); if (!w) avisar('Libere as janelas (pop-up) para imprimir'); return w; };
   async function recibo() {

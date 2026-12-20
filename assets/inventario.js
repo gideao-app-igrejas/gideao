@@ -402,10 +402,10 @@
         .e svg{width:30mm;height:30mm;flex:none}.e div{min-width:0}.e b{display:block;font-size:13pt;letter-spacing:.3px}
         .e span{display:block;font-size:8.5pt;line-height:1.2;max-height:3.6em;overflow:hidden}.e small{display:block;font-size:7pt;color:#444;margin-top:1mm}
         @media print{.e{border-color:#eee}.np{display:none}}.np{font:14px sans-serif;padding:10px;text-align:center}</style></head><body>
-        <p class="np">Confira a escala da impressão em 100% (sem "ajustar à página"). <button onclick="print()">Imprimir</button></p>
+        <p class="np">Confira a escala da impressão em 100% (sem "ajustar à página"). <button class="bt-imp">Imprimir</button></p>
         <div class="f">${l.map((x, i) => `<div class="e">${qs[i]}<div><b>${x.codigo}</b><span>${esc(x.nome)}</span><small>${esc(sNome(x.setor_id))}${ig ? ' · ' + ig : ''}</small></div></div>`).join('')}</div>
-        <script>setTimeout(()=>print(),400)<\/script></body></html>`);
-      w.document.close();
+        </body></html>`);
+      w.document.close(); const bi = w.document.querySelector('.bt-imp'); if (bi) bi.addEventListener('click', () => w.print()); setTimeout(() => w.print(), 400); // 1.80: CSP
     }).catch(() => { w.close(); BS.alerta('Não foi possível gerar as etiquetas.'); });
   }
 

@@ -1,0 +1,8 @@
+# 1.80 · cabeçalhos de segurança (só a Cloudflare Pages lê este arquivo; o GitHub Pages ignora)
+# A CSP está em modo de aviso (Report-Only): não bloqueia nada, só mostra no Console (F12) o que seria bloqueado.
+# Depois de uma semana sem avisos, a próxima versão troca para Content-Security-Policy (bloqueando).
+/*
+  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://rtbbfbztacpjbwpjuifo.supabase.co https://i.ytimg.com; connect-src 'self' https://rtbbfbztacpjbwpjuifo.supabase.co wss://rtbbfbztacpjbwpjuifo.supabase.co https://viacep.com.br https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com; media-src 'self' blob:; worker-src 'self' blob:; frame-src https://www.youtube-nocookie.com https://www.youtube.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: SAMEORIGIN
+  Referrer-Policy: strict-origin-when-cross-origin

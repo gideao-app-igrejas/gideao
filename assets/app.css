@@ -2431,3 +2431,29 @@ html body .mn-palco .btn{background:var(--n850);border-color:var(--n800);color:v
 
 /* 1.79 · PIX com QR em Minhas contribuições */
 .mc-qr{display:grid;place-items:center;min-height:228px;margin:8px 0 4px}.mc-qr svg{width:220px;height:220px;max-width:100%;border-radius:12px}.mc-dp{flex-wrap:wrap}.mc-dp .mc-bt{flex:1 1 auto}
+
+/* 1.80 · login em 2 etapas do admin (tela cheia) e lista em Igreja */
+html.mfa-on body{overflow:hidden}
+.mfa{position:fixed;inset:0;z-index:9500;background:var(--bg);overflow:auto;display:flex;padding:24px 16px}
+.mfa-c{margin:auto;width:100%;max-width:460px;background:var(--card);border:1px solid var(--lin);border-radius:18px;padding:24px;box-shadow:0 10px 30px rgba(23,35,62,.08)}
+.mfa-ic{width:52px;height:52px;border-radius:14px;background:var(--azc);color:var(--az);display:flex;align-items:center;justify-content:center;margin-bottom:12px}
+.mfa-ic .tt-ic{width:26px;height:26px}
+.mfa h1{font-family:var(--ft);font-size:var(--t22);margin:0 0 8px;color:var(--ink)}
+.mfa p{color:var(--mut);font-size:var(--t15);line-height:1.5}
+.mfa-p{padding-left:20px;margin:12px 0;color:var(--ink);font-size:var(--t15);line-height:1.5}
+.mfa-p li{margin-bottom:6px}
+.mfa-qr{display:flex;justify-content:center;margin:12px 0}
+.mfa-qr img{width:200px;height:200px;padding:10px;background:var(--n50);border-radius:12px;border:1px solid var(--lin)}
+.mfa-sec{margin:10px 0}
+.mfa-sec summary{cursor:pointer;color:var(--az);font-weight:600;font-size:var(--t14)}
+.mfa-sec input{margin-top:8px;font-family:ui-monospace,monospace;font-size:var(--t16);letter-spacing:1px}
+.mfa input.mfa-cod{font-size:var(--t24);letter-spacing:8px;text-align:center;font-family:ui-monospace,monospace}
+.mfa-bt{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.mfa-bt .btn{width:100%;justify-content:center;text-align:center}
+.mfa-perdi{text-align:center;margin:12px 0 0}
+.mfa-perdi .lk{background:none;border:0;color:var(--az);font-weight:600;font-size:var(--t14);cursor:pointer;text-decoration:underline}
+.mfa-av{background:var(--azc);color:var(--ink)!important;border-radius:12px;padding:10px 12px;font-size:var(--t14)!important}
+.mfa-l{display:flex;flex-direction:column;gap:8px}
+.mfa-i{padding:8px 0;border-top:1px solid var(--lin)}
+.mfa-i:first-child{border-top:0}
+.mfa-i small{display:block;margin-top:2px;font-size:var(--t12)}

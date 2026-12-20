@@ -698,8 +698,8 @@
     w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${e(tit)}</title><style>body{font:14px/1.45 system-ui,sans-serif;color:#17233E;margin:28px}h1{font-size:20px;margin:0 0 6px}h3{font-size:15px;margin:18px 0 6px}
       table{width:100%;border-collapse:collapse;margin:8px 0}th,td{border-bottom:1px solid #ccd3e0;padding:6px 8px;text-align:left}th{font-size:12px;text-transform:uppercase;color:#555}.n{text-align:right;white-space:nowrap}
       .mut{color:#666}.fin-cedv span{margin-right:14px}.ass{display:flex;gap:24px;margin-top:56px}.ass span{flex:1;border-top:1px solid #17233E;padding-top:4px;text-align:center;font-size:12px}button{display:none}</style></head>
-      <body>${html}<script>onload=()=>setTimeout(()=>print(),200)<\/script></body></html>`);
-    w.document.close();
+      <body>${html}</body></html>`);
+    w.document.close(); setTimeout(() => w.print(), 300); // 1.80: sem <script> na janela (CSP)
   }
 
   // ---------- cartões a receber ----------

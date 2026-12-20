@@ -10,7 +10,7 @@
     removeItem: k => { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch (e) {} }
   };
   // ---------- log de erros: vai para a igreja da pessoa e para a plataforma ----------
-  const VERSAO = '1.79';
+  const VERSAO = '1.80';
   const origemErro = () => /\/admin(\.html)?$/.test(location.pathname) ? 'painel' : 'app';
   const errosEnviados = new Map(); let errosSessao = 0;
   function registrarErro(origem, mensagem, detalhe) {
@@ -667,4 +667,102 @@
     } catch (e) {}
   }
   document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', ini) : ini();
+})();
+
+// ---------- 1.80 · login em 2 etapas do admin (SQL 64) e copiar link sem onclick (CSP) ----------
+(function () {
+  const BS = window.BS, sb = BS.sb, esc = BS.esc, ic = i => `<span class="tt-ic" data-i="${i}" aria-hidden="true"></span>`;
+  // <input data-sel> seleciona tudo ao clicar (no lugar de onclick="this.select()")
+  document.addEventListener('click', e => { const i = e.target.closest && e.target.closest('input[data-sel]'); if (i) i.select(); });
+  const dm = t => new Date(t).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+  const PEDIR = 'Peça a outro administrador da igreja: Painel → Igreja → Login em 2 etapas → Liberar. Se você é o único administrador, fale com o suporte do Gideão.';
+  const ERRO_COD = 'Código errado ou vencido. Confira se a hora do celular está certa e digite o código que aparece agora.';
+
+  // a = meu_acesso(). Devolve 'ok' (código confirmado agora), 'depois' (ainda no prazo) ou 'sem' (segue sem os poderes de admin)
+  async function mfaPortao(a, o) {
+    o = o || {};
+    if (!a || a.admin_ok === undefined || !sb.auth.mfa) return 'depois'; // sem o SQL 64: como antes
+    let nv = null, fat = [];
+    try {
+      const [r1, r2] = await Promise.all([sb.auth.mfa.getAuthenticatorAssuranceLevel(), sb.auth.mfa.listFactors()]);
+      nv = r1.data && r1.data.currentLevel; fat = ((r2.data && r2.data.totp) || []).filter(f => f.status === 'verified');
+    } catch (e) { return 'depois'; }
+    const ag = Date.now(), prazo = a.mfa_prazo ? Date.parse(a.mfa_prazo) : 0, lib = a.mfa_lib ? Date.parse(a.mfa_lib) : 0;
+    if (a.admin_ok && nv === 'aal2') return 'depois';
+    let modo;
+    if (nv === 'aal2') modo = 'tarde';          // tem código, mas o celular foi cadastrado depois do prazo
+    else if (fat.length) modo = 'codigo';
+    else if (prazo > ag) { try { if (sessionStorage.getItem('gid-mfa-depois')) return 'depois'; } catch (e) {} modo = 'ativar'; }
+    else if (lib > ag) modo = 'ativar';
+    else modo = 'vencido';
+    return tela(modo, { prazo, lib, fat, outros: !!o.outros, noPrazo: prazo > ag && !fat.length });
+  }
+
+  function tela(modo, x) {
+    return new Promise(res => {
+      const d = document.createElement('div'); d.className = 'mfa'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-labelledby', 'mfaT');
+      const dias = Math.max(1, Math.ceil((x.prazo - Date.now()) / 864e5));
+      const fim = r => { d.remove(); document.documentElement.classList.remove('mfa-on'); res(r); };
+      const bts = (prin) => `<div class="mfa-bt">${prin || ''}
+        ${x.noPrazo ? `<button type="button" class="btn" data-m="depois">Ativar depois (falta${dias > 1 ? 'm' : ''} ${dias} dia${dias > 1 ? 's' : ''})</button>` : ''}
+        ${x.outros && !x.noPrazo ? '<button type="button" class="btn" data-m="sem">Seguir sem os poderes de administrador</button>' : ''}
+        <a class="btn" href="index.html">Voltar ao app</a></div>`;
+      const cod = `<label for="mfaC">Código de 6 dígitos</label><input id="mfaC" class="mfa-cod" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" placeholder="000000">`;
+      const T = {
+        ativar: ['Ative o login em 2 etapas', x.noPrazo ? `Para proteger os dados da igreja, todo administrador entra com a senha e um código do celular. Você tem até ${dm(x.prazo)} para ativar; depois disso, o Painel de administrador só abre com o código.` : 'Seu acesso foi liberado. Cadastre o celular agora para voltar a usar o Painel de administrador.'],
+        codigo: ['Digite o código do celular', 'Abra o app autenticador (Google Authenticator, Microsoft Authenticator…) e digite o código de 6 dígitos do Gideão.'],
+        tarde: ['Este celular precisa ser liberado', 'O app autenticador foi cadastrado depois do prazo e não vale para os poderes de administrador. ' + PEDIR],
+        vencido: ['O prazo para ativar acabou', 'O login em 2 etapas não foi ativado em 7 dias. ' + PEDIR]
+      }[modo];
+      d.innerHTML = `<div class="mfa-c"><div class="mfa-ic">${ic('shield')}</div><h1 id="mfaT">${esc(T[0])}</h1><p>${esc(T[1])}</p><div id="mfaCorpo"></div><p class="erro" id="mfaE" role="alert"></p><div id="mfaBts"></div></div>`;
+      document.body.appendChild(d); document.documentElement.classList.add('mfa-on');
+      const corpo = d.querySelector('#mfaCorpo'), err = d.querySelector('#mfaE'), barra = d.querySelector('#mfaBts');
+      d.addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (!b) return;
+        if (b.dataset.m === 'depois') { try { sessionStorage.setItem('gid-mfa-depois', '1'); } catch (er) {} fim('depois'); }
+        else if (b.dataset.m === 'sem') fim('sem');
+        else if (b.dataset.m === 'perdi') { err.textContent = ''; corpo.insertAdjacentHTML('beforeend', `<p class="mfa-av">${esc(PEDIR)}</p>`); b.remove(); } });
+      const confirmar = async (fid) => {
+        const c = (d.querySelector('#mfaC').value || '').replace(/\D/g, ''), bt = d.querySelector('#mfaOk');
+        if (c.length !== 6) { err.textContent = 'Digite os 6 números.'; return d.querySelector('#mfaC').focus(); }
+        bt.disabled = true; err.textContent = '';
+        const { error } = await sb.auth.mfa.challengeAndVerify({ factorId: fid, code: c });
+        if (error) { bt.disabled = false; err.textContent = /invalid|expired|code/i.test(error.message || '') ? ERRO_COD : BS.erroTx ? BS.erroTx(error.message) : error.message; const i = d.querySelector('#mfaC'); i.value = ''; return i.focus(); }
+        try { sessionStorage.removeItem('gid-mfa-depois'); } catch (e) {}
+        if (BS.aviso) BS.aviso('Pronto, código confirmado');
+        fim('ok');
+      };
+      const ligarCod = fid => { const i = d.querySelector('#mfaC'), ok = d.querySelector('#mfaOk'); ok.onclick = () => confirmar(fid);
+        i.addEventListener('input', () => { i.value = i.value.replace(/\D/g, '').slice(0, 6); if (i.value.length === 6) confirmar(fid); });
+        i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); confirmar(fid); } }); i.focus(); };
+
+      if (modo === 'codigo') {
+        corpo.innerHTML = cod; barra.innerHTML = bts('<button type="button" class="btn pri" id="mfaOk">Confirmar</button>') + '<p class="mfa-perdi"><button type="button" class="lk" data-m="perdi">Perdi o celular</button></p>';
+        ligarCod(x.fat[0].id);
+      } else if (modo === 'ativar') {
+        barra.innerHTML = bts(); corpo.innerHTML = BS.esq ? BS.esq('mini') : '…';
+        (async () => {
+          try { // tira cadastros que ficaram pela metade
+            const { data: l } = await sb.auth.mfa.listFactors();
+            for (const f of ((l && l.all) || []).filter(f => f.status !== 'verified')) await sb.auth.mfa.unenroll({ factorId: f.id });
+          } catch (e) {}
+          const { data: en, error } = await sb.auth.mfa.enroll({ factorType: 'totp', issuer: 'Gideão', friendlyName: 'Gideão ' + new Date().toISOString().slice(0, 16) });
+          if (error || !en) { corpo.innerHTML = ''; err.textContent = 'Não foi possível começar: ' + (error ? (BS.erroTx ? BS.erroTx(error.message) : error.message) : 'tente de novo.'); return; }
+          const qr = String(en.totp.qr_code || ''), cel = /Android|iPhone|iPad/i.test(navigator.userAgent);
+          corpo.innerHTML = `<ol class="mfa-p">
+              <li>Instale um app autenticador no celular: <b>Google Authenticator</b> ou <b>Microsoft Authenticator</b> (grátis).</li>
+              <li>${cel ? 'Toque em <b>Abrir no app autenticador</b> ou, no app, escolha adicionar por <b>chave de configuração</b> e cole a chave.' : 'No app, toque em <b>+</b> e leia este QR Code com a câmera.'}</li>
+              <li>Digite aqui o código de 6 dígitos que aparecer.</li></ol>
+            ${!cel && /^data:image\//.test(qr) ? `<div class="mfa-qr"><img alt="QR Code para o app autenticador" src="${esc(qr)}"></div>` : ''}
+            ${cel ? `<p><a class="btn pri" href="${esc(en.totp.uri)}">Abrir no app autenticador</a></p>` : ''}
+            <details class="mfa-sec"${cel ? ' open' : ''}><summary>Chave de configuração</summary><input readonly data-sel value="${esc(en.totp.secret)}" aria-label="Chave de configuração"></details>
+            ${cod}`;
+          barra.innerHTML = bts('<button type="button" class="btn pri" id="mfaOk">Confirmar e ativar</button>');
+          ligarCod(en.id);
+        })();
+      } else {
+        barra.innerHTML = bts();
+      }
+    });
+  }
+  Object.assign(BS, { mfaPortao });
 })();

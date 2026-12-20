@@ -254,6 +254,31 @@
     $('pxS').onclick = () => { const c = $('pxC').value.trim(); if (!c) return ($('pxE').textContent = 'Digite a chave.'); gravar(c, 'PIX salvo'); };
     if ($('pxX')) $('pxX').onclick = async () => { if (await BS.excluir('Tirar o PIX?', 'Os membros deixam de ver a chave.', { sim: 'Tirar PIX' })) gravar('', 'PIX retirado'); };
   }
+  // 1.80 · login em 2 etapas dos administradores (SQL 64 + Edge Function admin-liberar-2fa)
+  async function liberar2fa(id, nome) {
+    if (!await BS.confirmar(`Liberar o login em 2 etapas de ${nome}?`, { p: 'O celular antigo deixa de valer. A pessoa tem 24 horas para cadastrar o novo, na próxima vez que abrir o Painel. Confirme antes, por telefone ou pessoalmente, que foi ela quem pediu.', sim: 'Liberar', ic: 'shield' })) return false;
+    const { data, error } = await sb.functions.invoke('admin-liberar-2fa', { body: { membro_id: id } });
+    let msg = error ? (error.message || 'Erro') : (data && data.error);
+    if (error && error.context && error.context.json) { try { msg = (await error.context.json()).error || msg; } catch (e) {} }
+    if (msg) { BS.alerta('Não foi possível liberar: ' + msg); return false; }
+    BS.aviso(`${nome} liberado(a). Prazo de 24 horas para cadastrar o celular novo.`); return true;
+  }
+  async function telaMfa() {
+    const b = $('igMfaBox'); if (!b || !souAdmin) return;
+    const { data, error } = await sb.rpc('mfa_admins'); if (!b.isConnected || error) return; // sem o SQL 64: não mostra
+    const ag = Date.now(), dm = d => new Date(d).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }),
+      dh = d => new Date(d).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    const st = a => !a.ativado ? '<span class="pill pend">ainda sem acesso</span>' : a.fator ? '<span class="pill ok">ativado</span>'
+      : a.lib && Date.parse(a.lib) > ag ? `<span class="pill pend">liberado até ${dh(a.lib)}</span>`
+      : a.prazo && Date.parse(a.prazo) > ag ? `<span class="pill pend">ativar até ${dm(a.prazo)}</span>` : '<span class="pill parado">prazo vencido</span>';
+    b.innerHTML = `<h2 style="margin-top:28px">Login em 2 etapas</h2><div class="card">
+      <p class="mut" style="font-size:13px;margin-top:0">Todo administrador entra com a senha e um código de 6 dígitos do app autenticador (Google Authenticator, Microsoft Authenticator…). Quem não ativar no prazo de 7 dias continua usando o app, mas sem os poderes de administrador. Se alguém perder o celular, outro administrador libera aqui.</p>
+      <div class="mfa-l">${(data || []).map(a => { const u = (a.liberacoes || [])[0];
+        return `<div class="linha-acoes mfa-i"><span style="flex:1"><b>${esc(a.nome)}</b>${a.eu ? ' <span class="mut">(você)</span>' : ''} ${st(a)}${u ? `<small class="mut">Última liberação: ${dh(u.em)}, por ${esc(u.por)}</small>` : ''}</span>
+          ${!a.eu && a.ativado ? `<button type="button" class="btn peq" data-mfalib="${a.id}">Liberar</button>` : ''}</div>`; }).join('')}</div></div>`;
+    b.querySelectorAll('[data-mfalib]').forEach(x => x.onclick = async () => { const a = data.find(y => y.id === x.dataset.mfalib);
+      x.disabled = true; if (await liberar2fa(a.id, a.nome)) telaMfa(); else x.disabled = false; });
+  }
   async function telaIgreja() {
     const box = $('igrejaAdm');
     if (!igEdit) {
@@ -280,7 +305,7 @@
       ${I.nome_presidente !== undefined ? `<h2 style="margin-top:28px">👑 Liderança maior</h2>
       <div class="card"><label for="igPres">Como a igreja chama o líder maior</label><input id="igPres" maxlength="40" value="${esc(I.nome_presidente || 'Pastor presidente')}" placeholder="Pastor presidente, Bispo, Apóstolo…">
         <p class="mut" style="font-size:13px;margin-bottom:0">Aparece no perfil 👑 da ficha e nos pedidos protegidos. Quem tem esse perfil recebe os 🆘 e os encaminhamentos, e vê a igreja toda.</p></div>` : ''}
-      <div id="igImplBox"></div><div id="igPixBox"></div>
+      <div id="igMfaBox"></div><div id="igImplBox"></div><div id="igPixBox"></div>
       <h2 style="margin-top:28px">⛪ Unidades (sede e congregações)</h2>
       <div class="card" id="unBox"></div>
       <h2 style="margin-top:28px">🔗 Quando o líder adiciona alguém que já é membro</h2>
@@ -296,7 +321,7 @@
     const ler = () => { I.nome = $('igN').value; I.cidade = $('igC').value; I.historia = $('igH').value; };
     box.querySelectorAll('[name=vmodo]').forEach(r => r.onchange = async () => { const { error } = await sb.rpc('definir_vinculo_modo', { p_modo: r.value });
       if (error) return BS.alerta(/definir_vinculo_modo|function/i.test(error.message) ? 'Rode o arquivo supabase/19_lideranca.sql.' : error.message); I.vinculo_modo = igrejaModo = r.value; alertaRapido('Configuração salva ✓'); });
-    telaWhatsApp(); telaUnidades(); telaPix(); implIgreja();
+    telaWhatsApp(); telaUnidades(); telaPix(); implIgreja(); telaMfa();
     if ($('igPres')) $('igPres').onchange = async () => { const v = $('igPres').value.trim(); const { error } = await sb.rpc('definir_nome_presidente', { p_nome: v });
       if (error) return BS.alerta(error.message); I.nome_presidente = v; nomePres = NOME_PERFIL.presidente = v; alertaRapido('Nome salvo ✓'); };
     if ($('igAl')) $('igAl').onchange = async () => { const { error } = await sb.rpc('definir_alerta_dias', { p_dias: +$('igAl').value }); if (error) return BS.alerta(error.message); igCfg.alerta_dias = +$('igAl').value; alertaRapido('Prazo salvo ✓'); };
@@ -415,7 +440,7 @@
   async function compartilharForm(f) {
     const l = linkForm(f);
     abrirModal(`<h2 style="margin-top:0">🔗 ${esc(f.titulo)}</h2><p class="mut">Mande este link no WhatsApp ou imprima o QR Code para colar no mural.</p>
-      <input readonly value="${esc(l)}" onclick="this.select()"><div style="text-align:center;margin:12px 0"><div class="qr-box">${await BS.qrSvg(l, 220)}</div></div>
+      <input readonly value="${esc(l)}" data-sel><div style="text-align:center;margin:12px 0"><div class="qr-box">${await BS.qrSvg(l, 220)}</div></div>
       <div class="linha-acoes"><a class="btn zap" target="_blank" rel="noopener" href="https://api.whatsapp.com/send?text=${encodeURIComponent(`📝 ${f.titulo}\nFaça sua inscrição pelo link:\n${l}`)}">Enviar no WhatsApp</a><button class="btn" id="lkCp">Copiar link</button><button class="btn" data-fechar>Fechar</button></div>`);
     $('lkCp').onclick = async () => { try { await navigator.clipboard.writeText(l); alertaRapido('Link copiado ✓'); } catch (e) {} };
   }
@@ -478,7 +503,7 @@
       abrirModal(`<h2 style="margin-top:0">🩺 Ficha de saúde</h2>${Object.entries(sd || {}).filter(([, v]) => v).map(([k, v]) => `<p><b>${esc(T[k] || k)}:</b> ${esc(v)}</p>`).join('') || '<p class="mut">Nada informado.</p>'}<button class="btn" data-fechar>Fechar</button>`); });
     box.querySelectorAll('[data-apr]').forEach(b => b.onclick = async () => { const { data: tok, error: er } = await sb.rpc('aprovar_inscricao_membro', { p_id: b.dataset.apr, p_celula: null }); if (er) return BS.alerta(er.message);
       const x = todos.find(y => y.id === b.dataset.apr); await carregarMembros();
-      if (tok) { const l = linkConvite(tok); abrirModal(`<h2 style="margin-top:0">✓ ${esc(x.nome)} agora é membro</h2><p>Mande o link de primeiro acesso:</p><input readonly value="${esc(l)}" onclick="this.select()"><div class="linha-acoes" style="margin-top:10px"><a class="btn zap" target="_blank" rel="noopener" href="${esc(zap(x.telefone, `Olá, ${x.nome.split(' ')[0]}! 🙏 Seu cadastro na ${nomeIgreja} foi aprovado. Crie sua senha pelo link:\n${l}`))}">Enviar convite no WhatsApp</a><button class="btn" data-fechar>Fechar</button></div>`); }
+      if (tok) { const l = linkConvite(tok); abrirModal(`<h2 style="margin-top:0">✓ ${esc(x.nome)} agora é membro</h2><p>Mande o link de primeiro acesso:</p><input readonly value="${esc(l)}" data-sel><div class="linha-acoes" style="margin-top:10px"><a class="btn zap" target="_blank" rel="noopener" href="${esc(zap(x.telefone, `Olá, ${x.nome.split(' ')[0]}! 🙏 Seu cadastro na ${nomeIgreja} foi aprovado. Crie sua senha pelo link:\n${l}`))}">Enviar convite no WhatsApp</a><button class="btn" data-fechar>Fechar</button></div>`); }
       else alertaRapido('Ligado ao cadastro que já existia ✓'); telaInscritos(f); });
     box.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { if (!await BS.excluir('Excluir esta inscrição?', 'Os dados e a foto da pessoa são apagados.', { sim: 'Excluir inscrição' })) return; const x = todos.find(y => y.id === b.dataset.del);
       if (x.foto) await sb.storage.from('inscricoes').remove([x.foto]); const { error: er } = await sb.from('inscricoes').delete().eq('id', x.id); if (er) return BS.alerta(er.message); telaInscritos(f); });
@@ -507,8 +532,8 @@
       .f{width:30mm;height:38mm;border-radius:3mm;background:#eee center/cover no-repeat;flex:none}.t{flex:1;min-width:0}
       .n{font-size:17pt;font-weight:700;line-height:1.1;margin-bottom:2mm}.e{font-size:9pt;color:#555}.q{margin-top:2mm}
       @media screen{body{padding:10px}.bt{margin-bottom:10px}}@media print{.bt{display:none}}</style></head><body>
-      <button class="bt" onclick="print()">🖨️ Imprimir</button><div class="g">${itens.map(({ x, foto, qr }) => `<div class="c"><div class="f" ${foto ? `style="background-image:url('${foto}')"` : ''}></div><div class="t"><div class="n">${esc(x.nome.split(' ').slice(0, 2).join(' '))}</div><div class="e">${esc(f.titulo)}</div><div class="q">${qr}</div></div></div>`).join('')}</div></body></html>`);
-    w.document.close();
+      <button class="bt">🖨️ Imprimir</button><div class="g">${itens.map(({ x, foto, qr }) => `<div class="c"><div class="f" ${foto ? `style="background-image:url('${foto}')"` : ''}></div><div class="t"><div class="n">${esc(x.nome.split(' ').slice(0, 2).join(' '))}</div><div class="e">${esc(f.titulo)}</div><div class="q">${qr}</div></div></div>`).join('')}</div></body></html>`);
+    w.document.close(); const bp = w.document.querySelector('.bt'); if (bp) bp.addEventListener('click', () => w.print()); // 1.80: sem onclick (CSP)
   }
 
   // ---------- 🧸 Ministério Infantil (equipe) ----------
@@ -747,7 +772,7 @@
     box.innerHTML = `${BS.cab('building', 'Igrejas da plataforma', 'Cada igreja com as suas unidades', { ajuda: 'Cada igreja é uma matriz com as suas unidades. Uma atualização vale para todas. Crie uma igreja e envie o link de primeiro acesso ao responsável.' })}
       <div class="resumo"><div class="card"><b>${data.length}</b>igrejas</div><div class="card"><b>${ativas}</b>ativas</div><div class="card"><b>${data.reduce((t, r) => t + r.ativos_7d, 0)}</b>pessoas ativas (7 dias)</div><div class="card"><b>${data.reduce((t, r) => t + r.erros_abertos, 0)}</b>erros em aberto</div></div>
       ${vence.length ? `<div class="card" style="border-color:var(--erro);margin-top:12px">⚠️ Vencimento chegou: ${vence.map(r => esc(r.nome)).join(', ')}</div>` : ''}
-      ${novo ? `<div class="card" style="border-color:var(--ok);margin-top:12px"><h3 style="margin-top:0">✓ ${esc(novo.igreja)} criada</h3><p>Link de primeiro acesso de <b>${esc(novo.nome)}</b>:</p><p><input readonly value="${esc(novo.link)}" onclick="this.select()"></p>
+      ${novo ? `<div class="card" style="border-color:var(--ok);margin-top:12px"><h3 style="margin-top:0">✓ ${esc(novo.igreja)} criada</h3><p>Link de primeiro acesso de <b>${esc(novo.nome)}</b>:</p><p><input readonly value="${esc(novo.link)}" data-sel></p>
         <div class="linha-acoes"><a class="btn zap" target="_blank" rel="noopener" href="${esc(zap(novo.tel, novo.msg))}">Enviar no WhatsApp</a><button class="btn" id="igCopiar">Copiar link</button></div></div>` : ''}
       <div class="lista" style="margin-top:12px">${data.map(r => `<div class="item" style="cursor:default;align-items:flex-start"><span style="flex:1"><b>${esc(r.nome)}</b> ${SIT[r.situacao] || ''} <span class="tag">${esc(r.plano)}</span>${r.id === eu.igreja_id ? ' <span class="mut">(sua)</span>' : ''}<br>
         <span class="mut" style="font-size:13px">${r.cidade ? esc(r.cidade) + ' · ' : ''}${r.ativados}/${r.membros} com acesso · ${r.ativos_7d} ativos em 7 dias · ${r.celulas} células · ${r.unidades} unidade(s) · último acesso ${quando(r.ultimo_acesso)}</span><br>
@@ -800,20 +825,22 @@
     const msg = (nome, link) => `Olá, ${nome.split(' ')[0]}! 🙏 Você foi convidado(a) para ser administrador(a) da ${r.nome} no Gideão. Acesse pelo link abaixo, confirme seu nome e crie sua senha:\n${link}`;
     box.innerHTML = `<label>Administradores da igreja</label>
       <div class="ie-adm-l">${(data || []).map(a => `<div class="linha-acoes ie-adm-i"><span style="flex:1"><b>${esc(a.nome)}</b> <span class="mut">${esc(a.telefone ? telefoneFormatado(a.telefone) : 'sem WhatsApp')}</span>
-        ${a.ativado ? '<span class="pill ok">com acesso</span>' : '<span class="pill pend">convite pendente</span>'}</span>${!a.ativado && a.telefone ? `<button type="button" class="btn peq" data-iareenv="${a.id}">Reenviar convite</button>` : ''}<button type="button" class="btn peq perigo" data-iatira="${a.id}">${a.ativado ? 'Tirar admin' : 'Cancelar convite'}</button></div>`).join('') || '<p class="mut">Nenhum administrador.</p>'}</div>
+        ${a.ativado ? '<span class="pill ok">com acesso</span>' : '<span class="pill pend">convite pendente</span>'}</span>${!a.ativado && a.telefone ? `<button type="button" class="btn peq" data-iareenv="${a.id}">Reenviar convite</button>` : ''}${a.ativado ? `<button type="button" class="btn peq" data-ia2fa="${a.id}">Liberar 2 etapas</button>` : ''}<button type="button" class="btn peq perigo" data-iatira="${a.id}">${a.ativado ? 'Tirar admin' : 'Cancelar convite'}</button></div>`).join('') || '<p class="mut">Nenhum administrador.</p>'}</div>
       <div id="ieAdmLink"></div>
       <details class="ie-adm-n"><summary class="btn peq">+ Convidar administrador</summary>
         <div class="grade" style="align-items:end;margin-top:8px"><div><label for="iaN">Nome</label><input id="iaN" maxlength="120"></div><div><label for="iaT">WhatsApp</label><input id="iaT" inputmode="tel" placeholder="(21) 99999-9999"></div>
         <div><button type="button" class="btn pri" id="iaOk" style="width:100%">Convidar</button></div></div>
         <p class="mut" style="font-size:13px;margin:6px 0 0">Se o número já estiver cadastrado nesta igreja, a pessoa passa a ser administradora.</p><p class="erro" id="iaErro"></p></details>`;
     const mostrar = (nome, tel, tok) => { const link = linkConvite(tok);
-      $('ieAdmLink').innerHTML = `<div class="card ie-adm-ok"><p style="margin:0 0 6px">Link de primeiro acesso de <b>${esc(nome)}</b>:</p><input readonly value="${esc(link)}" onclick="this.select()">
+      $('ieAdmLink').innerHTML = `<div class="card ie-adm-ok"><p style="margin:0 0 6px">Link de primeiro acesso de <b>${esc(nome)}</b>:</p><input readonly value="${esc(link)}" data-sel>
         <div class="linha-acoes" style="margin-top:8px"><a class="btn zap peq" target="_blank" rel="noopener" href="${esc(zap(tel, msg(nome, link)))}">Enviar no WhatsApp</a><button type="button" class="btn peq" id="iaCp">Copiar link</button></div></div>`;
       $('iaCp').onclick = async () => { try { await navigator.clipboard.writeText(link); alertaRapido('Link copiado ✓'); } catch (e) {} }; };
     box.querySelectorAll('[data-iareenv]').forEach(b => b.onclick = async () => { const a = data.find(x => x.id === b.dataset.iareenv);
       if (!await BS.confirmar(`Gerar um novo link para ${a.nome}?`, { p: 'O link anterior deixa de funcionar.', sim: 'Gerar link', ic: 'link' })) return;
       b.disabled = true; const { data: tok, error: er } = await sb.rpc('super_novo_convite', { p_membro: a.id }); b.disabled = false;
       if (er) return BS.alerta(er.message); mostrar(a.nome, a.telefone, tok); });
+    box.querySelectorAll('[data-ia2fa]').forEach(b => b.onclick = async () => { const a = data.find(x => x.id === b.dataset.ia2fa);
+      b.disabled = true; await liberar2fa(a.id, a.nome); b.disabled = false; });
     box.querySelectorAll('[data-iatira]').forEach(b => b.onclick = async () => { const a = data.find(x => x.id === b.dataset.iatira);
       if (!await BS.excluir(a.ativado ? `Tirar ${a.nome} de administrador(a)?` : `Cancelar o convite de ${a.nome}?`, a.ativado ? `Continua na ${r.nome} como membro, e o menu muda na hora.` : 'O link deixa de funcionar. Se nada depender da pessoa, ela sai da igreja; senão, fica como membro.', { sim: a.ativado ? 'Tirar' : 'Cancelar convite', nao: 'Voltar', ic: 'person' })) return;
       b.disabled = true; const { data: res, error: er } = await sb.rpc('super_tirar_admin', { p_membro: a.id });
@@ -1690,7 +1717,9 @@
     if (!error && a) {
       if (a.nome_presidente) nomePres = NOME_PERFIL.presidente = a.nome_presidente;
       acessoIni = a; PF = new Set(a.perfis || []); m.papel = a.papel || m.papel; m.gestor_unidade = a.unidade || null;
-      souAdmin = m.papel === 'admin' || PF.has('admin'); perms = new Set(souAdmin ? [] : a.perms || []); funcoes = new Set(souAdmin ? [] : a.funcoes || []);
+      souAdmin = (m.papel === 'admin' || PF.has('admin')) && a.admin_ok !== false; // 1.80: sem o código, segue sem os poderes de admin
+      if (!souAdmin && (m.papel === 'admin' || PF.has('admin'))) { PF.delete('admin'); m.papel = PF.has('lider') ? 'lider' : 'membro'; }
+      perms = new Set(souAdmin ? [] : a.perms || []); funcoes = new Set(souAdmin ? [] : a.funcoes || []);
     } else {
       souAdmin = m.papel === 'admin'; PF = new Set(souAdmin ? ['admin'] : m.papel === 'lider' ? ['lider'] : []);
       perms = new Set(m.papel === 'lider' ? m.permissoes || [] : []); funcoes = new Set((m.permissoes || []).filter(k => FUNCOES.some(f => f[0] === k)));
@@ -1720,6 +1749,11 @@
     // 1.70 · o sino abre a central de alertas por cima de qualquer tela
     const sinoP = $('btSinoP'); if (sinoP) sinoP.addEventListener('click', e => { e.preventDefault(); alAbrir(); });
     await lerAcesso(m); eu = m;
+    // 1.80 · login em 2 etapas: o admin confirma o código (ou ativa) antes de abrir o Painel
+    if (acessoIni && BS.mfaPortao && (acessoIni.papel === 'admin' || (acessoIni.perfis || []).includes('admin'))) {
+      const r = await BS.mfaPortao(acessoIni, { outros: (acessoIni.perms || []).length > 0 || (acessoIni.perfis || []).some(x => x !== 'admin') });
+      if (r === 'ok') { m.papel = acessoIni.papel; await lerAcesso(m); }
+    }
     const { data: ig } = await sb.from('igrejas').select('*').eq('id', m.igreja_id).maybeSingle();
     if (ig) { nomeIgreja = ig.nome; BS.marcaIgreja(ig.nome); if (ig.cor) BS.aplicarCorIgreja(ig.cor); if (ig.vinculo_modo) igrejaModo = ig.vinculo_modo; igCfg = ig; recursosOff = ig.recursos_off || []; }
     await lerEscPode(); await lerInvPode(); await lerMin();
@@ -2197,7 +2231,7 @@
     }
     if (tipo === 'copiar') {
       try { await navigator.clipboard.writeText(linkConvite(r.convite_token)); alertaRapido('Link copiado!'); }
-      catch (e) { abrirModal(`<h3>Link de convite</h3><input value="${esc(linkConvite(r.convite_token))}" readonly onclick="this.select()"><p></p><button class="btn" data-fechar>Fechar</button>`); }
+      catch (e) { abrirModal(`<h3>Link de convite</h3><input value="${esc(linkConvite(r.convite_token))}" readonly data-sel><p></p><button class="btn" data-fechar>Fechar</button>`); }
     }
     if (tipo === 'novolink') {
       if (souAdmin && r.telefone && await contaAntiga(r)) return;
