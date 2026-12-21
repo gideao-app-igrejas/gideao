@@ -2475,3 +2475,9 @@ html[data-tema="escuro"] .fn-teste{background:var(--am950);color:var(--am100)}
 .lgpd-aviso{display:flex;flex-direction:column;gap:6px;align-items:flex-start;margin-top:14px;padding:12px 14px;border:1px solid var(--lin);border-left:4px solid var(--vm600);border-radius:12px;background:var(--sf2);color:var(--ink)}
 .lgpd-aviso span{color:var(--mut);font-size:var(--t14)}
 .lgpd-aviso .btn{margin-top:4px}
+
+/* 1.83 · alertas iguais em todos os aparelhos: quem está cuidando e quem resolveu */
+.al-qm{display:flex;align-items:center;gap:5px;margin:6px 0 0;color:var(--az);font-size:var(--t13);font-weight:600;overflow-wrap:anywhere}
+.al-n small.al-qm{display:flex;margin-top:3px;color:var(--az)}
+.al-qm .tt-ic{width:15px;height:15px;flex:none}
+.al-cen .btn.al-so[aria-pressed=true]{background:var(--azc);color:var(--az);border-color:var(--az)}

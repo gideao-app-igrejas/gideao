@@ -2810,7 +2810,7 @@
   const alTxt = h => { const d = document.createElement('div'); d.innerHTML = h; return d.textContent; };
   const alAch = id => (dshAL || []).find(a => a.id === id);
   const alOn = () => !!($('alCen') && $('alCen').classList.contains('on'));
-  // o que a pessoa concluiu, adiou e o modo culto ficam neste aparelho, separados por conta
+  // o que a pessoa concluiu e adiou fica no banco (1.83) com uma cópia neste aparelho; som e modo culto, só aqui
   const alChave = () => 'gid-alertas-' + (eu && eu.id || '');
   function alLer() {
     let p = null; try { p = JSON.parse(localStorage.getItem(alChave()) || 'null'); } catch (e) {}
@@ -2818,7 +2818,7 @@
     s.log = s.log.filter(x => x.f > lim); if (s.culto > 0 && s.culto < Date.now()) s.culto = 0;
     return s;
   }
-  function alGravar(s) { try { localStorage.setItem(alChave(), JSON.stringify(s)); } catch (e) {} }
+  function alGravar(s, so) { try { localStorage.setItem(alChave(), JSON.stringify(s)); } catch (e) {} if (!so) alNvSalvar(); }
   const alFeito = (a, k, s) => (!a.trava || a.loc.has(k)) && !!(s.ok[a.id] || {})[k];
   function alEst(a, s) {
     const pend = a.ids.filter(k => !alFeito(a, k, s)); if (!pend.length) return 'feito';
@@ -2831,6 +2831,85 @@
     s.ok[id] = Object.fromEntries(Object.entries(o).slice(-300));
   }
   const alLog = (s, a, ks, t, r) => { s.log.unshift({ i: a.id, k: ks, t, r, f: Date.now(), m: a.mod }); s.log = s.log.slice(0, 60); };
+
+  // 1.83 · alertas iguais em todos os aparelhos (SQL 67). alertas_estado guarda ok/ad/log de cada pessoa.
+  // A "base" é o que veio do banco na última vez: o que mudou aqui desde ela (inclusive o que foi apagado) vence na hora de juntar.
+  // alertas_acoes: "Fulano está cuidando" (24 h) e quem resolveu (7 dias), vistos por todos que recebem o mesmo alerta.
+  let alNvOk = true, alNvT = 0, alNvFila = Promise.resolve(), alAc = new Map();
+  const alBaseCh = () => alChave() + '-nuvem';
+  // texto com as chaves em ordem (o jsonb do banco reordena; sem isso, toda carga pareceria diferente)
+  const alJ = x => JSON.stringify(x, (k, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.keys(v).sort().reduce((o, c) => (o[c] = v[c], o), {}) : v);
+  const alPl = s => ({ ok: (s && s.ok) || {}, ad: (s && s.ad) || {}, log: (s && s.log) || [] });
+  function alBase() { try { return JSON.parse(localStorage.getItem(alBaseCh()) || 'null'); } catch (e) { return null; } }
+  function alBaseGrava(v, p) { try { localStorage.setItem(alBaseCh(), alJ({ v, ...alPl(p) })); } catch (e) {} }
+  const alLocal = p => alGravar({ ...alLer(), ...alPl(p) }, true);
+  function alJunta(srv, loc, base) {
+    const S = alPl(srv), L = alPl(loc), B = alPl(base), ok = JSON.parse(alJ(S.ok)), ad = { ...S.ad };
+    new Set([...Object.keys(L.ok), ...Object.keys(B.ok)]).forEach(id => {
+      const l = L.ok[id] || {}, b = B.ok[id] || {}, o = { ...(ok[id] || {}) };
+      Object.keys(l).forEach(k => { if (l[k] !== b[k]) { delete o[k]; o[k] = l[k]; } });
+      Object.keys(b).forEach(k => { if (!(k in l)) delete o[k]; });
+      const e = Object.entries(o).slice(-300); if (e.length) ok[id] = Object.fromEntries(e); else delete ok[id];
+    });
+    new Set([...Object.keys(L.ad), ...Object.keys(B.ad)]).forEach(id => { if (!(id in L.ad)) delete ad[id]; else if (alJ(L.ad[id]) !== alJ(B.ad[id])) ad[id] = L.ad[id]; });
+    const ch = x => x.i + '|' + x.f, lc = new Set(L.log.map(ch)), bc = new Set(B.log.map(ch)), sc = new Set(S.log.map(ch));
+    const log = S.log.filter(x => !(bc.has(ch(x)) && !lc.has(ch(x)))).concat(L.log.filter(x => !bc.has(ch(x)) && !sc.has(ch(x)))).sort((x, y) => y.f - x.f).slice(0, 60);
+    return { ok, ad, log };
+  }
+  const alNvFalta = e => /alertas_|schema cache|does not exist|PGRST202|42883/i.test((e.message || '') + ' ' + (e.code || ''));
+  const alNvVez = f => (alNvFila = alNvFila.then(f).catch(() => {}));
+  // lê o banco, junta com o daqui e, se ficou diferente, grava
+  const alNvLer = () => alNvVez(async () => {
+    if (!alNvOk || !eu) return;
+    const { data, error } = await sb.rpc('alertas_meu'); if (error) { if (alNvFalta(error)) alNvOk = false; return; } if (!data) return;
+    const b = alBase(), m = alJunta(data.estado, alLer(), b);
+    alLocal(m); alBaseGrava(data.versao, data.estado);
+    if (alJ(m) !== alJ(alPl(data.estado))) await alNvUm();
+  });
+  function alNvSalvar() { if (!alNvOk || !eu) return; clearTimeout(alNvT); alNvT = setTimeout(() => alNvVez(alNvUm), 700); }
+  async function alNvUm() {
+    for (let i = 0; i < 3; i++) {
+      const b = alBase(), p = alPl(alLer()), v = (b && b.v) || 0;
+      if (b && alJ(alPl(b)) === alJ(p)) return;
+      const { data, error } = await sb.rpc('alertas_salvar', { p_estado: p, p_versao: v });
+      if (error) { if (alNvFalta(error)) alNvOk = false; return; } if (!data) return;
+      if (!data.conflito) return alBaseGrava(data.versao, p);
+      alLocal(alJunta(data.estado, p, b)); alBaseGrava(data.versao, data.estado); // outro aparelho gravou antes: junta e tenta de novo
+    }
+  }
+  async function alAcLer(L) {
+    if (!alNvOk || !eu) return; const ch = []; L.forEach(a => a.ids.forEach(k => ch.push(a.id + '|' + k)));
+    if (!ch.length) { alAc = new Map(); return; }
+    const d = await dSeg(sb.rpc('alertas_acoes_ler', { p_chaves: ch.slice(0, 3000) })); if (!d) return;
+    const M = new Map(); d.forEach(r => { if (!M.has(r.chave)) M.set(r.chave, []); M.get(r.chave).push(r); }); alAc = M;
+  }
+  const alNm = n => esc(String(n || '').split(' ').slice(0, 2).join(' '));
+  const alAcDe = (a, k) => alAc.get(a.id + '|' + k) || [];
+  const alPend = (a, s) => a.ids.filter(k => !alFeito(a, k, s));
+  const alEuCuido = (a, s) => alPend(a, s).some(k => alAcDe(a, k).some(r => r.membro_id === eu.id && r.tipo === 'cuidando'));
+  // linha "Fulano está cuidando" / "Fulano: resolvido há 2 h"
+  function alQuem(a, ks, curto) {
+    const R = ks.flatMap(k => alAcDe(a, k)), C = [...new Set(R.filter(r => r.tipo === 'cuidando' && r.membro_id !== eu.id).map(r => alNm(r.nome)))];
+    if (C.length) return `${alIc('hand', 1)}${C.slice(0, 2).join(' e ')}${C.length > 2 ? ` e mais ${C.length - 2}` : ''} ${C.length > 1 ? 'estão' : 'está'} cuidando`;
+    if (R.some(r => r.tipo === 'cuidando' && r.membro_id === eu.id)) return `${alIc('hand', 1)}Você está cuidando`;
+    const f = (curto || ks.length === 1) && R.find(r => r.tipo === 'feito' && r.membro_id !== eu.id);
+    return f ? `${alIc('check', 1)}${alNm(f.nome)}${f.texto ? ': ' + esc(f.texto) : ''} · ${alHa(f.em)}` : '';
+  }
+  const alAcPoe = (ch, r) => ch.forEach(c => alAc.set(c, [...(r ? [{ chave: c, membro_id: eu.id, nome: eu.nome, em: new Date().toISOString(), ...r }] : []), ...(alAc.get(c) || []).filter(x => x.membro_id !== eu.id || (r && r.tipo === 'cuidando' && x.tipo === 'feito'))]));
+  async function alCuidar(a) {
+    const s = alLer(), eu1 = alEuCuido(a, s), ch = alPend(a, s).map(k => a.id + '|' + k).slice(0, 300); if (!ch.length) return;
+    const { error } = await sb.rpc('alertas_acao', { p_tipo: eu1 ? 'soltar' : 'cuidando', p_chaves: ch });
+    if (error) return BS.alerta(error.message);
+    alAcPoe(ch, eu1 ? null : { tipo: 'cuidando' }); alMenu = null; alPintar(); dshAviso(eu1 ? 'Você deixou de cuidar' : 'Quem recebe este alerta vai ver que você está cuidando');
+  }
+  function alAcFeito(a, ks, t) {
+    if (!alNvOk || !eu) return; const ch = ks.map(k => a.id + '|' + k);
+    sb.rpc('alertas_acao', { p_tipo: 'feito', p_chaves: ch, p_texto: t }).then(() => {}, () => {}); alAcPoe(ch, { tipo: 'feito', texto: t });
+  }
+  function alSoltar(L) { // concluiu sem ação: deixa de aparecer "você está cuidando" para os outros
+    if (!alNvOk || !eu) return; const ch = []; L.forEach(a => a.ids.forEach(k => { if (alAcDe(a, k).some(r => r.membro_id === eu.id && r.tipo === 'cuidando')) ch.push(a.id + '|' + k); }));
+    if (ch.length) { sb.rpc('alertas_acao', { p_tipo: 'soltar', p_chaves: ch.slice(0, 300) }).then(() => {}, () => {}); alAcPoe(ch, null); }
+  }
 
   function alSpark(v) {
     if (!v || v.length < 2 || !v.some(Boolean)) return '';
@@ -2900,14 +2979,16 @@
       else if (a.pes.length) M.push(`<button type="button" class="btn peq ${ab ? '' : 'pri'}" data-alpan="${esc(a.id)}" aria-expanded="${ab}">${ab ? 'Recolher' : a.bt || 'Cuidar agora'}</button>`);
       M.push(...a.bts.map(alBt));
       if (!a.pes.length && a.det.length) M.push(`<button type="button" class="btn peq" data-alpan="${esc(a.id)}" aria-expanded="${ab}">${ab ? 'Recolher' : 'Ver lista'}</button>`);
+      if (alNvOk) { const c = alEuCuido(a, s); M.push(`<button type="button" class="btn peq al-so" data-alcui="${esc(a.id)}" aria-pressed="${c}" title="${c ? 'Deixar de cuidar' : 'Vou cuidar'}" aria-label="${c ? 'Deixar de cuidar' : 'Vou cuidar'}">${alIc('hand', 1)}</button>`); }
       if (!a.trava) M.push(`<button type="button" class="btn peq al-so" data-aldep="${esc(a.id)}" title="Lembrar depois" aria-label="Lembrar depois">${alIc('clock', 1)}</button><button type="button" class="btn peq al-so" data-alfim="${esc(a.id)}" title="Concluir" aria-label="Concluir">${alIc('check', 1)}</button>`);
     }
+    const qm = est === 'adiado' ? '' : alQuem(a, pend.length ? pend.map(p => p.k) : alPend(a, s)), qp = p => { const t = alQuem(a, [p.k], 1); return t ? `<small class="al-qm">${t}</small>` : ''; };
     const nota = p => { const n = p.id && alNts.get(p.id); return n ? `<small>Sua anotação de ${new Date(n.criado_em).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}: ${esc(n.texto)}</small>` : ''; };
     return `<article class="al-i ${a.cat} ${alNovo === a.id ? 'novo' : ''}" data-al="${esc(a.id)}"><span class="al-ic">${alIc(a.ic, 1)}</span><div class="al-c">
-      <div class="al-m"><span>${AL_MOD[a.mod]}</span><span>${est === 'adiado' ? 'volta ' + esc(alQuando(s.ad[a.id].ate)) : alHa(a.em)}</span></div><h3>${a.t}</h3><p>${a.s}${!um && a.pes.length && pend.length < a.pes.length ? ` · ${a.pes.length - pend.length} de ${a.pes.length} já feitos` : ''}</p>
+      <div class="al-m"><span>${AL_MOD[a.mod]}</span><span>${est === 'adiado' ? 'volta ' + esc(alQuando(s.ad[a.id].ate)) : alHa(a.em)}</span></div><h3>${a.t}</h3><p>${a.s}${!um && a.pes.length && pend.length < a.pes.length ? ` · ${a.pes.length - pend.length} de ${a.pes.length} já feitos` : ''}</p>${qm ? `<p class="al-qm">${qm}</p>` : ''}
       <div class="al-bt">${M.join('')}${alMenu === a.id ? `<div class="al-mn">${[['1h', 'em 1 hora'], ['am', 'amanhã às 8h'], ['sg', 'segunda às 8h']].map(([k, t]) => `<button type="button" data-alad="${k}">Lembrar ${t}</button>`).join('')}</div>` : ''}</div>
       ${est === 'adiado' ? '' : um ? `${nota(a.pes[0])}${alForm(a, a.pes[0])}` : ab ? `<div class="al-pn">${a.pes.length ? a.pes.slice(0, 40).map(p => { const f = alFeito(a, p.k, s);
-        return `<div class="al-p ${f ? 'ok' : ''}"><span class="al-n"><b>${esc(p.n)}</b><small>${f ? esc(s.ok[a.id][p.k]) : esc(p.d || '')}</small>${nota(p)}</span>${f ? alIc('check', 1) : alOps(a, p)}</div>${f ? '' : alForm(a, p)}`; }).join('') + (a.pes.length > 40 ? `<p class="mut">+${a.pes.length - 40}</p>` : '')
+        return `<div class="al-p ${f ? 'ok' : ''}"><span class="al-n"><b>${esc(p.n)}</b><small>${f ? esc(s.ok[a.id][p.k]) : esc(p.d || '')}</small>${f ? '' : qp(p)}${nota(p)}</span>${f ? alIc('check', 1) : alOps(a, p)}</div>${f ? '' : alForm(a, p)}`; }).join('') + (a.pes.length > 40 ? `<p class="mut">+${a.pes.length - 40}</p>` : '')
         : a.det.slice(0, 30).map(([q, t]) => `<div class="al-p"><span class="al-n"><b>${t}</b><small>${q}</small></span></div>`).join('') + (a.det.length > 30 ? `<p class="mut">+${a.det.length - 30}</p>` : '')}</div>` : ''}</div></article>`;
   }
   function alCasca() {
@@ -2964,7 +3045,7 @@
     L.forEach(a => f(s, a)); alGravar(s); alPan = alSub = alMenu = null;
     alSair(L[0].id, alPintar); dshAviso(msg, () => { alGravar({ ...alLer(), ...JSON.parse(ant) }); alPintar(); });
   }
-  const alFim = ids => alGuardar(ids, (s, a) => { const ks = a.ids.filter(k => !alFeito(a, k, s)); alMarcar(s, a.id, ks, 'Concluído'); alLog(s, a, ks, alTxt(a.t), 'Concluído sem ação'); }, ids.length > 1 ? 'Grupo concluído' : 'Concluído');
+  const alFim = ids => (alSoltar(ids.map(alAch).filter(a => a && !a.trava)), alGuardar(ids, (s, a) => { const ks = a.ids.filter(k => !alFeito(a, k, s)); alMarcar(s, a.id, ks, 'Concluído'); alLog(s, a, ks, alTxt(a.t), 'Concluído sem ação'); }, ids.length > 1 ? 'Grupo concluído' : 'Concluído'));
   function alAdiar(id, q) {
     const d = new Date(); let ate = Date.now() + 36e5;
     if (q !== '1h') { d.setHours(8, 0, 0, 0); d.setDate(d.getDate() + (q === 'am' ? 1 : (8 - d.getDay()) % 7 || 7)); ate = d.getTime(); }
@@ -2972,7 +3053,7 @@
   }
   // uma linha resolvida. banco = a ação mudou o dado que gera o alerta (ele sai mesmo se for urgente)
   function alPronto(a, p, res, banco) {
-    const s = alLer(); alMarcar(s, a.id, [p.k], res); alLog(s, a, [p.k], p.n && p.n !== a.t ? p.n : alTxt(a.t), res); alGravar(s); alSub = null;
+    const s = alLer(); alMarcar(s, a.id, [p.k], res); alLog(s, a, [p.k], p.n && p.n !== a.t ? p.n : alTxt(a.t), res); alGravar(s); alSub = null; alAcFeito(a, [p.k], res);
     if (banco) { a.ids = a.ids.filter(k => k !== p.k); if (a.pes.length > 1) a.pes = a.pes.filter(x => x !== p); if (!a.ids.length) dshAL = dshAL.filter(x => x !== a); }
     if (!alAch(a.id) || alEst(a, s) === 'feito') { alPan = null; alSair(a.id, alPintar); } else alPintar();
     dshAviso(res); if (banco) alAtualizar();
@@ -3033,6 +3114,7 @@
     if (d.aldep) { alMenu = alMenu === d.aldep ? null : d.aldep; return lim(); }
     if (d.alad) return alAdiar(alMenu, d.alad);
     if (d.alfim) return alFim([d.alfim]);
+    if (d.alcui && a) return alCuidar(a);
     if (d.alvolta) { const s = alLer(); delete s.ad[d.alvolta]; alGravar(s); if (alVistos && a) alIds([a]).forEach(k => alVistos.add(k)); return alPintar(); }
     if (d.alreab) { const s = alLer(), x = s.log.splice(+d.alreab, 1)[0]; if (x) { x.k.forEach(k => { if (s.ok[x.i]) delete s.ok[x.i][k]; }); delete s.ad[x.i]; alGravar(s); } return alPintar(); }
     if ('alcanc' in d) return lim();
@@ -3291,7 +3373,7 @@
       if (ped.length) A('invped', 'hoje', 'repeat', ped.length === 1 ? `${esc(ped[0].para)} pediu ${esc(ped[0].item)}` : ped.length + ' pedidos de empréstimo', 'Esperando você aprovar', ped.map(x => x.id),
         [B('Ver pedidos', 'data-aba="inventario" data-invsub="emp"', 1)], ped.map(x => [dd(x.prazo), `${esc(x.codigo)} · ${esc(x.item)} · ${esc(x.para)}${x.por ? ' · ' + esc(x.por) : ''}`]), { trava: 1 });
     }
-    dshAL = AL; alUlt = Date.now(); alNovos();
+    dshAL = AL; alUlt = Date.now(); await Promise.all([alNvLer(), alAcLer(AL)]); alNovos();
     if (so) return alPintar();
     const agoraHtml = alHtml();
 
