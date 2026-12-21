@@ -4,8 +4,8 @@
 // - livros da Bíblia: usa a cópia guardada; se não tiver, busca e guarda
 // - biblioteca do Supabase e fontes: cópia guardada, atualizada em segundo plano
 // Dados do Supabase (login, progresso, anotações) nunca passam por aqui.
-const V = '1.83'; // igual à VERSAO do comum.js
-const APP = 'bs-app-v103', BIBLIA = 'bs-biblia-v1', EXTRA = 'bs-extra-v1';
+const V = '1.84'; // igual à VERSAO do comum.js
+const APP = 'bs-app-v104', BIBLIA = 'bs-biblia-v1', EXTRA = 'bs-extra-v1';
 const BASICOS = ['./', 'assets/app.css', 'assets/config.js', 'assets/comum.js', 'assets/biblia.js', 'assets/livros.js', 'assets/glossario.js', 'assets/citacoes.js', 'assets/quiz.js', 'assets/planos.js', 'assets/contrib.js', 'assets/app.js', 'manifest.webmanifest', 'assets/icone-192.png'];
 
 // Só guarda resposta inteira e do tipo certo: nunca arquivo vazio (13/12) nem a página do site no lugar de um js/css
@@ -59,7 +59,7 @@ self.addEventListener('fetch', e => {
       const c = await caches.open(APP);
       try {
         const n = await fetch(req, { cache: 'no-cache' }); // sempre confere se há versão nova
-        if (n.ok && !u.search.includes('convite=') && !/\/presenca(\.html)?$/.test(u.pathname)) segundo(guardar(c, req, n).catch(() => {})); // 1.48: link do QR muda a cada 30 s, não guarda
+        if (n.ok && !u.search.includes('convite=') && !/\/(presenca|verificar)(\.html)?$/.test(u.pathname)) segundo(guardar(c, req, n).catch(() => {})); // 1.48: link do QR muda a cada 30 s, não guarda (1.84: nem o da verificação)
         return n;
       } catch (err) {
         const r = await c.match(req, { ignoreSearch: true }); // 1.49: ignora o ?v= dos arquivos

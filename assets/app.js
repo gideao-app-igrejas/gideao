@@ -186,7 +186,7 @@
       ba.classList.toggle('oculto', !gest && !cul);
       // 1.44 · rótulo pelos perfis somados (ex.: Líder/Kids)
       const rot = [pf.includes('presidente') && (membro.nomePres || 'Presidente'), pf.includes('lider') && 'Líder', pf.includes('pastor') && 'Pastor', (pf.includes('kids') || fs.includes('kids')) && 'Kids', (pf.includes('midia') || fs.includes('midia')) && 'Mídia',
-        fs.includes('estacionamento') && !fs.includes('midia') && 'Estacionamento', pf.includes('tesoureiro') && 'Tesoureiro', ...ml.map(x => x.nome.replace(/^Minist[eé]rio (de |da |do )?/i, ''))].filter(Boolean).join('/');
+        fs.includes('estacionamento') && !fs.includes('midia') && 'Estacionamento', pf.includes('tesoureiro') && 'Tesoureiro', pf.includes('secretario') && 'Secretaria', ...ml.map(x => x.nome.replace(/^Minist[eé]rio (de |da |do )?/i, ''))].filter(Boolean).join('/');
       ba.textContent = ba.title = membro.papel === 'admin' || pf.includes('admin') ? 'Painel' : rot || (membro.papel === 'lider' ? 'Líder' : g0 ? 'Painel' : cul ? 'Avisar mídia' : 'Escala');
       ba.href = !g0 && !cul && escResp ? 'admin.html?aba=escala' : !g0 && !cul && ml.length ? 'admin.html?aba=min:' + ml[0].id + ':geral' : 'admin.html'; };
     refazPainel = botaoPainel;
@@ -518,6 +518,7 @@
     else if (h === 'dizimos') { location.replace('#contribuicoes'); return; } // link antigo
     else if (h === 'contribuicoes') contribuicoesTela();
     else if (h === 'recibos') recibosTela();
+    else if (h === 'documentos') documentosTela(); // 1.84
     else if (h === 'presenca') presencaQrTela();
     else if (h === 'passos') passosTela();
     else if (h === 'discipulado') discipuladoTela();
@@ -1225,7 +1226,7 @@
 
   // ---------------- vida da igreja: recados (com aviso de novo), agenda, oração e testemunhos ----------------
   let souAniversariante = false, nParabens = 0;
-  let temRec = false; // 1.71
+  let temRec = false, secDocs = null; // 1.71 · 1.84
   let recados = null, recadosLidos = new Set(), agendaIg = null, minhaCel = null, meusPassos = null, meuDisc = null, meusPedidos = [], meuPerfil = null;
   var minApp = null, minParar = null; // 1.78 · ministérios
   var minhasEsc = [], escResp = false, refazPainel = null, minhasInd = null, minhasTrocas = null, trocaItem = null; // 1.53 · escala de serviço · 1.54 indisponibilidade
@@ -1238,9 +1239,10 @@
       sb.rpc('integracao_situacao', { p_membro: membro.id }),
       sb.rpc('meu_discipulado')
     ]);
-    const [pv, pf, me, er, mi, tr, rc, mn] = await Promise.all([sb.rpc('vinculo_pedidos_lista'), sb.rpc('meu_perfil'), sb.rpc('minhas_escalas'), sb.rpc('esc_entra'), sb.rpc('minhas_indisp'), sb.rpc('esc_trocas'),
-      sb.rpc('fin_folha_meus', { p_ano: null }), sb.rpc('min_app')]);
+    const [pv, pf, me, er, mi, tr, rc, mn, sd] = await Promise.all([sb.rpc('vinculo_pedidos_lista'), sb.rpc('meu_perfil'), sb.rpc('minhas_escalas'), sb.rpc('esc_entra'), sb.rpc('minhas_indisp'), sb.rpc('esc_trocas'),
+      sb.rpc('fin_folha_meus', { p_ano: null }), sb.rpc('min_app'), sb.rpc('sec_meus')]);
     { const l0 = minLidApp().map(x => x.id).join(); minApp = mn.error ? null : mn.data; if (l0 !== minLidApp().map(x => x.id).join() && refazPainel) refazPainel(); } // 1.78
+    secDocs = sd.error ? null : sd.data; // 1.84 · Meus documentos (SQL 68)
     temRec = !rc.error && !!(rc.data && rc.data.length); // 1.71 · Meus recibos só aparece para quem recebe pela folha
     if (!me.error) minhasEsc = me.data || [];
     minhasTrocas = tr.error ? null : tr.data; // 1.56
@@ -1314,6 +1316,7 @@
     v('mtDisc', !!meuDisc);
     v('mtEsc', !!((minhasEsc || []).length || trocasP().length || escResp || (minhasInd && (minhasInd.dep || (minhasInd.itens || []).length))));
     v('mtRec', temRec);
+    v('mtDoc', !!(secDocs && (secDocs.carteira || secDocs.registros.length || secDocs.cartas.length)));
     { const mm = (minApp && minApp.ministerios) || []; v('mtMin', mm.length > 0); if ($('mtMin')) $('mtMin').textContent = mm.length === 1 ? mm[0].nome : 'Meus ministérios'; }
     v('mtPassos', !!(meusPassos && meusPassos.length && meusPassos.some(x => !x.feito)));
     v('mtSala', !!soEquipeInfantil());
@@ -1595,6 +1598,23 @@
         <div class="rec-v"><b>${brl(r.liquido)}</b><button type="button" class="btn peq" data-rci="${i}">Recibo</button></div></div>`).join('') : `<div class="card"><p class="mut">Nada em ${ano}.</p></div>`}`;
     app.querySelectorAll('[data-rca]').forEach(b => b.onclick = () => { recAno = +b.dataset.rca; recibosTela(); });
     app.querySelectorAll('[data-rci]').forEach(b => b.onclick = () => BS.reciboFolha(L[+b.dataset.rci]));
+  }
+  // 1.84 · Meus documentos: carteirinha, certificados e cartas emitidos pela secretaria (secretaria.js baixado só aqui)
+  async function documentosTela() {
+    const T = 'Meus documentos', H = '<h1>Meus documentos</h1>';
+    app.innerHTML = topoIg(T) + H + BS.esq('cartoes');
+    const [r] = await Promise.all([sb.rpc('sec_meus'), window.GID_SEC ? 0 : BS.carregarScript('assets/secretaria.js?v=' + BS.VERSAO).catch(() => {})]);
+    if (location.hash !== '#documentos') return;
+    if (r.error || !r.data || !window.GID_SEC) { app.innerHTML = topoIg(T) + H + '<p class="mut">Não foi possível carregar agora.</p>'; return; }
+    const D = secDocs = r.data, S = window.GID_SEC, dt = d => String(d).split('-').reverse().join('/'), n4 = x => String(x.numero).padStart(4, '0') + '/' + x.ano;
+    const docs = [...D.registros.map((x, i) => ({ k: 'cert', i, t: S.TIPO[x.tipo][1] + (x.tipo === 'curso' ? ' · ' + x.curso : ''), s: dt(x.data) + ' · Nº ' + n4(x) })),
+      ...D.cartas.map((x, i) => ({ k: 'carta', i, t: 'Carta de transferência', s: dt(x.data) + ' · para ' + x.outra_igreja }))];
+    app.innerHTML = topoIg(T) + H + `<p class="mut">Documentos que a secretaria da igreja emitiu para você. Cada um tem um QR Code que confirma se é válido.</p>
+      ${D.carteira ? `<div class="card"><h2 style="margin-top:0">Carteira de membro</h2><div id="docCart"></div><button type="button" class="btn" id="docCartImp" style="margin-top:10px">Imprimir</button></div>` : ''}
+      ${docs.length ? `<div class="card"><h2 style="margin-top:0">Certificados e cartas</h2>${docs.map(d => `<div class="rec-it"><div><b>${esc(d.t)}</b><br><small class="mut">${esc(d.s)}</small></div><button type="button" class="btn peq" data-doc="${d.k}:${d.i}">Ver e imprimir</button></div>`).join('')}</div>` : ''}
+      ${!D.carteira && !docs.length ? '<div class="card"><p class="mut">Nenhum documento ainda.</p></div>' : ''}`;
+    if (D.carteira) { S.cartao($('docCart'), D.carteira, D.igreja); $('docCartImp').onclick = () => S.imprimir('cart', [D.carteira], D.igreja); }
+    app.querySelectorAll('[data-doc]').forEach(b => b.onclick = () => { const [k, i] = b.dataset.doc.split(':'); S.imprimir(k, [(k === 'cert' ? D.registros : D.cartas)[+i]], D.igreja); });
   }
   async function escalasTela() {
     const T = 'Minhas escalas';

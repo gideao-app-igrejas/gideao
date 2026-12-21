@@ -45,8 +45,8 @@
   // 1.41 · perfis que se somam + permissões (padrão do perfil, tiradas e extras) · espelha o 35_perfis_permissoes.sql
   let PF = new Set(), acessoIni = null;
   const PERFIS = [['lider', '🧭 Líder', 'Sua célula, seus liderados e discipulado.'], ['pastor', '⛪ Pastor', 'Visão pastoral da unidade dele.'],
-    ['kids', '🧸 Voluntário do Kids', 'Sala, leitor de QR e chamar responsável.'], ['midia', '📺 Mídia', 'Central ao vivo durante o culto.'], ['presidente', '👑 Presidente', 'Recebe os 🆘 e os encaminhamentos. Vê a igreja toda.'], ['tesoureiro', '💰 Tesoureiro', 'Lança no Financeiro (onde as permissões valem).'], ['admin', '🛡️ Admin', 'Pode tudo na igreja.']];
-  const NOME_PERFIL = { lider: 'Líder', pastor: 'Pastor', kids: 'Kids', midia: 'Mídia', presidente: 'Pastor presidente', tesoureiro: 'Tesoureiro', admin: 'Admin' };
+    ['kids', '🧸 Voluntário do Kids', 'Sala, leitor de QR e chamar responsável.'], ['midia', '📺 Mídia', 'Central ao vivo durante o culto.'], ['presidente', '👑 Presidente', 'Recebe os 🆘 e os encaminhamentos. Vê a igreja toda.'], ['tesoureiro', '💰 Tesoureiro', 'Lança no Financeiro (onde as permissões valem).'], ['secretario', '📋 Secretário(a)', 'Certificados, cartas de transferência e carteirinhas (onde as permissões valem).'], ['admin', '🛡️ Admin', 'Pode tudo na igreja.']];
+  const NOME_PERFIL = { lider: 'Líder', pastor: 'Pastor', kids: 'Kids', midia: 'Mídia', presidente: 'Pastor presidente', tesoureiro: 'Tesoureiro', secretario: 'Secretaria', admin: 'Admin' };
   let nomePres = 'Pastor presidente'; // 1.45: cada igreja chama de um jeito (Bispo, Apóstolo…)
   const MINIST = ['lider', 'pastor', 'presidente', 'kids', 'midia']; // perfis que podem ser donos de permissões extras
   const PERMS = [['Pessoas', [['membros', 'Membros', 'Lista, cadastro e convites.'], ['celulas', 'Todas as células', 'Criar células e escolher líderes.'], ['discipulado', 'Discipulado e integração', 'Duplas e etapas da integração.']]],
@@ -58,12 +58,13 @@
     ['Financeiro', [['fin_contar', 'Contar a oferta do culto', 'Diáconos e voluntários: fazem a contagem do culto e são testemunhas. Não veem saldos nem lançamentos.'], ['fin_ver', 'Ver o financeiro', 'Conselho Fiscal e contadora: lançamentos, saldos, relatórios e exportação.'], ['fin_lancar', 'Lançar no financeiro', 'Tesoureiro: lançar e estornar (na unidade dele).'],
       ['fin_gerir', 'Gerir o financeiro', 'Tesoureiro geral: plano de contas, caixas e bancos, fundos, folha e fechamento do mês.'],
       ['fin_folha', 'Folha (pastores e autônomos)', 'Contadora: vê quanto cada pessoa recebe, cadastra e monta a folha. Para lançar e pagar, precisa também de Lançar no financeiro.']]],
+    ['Secretaria', [['secretaria', 'Secretaria', 'Certificados de batismo, apresentação e cursos, cartas de transferência e carteirinhas (na unidade dela).']]],
     ['Inventário', [['inventario', 'Inventário (patrimônio)', 'Itens, setores, empréstimos e etiquetas (na unidade dela). Vê os valores. O responsável de um setor não precisa desta marcação.']]],
     ['Em breve', [['relatorios', 'Relatórios', 'Números e acompanhamento.']]]];
-  const PADRAO = { pastor: ['membros', 'discipulado', 'oracao', 'testemunhos', 'cuidado_pastoral', 'avisos'], presidente: ['membros', 'celulas', 'discipulado', 'oracao', 'testemunhos', 'cuidado_pastoral', 'avisos', 'fin_ver'], kids: ['sala_kids'], midia: ['central'], tesoureiro: ['fin_lancar'] };
+  const PADRAO = { pastor: ['membros', 'discipulado', 'oracao', 'testemunhos', 'cuidado_pastoral', 'avisos'], presidente: ['membros', 'celulas', 'discipulado', 'oracao', 'testemunhos', 'cuidado_pastoral', 'avisos', 'fin_ver'], kids: ['sala_kids'], midia: ['central'], tesoureiro: ['fin_lancar'], secretario: ['secretaria'] };
   // 1.44 · rótulo do topo a partir dos perfis (ex.: Líder/Kids)
   const rotuloPerfis = () => [PF.has('presidente') && nomePres, PF.has('lider') && 'Líder', PF.has('pastor') && 'Pastor', (PF.has('kids') || funcoes.has('kids')) && 'Kids',
-    (PF.has('midia') || funcoes.has('midia')) && 'Mídia', funcoes.has('estacionamento') && !funcoes.has('midia') && 'Estacionamento', PF.has('tesoureiro') && 'Tesoureiro', ...minLid().map(x => x.nome.replace(/^Minist[eé]rio (de |da |do )?/i, ''))].filter(Boolean).join('/');
+    (PF.has('midia') || funcoes.has('midia')) && 'Mídia', funcoes.has('estacionamento') && !funcoes.has('midia') && 'Estacionamento', PF.has('tesoureiro') && 'Tesoureiro', PF.has('secretario') && 'Secretaria', ...minLid().map(x => x.nome.replace(/^Minist[eé]rio (de |da |do )?/i, ''))].filter(Boolean).join('/');
   const nomePerm = k => ((PERMS.flatMap(g => g[1]).find(x => x[0] === k) || [k, nomeModulo(k)])[1]).replace(/^\S+\s(?=[A-Z])/u, '');
 
   // ---------- modal ----------
@@ -1971,7 +1972,7 @@
     if (souAdmin) return `${voltar}<div class="linha-acoes abas-adm" style="margin-bottom:8px">
       ${g('Principal', `${bt('inicio', 'Início')}${lk('index.html', 'Estudo e Bíblia', 'biblia')}${lk('index.html#contribuicoes', 'Minhas contribuições', 'contrib')}${podeCentral() ? bt('central', 'Central') : ''}${bt('avisar', 'Avisar a mídia')}${cuidLk}${bt('membros', 'Membros')}${bt('recados', 'Recados')}${bt('cargos', 'Cargos')}`)}
       ${g('Pastoreio', `${bt('acomp', 'Acompanhamento')}${off('celulas') ? '' : bt('celulas', 'Células')}${off('discipulado') ? '' : bt('discipulado', 'Discipulado')}${off('integracao') ? '' : bt('integracao', 'Integração')}${bt('oracao', 'Oração')}${bt('testemunhos', 'Testemunhos')}`)}
-      ${g('Operação', `${bt('inscricoes', 'Inscrições')}${off('infantil') ? '' : bt('infantil', 'Infantil') + bt('sala', 'Leitor de QR')}${off('departamentos') ? '' : bt('escala', 'Escala')}${off('inventario') ? '' : bt('inventario', 'Inventário')}${bt('biblioteca', 'Biblioteca')}${bt('agenda', 'Agenda')}${bt('placa', 'Buscar placa')}`)}
+      ${g('Operação', `${bt('inscricoes', 'Inscrições')}${off('infantil') ? '' : bt('infantil', 'Infantil') + bt('sala', 'Leitor de QR')}${off('departamentos') ? '' : bt('escala', 'Escala')}${off('inventario') ? '' : bt('inventario', 'Inventário')}${bt('secretaria', 'Secretaria')}${bt('biblioteca', 'Biblioteca')}${bt('agenda', 'Agenda')}${bt('placa', 'Buscar placa')}`)}
       ${g('Ministérios', off('ministerios') ? '' : minMeus.map(x => bt('min:' + x.id + ':geral', x.nome)).join(''))}
       ${g('Administração', bt('igreja', 'Igreja') + (off('ministerios') ? '' : bt('ministerios', 'Ministérios')) + (off('financeiro') ? '' : bt('fin', finRot())) + bt('planos', 'Planos') + bt('saude', 'Saúde'))}
       ${g('Plataforma', souSuper ? bt('erros', 'Erros') + bt('igrejas', 'Igrejas') + bt('planosApp', 'Planos do app') + bt('conteudo', 'Conteúdo') : '')}</div>`;
@@ -1982,7 +1983,7 @@
     const kid = vKids ? `${bt('sala', 'Leitor de QR')}${podeAvisar() ? bt('avisar', 'Chamar responsável') : ''}${kLid ? bt('infantil', 'Crianças, turmas e cronograma') : ''}` : '';
     const mid = vMid ? `${bt('central', 'Central ao vivo')}${bt('placa', 'Buscar placa')}` : vEst ? `${bt('placa', 'Buscar placa')}${bt('avisar', 'Avisar a mídia')}` : '';
     const op = `${!eu.restrito && pode('membros') ? bt('membros', 'Membros') : ''}${!eu.restrito && pode('celulas') ? bt('celulas', 'Todas as células') : ''}${!eu.restrito && pode('discipulado') ? bt('discipulado', 'Discipulado') + bt('integracao', 'Integração') : ''}${!eu.restrito && (pode('avisos') || pode('membros')) ? bt('cargos', 'Cargos') : ''}
-      ${pode('eventos') || pode('checkin') || (!eu.restrito && pode('membros')) ? bt('inscricoes', 'Inscrições') : ''}${pode('infantil') ? bt('infantil', 'Infantil') : ''}${podeSala() ? bt('sala', 'Leitor de QR') : ''}${escPode ? bt('escala', 'Escala') : ''}${invPode ? bt('inventario', 'Inventário') : ''}${pode('agenda') ? bt('agenda', 'Agenda') : ''}${pode('biblioteca') ? bt('biblioteca', 'Biblioteca') : ''}${pode('oracao') ? bt('oracao', 'Oração') : ''}${pode('testemunhos') ? bt('testemunhos', 'Testemunhos') : ''}`;
+      ${pode('eventos') || pode('checkin') || (!eu.restrito && pode('membros')) ? bt('inscricoes', 'Inscrições') : ''}${pode('infantil') ? bt('infantil', 'Infantil') : ''}${podeSala() ? bt('sala', 'Leitor de QR') : ''}${escPode ? bt('escala', 'Escala') : ''}${invPode ? bt('inventario', 'Inventário') : ''}${secPode() ? bt('secretaria', 'Secretaria') : ''}${pode('agenda') ? bt('agenda', 'Agenda') : ''}${pode('biblioteca') ? bt('biblioteca', 'Biblioteca') : ''}${pode('oracao') ? bt('oracao', 'Oração') : ''}${pode('testemunhos') ? bt('testemunhos', 'Testemunhos') : ''}`;
     return `${voltar}<div class="linha-acoes abas-adm" style="margin-bottom:8px">${g('Principal', pri)}${g('Líder', lid)}${g(pres ? nomePres : 'Pastor', pas, pres ? 'igreja toda' : pastor ? nomeUnid(unidGestor()) || 'igreja toda' : '')}${g(kLid ? 'Ministério Infantil' : 'Kids', kid)}${g(vMid ? 'Mídia' : 'Estacionamento', mid)}${minLid().map(x => g(x.nome, (x.modelo === 'arte' ? [['geral', 'Visão geral'], ['pecas', 'Peças e roteiros'], ['elenco', 'Equipe e elenco'], ['ensaios', 'Ensaios'], ['fig', 'Figurino e cenário']] : [['geral', 'Visão geral'], ['elenco', 'Equipe'], ['ensaios', 'Ensaios e reuniões']]).map(([k, t]) => bt('min:' + x.id + ':' + k, t)).join(''))).join('')}${g('Operação', op)}${g('Financeiro', finPode() ? bt('fin', finRot()) : '')}</div>`;
   }
   // abas com histórico: o botão voltar (da tela e do celular) volta para a aba anterior
@@ -2037,6 +2038,20 @@
     const sub = invSub; invSub = null;
     return window.GID_INV.abrir(box, { sb, esc, abrirModal, fecharModal, unidades, nomeUnid, multi: multiUnid(), unidGestor: unidGestor(), eu, membros, nomeIgreja, sub });
   }
+  // 1.84 · secretaria.js só é baixado por quem abre a Secretaria (SQL 68)
+  const secPode = () => souAdmin || perms.has('secretaria');
+  let secArq = null;
+  async function abrirSec() {
+    const box = $('secAdm');
+    if (!window.GID_SEC) {
+      box.innerHTML = BS.esq('lista');
+      try { await (secArq ||= baixarJs('secretaria.js')); if (!window.GID_SEC) throw new Error('secretaria.js'); }
+      catch (e) { secArq = null; if (box.isConnected) { box.innerHTML = '<p class="erro">Não foi possível carregar a Secretaria. Confira a internet.</p><button type="button" class="btn pri" id="secDeNovo">Tentar de novo</button>'; $('secDeNovo').onclick = abrirSec; } return; }
+      if (!box.isConnected) return;
+    }
+    return window.GID_SEC.abrir(box, { sb, esc, abrirModal, fecharModal, unidades, multi: multiUnid(), unidGestor: unidGestor(), eu,
+      podeInativar: souAdmin || perms.has('membros'), depoisInativar: () => carregarMembros().catch(() => {}) });
+  }
   // 1.78 · ministerios.js só é baixado por quem abre um ministério ou o cadastro
   async function minJs(box) {
     if (window.GID_MIN) return true;
@@ -2063,6 +2078,8 @@
     if (aba === 'inicio' && eu.restrito && finPode() && !podeSala() && !podeCentral() && !podeAvisar() && !escPode && !invPode) aba = 'fin'; // só financeiro (tesoureiro, contadora): abre direto nele
     if (aba === 'fin' && finPode()) return tela('finAdm', abrirFin);
     if (aba === 'inventario' && invPode) return tela('invAdm', abrirInv); // 1.77
+    if (aba === 'inicio' && eu.restrito && secPode() && !finPode() && !podeSala() && !podeCentral() && !podeAvisar() && !escPode && !invPode && !minLid().length) aba = 'secretaria'; // 1.84: só secretaria
+    if (aba === 'secretaria' && secPode()) return tela('secAdm', abrirSec); // 1.84
     if (!aba.startsWith('min:') && window.GID_MIN) window.GID_MIN.parar();
     if (aba === 'inicio' && eu.restrito && minLid().length && !finPode() && !podeSala() && !podeCentral() && !podeAvisar() && !escPode && !invPode) aba = 'min:' + minLid()[0].id + ':geral'; // 1.78: só líder de ministério
     if (aba.startsWith('min:')) { const [, mid, sub] = aba.split(':'); if (minVejo(mid)) return tela('minAdm', () => abrirMin(mid, sub || 'geral')); aba = 'inicio'; return render(); }
