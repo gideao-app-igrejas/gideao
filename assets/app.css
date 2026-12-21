@@ -2503,3 +2503,12 @@ html[data-tema="escuro"] .fn-teste{background:var(--am950);color:var(--am100)}
 .pq-ic.vf-no{background:var(--vm100);color:var(--vm700)}
 .vf-ok{display:inline-block;background:var(--vd100);color:var(--ok);font-weight:700;padding:8px 14px;border-radius:99px}
 .vf-ruim{display:inline-block;background:var(--vm100);color:var(--vm700);font-weight:700;padding:8px 14px;border-radius:99px}
+
+/* 1.85.2 · Conteúdo → Trilhas em lista */
+.tri-lista{margin-bottom:12px}
+.tri-lin{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px;padding:14px 16px}
+.tri-lin .tri-tx{flex:1;min-width:180px;display:flex;flex-direction:column;gap:2px}
+.tri-lin .tri-tx .mut{font-size:var(--t13)}
+.tri-lin .linha-acoes{margin:0}
+.tri-form{margin-bottom:10px;border:1px solid var(--az)}
+@media (max-width:600px){.tri-lin .linha-acoes{width:100%}.tri-lin .linha-acoes .btn{flex:1}}

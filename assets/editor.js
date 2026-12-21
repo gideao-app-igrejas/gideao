@@ -36,7 +36,7 @@
     box.innerHTML = `${BS.cab('folder', 'Conteúdo', 'As alterações aparecem para todos assim que você salva')}
       <div class="linha-acoes" style="margin-bottom:14px">${[['paginas', '📄 Páginas'], ['trilhas', '🧭 Trilhas'], ['importar', '⬆️ Importar .md']]
         .map(([k, t]) => `<button class="btn peq ${sub === k ? 'pri' : ''}" data-sub="${k}">${t}</button>`).join('')}</div><div id="edArea"></div>`;
-    box.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => { sub = b.dataset.sub; selP = null; render(); });
+    box.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => { sub = b.dataset.sub; selP = null; triEd = null; render(); });
     ({ paginas: telaPaginas, trilhas: telaTrilhas, plano: telaPlano, importar: telaImportarMd })[sub]();
   }
 
@@ -174,27 +174,40 @@
   }
 
   // ---------------- trilhas ----------------
+  // 1.85.2 · trilhas em lista, com Editar e Excluir
+  let triEd = null; // id da trilha aberta para editar
   function telaTrilhas() {
-    area().innerHTML = T.map(t => `<div class="card" style="margin-bottom:12px" data-tri="${esc(t.id)}">
+    const qtd = id => P.filter(p => p.trilha_id === id).length;
+    area().innerHTML = `<div class="lista tri-lista">${T.map(t => triEd === t.id ? `<div class="card tri-form" data-tri="${esc(t.id)}">
+        <h3 style="margin-top:0">Editar trilha</h3>
         <div class="grade"><div><label>Título</label><input class="tTit" value="${esc(t.titulo)}" maxlength="120"></div>
         <div><label>Ordem na tela inicial</label><input class="tOrd" type="number" value="${t.ordem}"></div></div>
         <label>Livros (linha pequena no cartão)</label><input class="tLiv" value="${esc(t.livros || '')}" maxlength="120" placeholder="Ex.: Josué a 1 Reis">
-        <label>Descrição</label><input class="tDesc" value="${esc(t.descricao)}" maxlength="400">
+        <label>Descrição</label><textarea class="tDesc" maxlength="400" rows="3">${esc(t.descricao || '')}</textarea>
         <label style="display:flex;gap:10px;align-items:center"><input type="checkbox" class="tPub" ${t.publicado ? 'checked' : ''} style="width:22px;height:22px"> Publicada</label>
-        <p class="mut">${P.filter(p => p.trilha_id === t.id).length} páginas · endereço: ${esc(t.id)}</p>
-        <div class="linha-acoes"><button class="btn pri peq tSalvar">Salvar</button><button class="btn peq tDel">Excluir</button></div></div>`).join('') +
+        <p class="mut">${qtd(t.id)} páginas · endereço: ${esc(t.id)}</p>
+        <div class="linha-acoes"><button class="btn pri peq tSalvar">Salvar</button><button class="btn peq tCanc">Cancelar</button></div></div>`
+      : `<div class="card tri-lin" data-tri="${esc(t.id)}"><div class="tri-tx"><b>${esc(t.titulo)}</b>
+        <span class="mut">${t.livros ? esc(t.livros) + ' · ' : ''}${qtd(t.id)} páginas · ordem ${t.ordem}</span></div>
+        <span class="pill ${t.publicado ? 'ok' : 'pend'}">${t.publicado ? 'Publicada' : 'Rascunho'}</span>
+        <div class="linha-acoes"><button class="btn peq tEdit">Editar</button><button class="btn peq tDel">Excluir</button></div></div>`).join('')}</div>` +
       `<div class="card"><h3 style="margin-top:0">+ Nova trilha</h3>
         <div class="grade"><div><label>Título</label><input id="ntTit" maxlength="120" placeholder="Ex.: Deus liberta o seu povo"></div><div><label>Endereço</label><input id="ntId" maxlength="40" placeholder="exodo"></div></div>
         <label>Livros (linha pequena)</label><input id="ntLiv" maxlength="120" placeholder="Ex.: Êxodo a Deuteronômio">
-        <label>Descrição</label><input id="ntDesc" maxlength="400"><p class="erro" id="ntErro"></p><button class="btn pri" id="ntSalvar">Criar trilha</button></div>`;
+        <label>Descrição</label><textarea id="ntDesc" maxlength="400" rows="3"></textarea><p class="erro" id="ntErro"></p><button class="btn pri" id="ntSalvar">Criar trilha</button></div>`;
     area().querySelectorAll('[data-tri]').forEach(c => {
-      const id = c.dataset.tri;
-      c.querySelector('.tSalvar').onclick = async () => {
-        const { error } = await sb.from('conteudo_trilhas').update({ titulo: c.querySelector('.tTit').value.trim(), descricao: c.querySelector('.tDesc').value.trim(), livros: c.querySelector('.tLiv').value.trim(), ordem: +c.querySelector('.tOrd').value || 0, publicado: c.querySelector('.tPub').checked }).eq('id', id);
-        if (error) return BS.alerta(error.message);
-        limparCache(); await carregar(); U.alertaRapido('Trilha salva ✓'); telaTrilhas();
+      const id = c.dataset.tri, q = s => c.querySelector(s);
+      if (q('.tEdit')) q('.tEdit').onclick = () => { triEd = id; telaTrilhas(); const f = area().querySelector('.tri-form'); if (f) { f.scrollIntoView({ block: 'nearest' }); f.querySelector('.tTit').focus(); } };
+      if (q('.tCanc')) q('.tCanc').onclick = () => { triEd = null; telaTrilhas(); };
+      if (q('.tSalvar')) q('.tSalvar').onclick = async () => {
+        const titulo = q('.tTit').value.trim();
+        if (!titulo) return BS.alerta('Preencha o título da trilha.');
+        q('.tSalvar').disabled = true;
+        const { error } = await sb.from('conteudo_trilhas').update({ titulo, descricao: q('.tDesc').value.trim(), livros: q('.tLiv').value.trim(), ordem: +q('.tOrd').value || 0, publicado: q('.tPub').checked }).eq('id', id);
+        if (error) { if (c.isConnected) q('.tSalvar').disabled = false; return BS.alerta(error.message); }
+        triEd = null; limparCache(); await carregar(); U.alertaRapido('Trilha salva ✓'); if (sub === 'trilhas' && area()) telaTrilhas();
       };
-      c.querySelector('.tDel').onclick = async () => {
+      if (q('.tDel')) q('.tDel').onclick = async () => {
         if (P.some(p => p.trilha_id === id)) return BS.alerta('Mova ou exclua as páginas desta trilha antes de excluí-la.');
         if (!await BS.excluir('Excluir esta trilha?', '', { sim: 'Excluir trilha' })) return;
         const { error } = await sb.from('conteudo_trilhas').delete().eq('id', id);
