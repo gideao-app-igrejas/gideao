@@ -1756,13 +1756,13 @@
     }
     const { data: ig } = await sb.from('igrejas').select('*').eq('id', m.igreja_id).maybeSingle();
     if (ig) { nomeIgreja = ig.nome; BS.marcaIgreja(ig.nome); if (ig.cor) BS.aplicarCorIgreja(ig.cor); if (ig.vinculo_modo) igrejaModo = ig.vinculo_modo; igCfg = ig; recursosOff = ig.recursos_off || []; }
-    await lerEscPode(); await lerInvPode(); await lerMin();
+    await lerEscPode(); await lerInvPode(); await lerMin(); await lerFinTeste();
     titulos();
     if (souAdmin) { const { data: sa } = await sb.from('superadmins').select('user_id').eq('user_id', session.user.id).maybeSingle(); souSuper = !!sa; }
     await carregarTudo(); render(); alIniciar();
     // perfil ou permissão mudou no Painel: remonta o menu sem sair e entrar
     if (acessoIni && BS.vigiarAcesso) BS.vigiarAcesso(acessoIni, async () => {
-      await lerAcesso(eu); await lerEscPode(); await lerInvPode(); await lerMin(); titulos();
+      await lerAcesso(eu); await lerEscPode(); await lerInvPode(); await lerMin(); await lerFinTeste(); titulos();
       if (souAdmin && !souSuper) { const { data: sa } = await sb.from('superadmins').select('user_id').eq('user_id', session.user.id).maybeSingle(); souSuper = !!sa; }
       await carregarTudo(); render(); alNomes = null; if (aba !== 'inicio') alAtualizar(); });
   }
@@ -1973,7 +1973,7 @@
       ${g('Pastoreio', `${bt('acomp', 'Acompanhamento')}${off('celulas') ? '' : bt('celulas', 'Células')}${off('discipulado') ? '' : bt('discipulado', 'Discipulado')}${off('integracao') ? '' : bt('integracao', 'Integração')}${bt('oracao', 'Oração')}${bt('testemunhos', 'Testemunhos')}`)}
       ${g('Operação', `${bt('inscricoes', 'Inscrições')}${off('infantil') ? '' : bt('infantil', 'Infantil') + bt('sala', 'Leitor de QR')}${off('departamentos') ? '' : bt('escala', 'Escala')}${off('inventario') ? '' : bt('inventario', 'Inventário')}${bt('biblioteca', 'Biblioteca')}${bt('agenda', 'Agenda')}${bt('placa', 'Buscar placa')}`)}
       ${g('Ministérios', off('ministerios') ? '' : minMeus.map(x => bt('min:' + x.id + ':geral', x.nome)).join(''))}
-      ${g('Administração', bt('igreja', 'Igreja') + (off('ministerios') ? '' : bt('ministerios', 'Ministérios')) + (off('financeiro') ? '' : bt('fin', 'Financeiro')) + bt('planos', 'Planos') + bt('saude', 'Saúde'))}
+      ${g('Administração', bt('igreja', 'Igreja') + (off('ministerios') ? '' : bt('ministerios', 'Ministérios')) + (off('financeiro') ? '' : bt('fin', finRot())) + bt('planos', 'Planos') + bt('saude', 'Saúde'))}
       ${g('Plataforma', souSuper ? bt('erros', 'Erros') + bt('igrejas', 'Igrejas') + bt('planosApp', 'Planos do app') + bt('conteudo', 'Conteúdo') : '')}</div>`;
     const pri = `${bt('inicio', 'Início')}${lk('index.html', 'Estudo e Bíblia', 'biblia')}${lk('index.html#contribuicoes', 'Minhas contribuições', 'contrib')}${podeAvisar() && !vKids ? bt('avisar', 'Avisar a mídia') : ''}${pastor ? '' : cuidLk}${eu.restrito ? '' : bt('recados', 'Recados')}`;
     const lid = PF.has('lider') ? `${bt('acomp', 'Acompanhamento')}${off('celulas') ? '' : bt('celulas', 'Minha célula')}${bt('membros', pode('membros') ? 'Membros' : 'Meus liderados')}${off('discipulado') ? '' : bt('discipulado', 'Discipulado')}${off('integracao') ? '' : bt('integracao', 'Integração')}` : '';
@@ -1983,7 +1983,7 @@
     const mid = vMid ? `${bt('central', 'Central ao vivo')}${bt('placa', 'Buscar placa')}` : vEst ? `${bt('placa', 'Buscar placa')}${bt('avisar', 'Avisar a mídia')}` : '';
     const op = `${!eu.restrito && pode('membros') ? bt('membros', 'Membros') : ''}${!eu.restrito && pode('celulas') ? bt('celulas', 'Todas as células') : ''}${!eu.restrito && pode('discipulado') ? bt('discipulado', 'Discipulado') + bt('integracao', 'Integração') : ''}${!eu.restrito && (pode('avisos') || pode('membros')) ? bt('cargos', 'Cargos') : ''}
       ${pode('eventos') || pode('checkin') || (!eu.restrito && pode('membros')) ? bt('inscricoes', 'Inscrições') : ''}${pode('infantil') ? bt('infantil', 'Infantil') : ''}${podeSala() ? bt('sala', 'Leitor de QR') : ''}${escPode ? bt('escala', 'Escala') : ''}${invPode ? bt('inventario', 'Inventário') : ''}${pode('agenda') ? bt('agenda', 'Agenda') : ''}${pode('biblioteca') ? bt('biblioteca', 'Biblioteca') : ''}${pode('oracao') ? bt('oracao', 'Oração') : ''}${pode('testemunhos') ? bt('testemunhos', 'Testemunhos') : ''}`;
-    return `${voltar}<div class="linha-acoes abas-adm" style="margin-bottom:8px">${g('Principal', pri)}${g('Líder', lid)}${g(pres ? nomePres : 'Pastor', pas, pres ? 'igreja toda' : pastor ? nomeUnid(unidGestor()) || 'igreja toda' : '')}${g(kLid ? 'Ministério Infantil' : 'Kids', kid)}${g(vMid ? 'Mídia' : 'Estacionamento', mid)}${minLid().map(x => g(x.nome, (x.modelo === 'arte' ? [['geral', 'Visão geral'], ['pecas', 'Peças e roteiros'], ['elenco', 'Equipe e elenco'], ['ensaios', 'Ensaios'], ['fig', 'Figurino e cenário']] : [['geral', 'Visão geral'], ['elenco', 'Equipe'], ['ensaios', 'Ensaios e reuniões']]).map(([k, t]) => bt('min:' + x.id + ':' + k, t)).join(''))).join('')}${g('Operação', op)}${g('Financeiro', finPode() ? bt('fin', 'Financeiro') : '')}</div>`;
+    return `${voltar}<div class="linha-acoes abas-adm" style="margin-bottom:8px">${g('Principal', pri)}${g('Líder', lid)}${g(pres ? nomePres : 'Pastor', pas, pres ? 'igreja toda' : pastor ? nomeUnid(unidGestor()) || 'igreja toda' : '')}${g(kLid ? 'Ministério Infantil' : 'Kids', kid)}${g(vMid ? 'Mídia' : 'Estacionamento', mid)}${minLid().map(x => g(x.nome, (x.modelo === 'arte' ? [['geral', 'Visão geral'], ['pecas', 'Peças e roteiros'], ['elenco', 'Equipe e elenco'], ['ensaios', 'Ensaios'], ['fig', 'Figurino e cenário']] : [['geral', 'Visão geral'], ['elenco', 'Equipe'], ['ensaios', 'Ensaios e reuniões']]).map(([k, t]) => bt('min:' + x.id + ':' + k, t)).join(''))).join('')}${g('Operação', op)}${g('Financeiro', finPode() ? bt('fin', finRot()) : '')}</div>`;
   }
   // abas com histórico: o botão voltar (da tela e do celular) volta para a aba anterior
   function irAba(a, trocar) {
@@ -2005,6 +2005,10 @@
   const podeSala = () => !recursosOff.includes('infantil') && (souAdmin || perms.has('infantil') || funcoes.has('kids'));
   const podePlaca = () => souAdmin || funcoes.has('midia') || funcoes.has('estacionamento');
   // 1.63 · Financeiro (assets/financeiro.js): ver, lançar ou gerir; o banco confere tudo de novo
+  // 1.81 · Financeiro "em teste" até completar os 5 passos com a contadora (SQL 65)
+  let finTeste = false;
+  const finRot = () => 'Financeiro' + (finTeste ? ' <span class="fin-teste">em teste</span>' : '');
+  async function lerFinTeste() { finTeste = false; if (!finPode()) return; try { const { data, error } = await sb.rpc('fin_em_teste'); finTeste = !error && data === true; } catch (e) {} }
   const finPode = () => !recursosOff.includes('financeiro') && (souAdmin || ['fin_contar', 'fin_ver', 'fin_lancar', 'fin_gerir', 'fin_folha'].some(k => perms.has(k)));
   // 1.73 · financeiro.js, folha.js e relatorios.js (1.74) só são baixados por quem abre o Financeiro
   let finArq = null, finSub = null;
@@ -2046,7 +2050,7 @@
     marcar: (id, sub) => { aba = 'min:' + id + ':' + sub; history.replaceState({ gAba: aba }, '', 'admin.html?aba=' + aba); document.querySelectorAll('.abas-adm [data-aba]').forEach(b => b.classList.toggle('pri', b.dataset.aba === aba || (souAdmin && b.dataset.aba === 'min:' + id + ':geral'))); } });
   async function abrirMin(id, sub) { const box = $('minAdm'); if (await minJs(box)) window.GID_MIN.abrir(box, minCtx(), id, sub); }
   async function abrirMinCfg() { const box = $('minCfg'); if (await minJs(box)) window.GID_MIN.config(box, minCtx()); }
-  const finCtx = () => ({ sb, esc, tarefa: alTarefa, abrirModal, fecharModal, alertaRapido, souAdmin, unidades, nomeUnid, multi: multiUnid(), unidGestor: unidGestor(), eu });
+  const finCtx = () => ({ finTeste, sb, esc, tarefa: alTarefa, abrirModal, fecharModal, alertaRapido, souAdmin, unidades, nomeUnid, multi: multiUnid(), unidGestor: unidGestor(), eu });
   function render() {
     const tela = (id, fn) => { app.innerHTML = abas() + `<div id="${id}"></div>`; ligarAbas(); fn(); };
     if (centralCanal && aba !== 'central') pararCentral();
@@ -2488,9 +2492,35 @@
       { k: 'pix', ic: 'wallet', t: 'PIX da igreja', s: 'A chave aparece em Minhas contribuições', ok: st.pix, aba: 'igreja', na: 1, op: 1 },
       { k: 'kids', ic: 'baby', t: 'Ministério Infantil', s: 'Turmas e equipe do Kids', ok: st.kids, aba: 'infantil', na: 1, op: 1, off: 'infantil' },
       { k: 'escala', ic: 'calclock', t: 'Escala de serviço', s: 'Departamentos, funções e cultos fixos', ok: st.escala, aba: 'escala', na: 1, op: 1 },
-      { k: 'fin', ic: 'fin', t: 'Financeiro', s: 'Data de corte, plano de contas, caixa e banco', ok: st.fin, aba: 'fin', na: 1, op: 1, off: 'financeiro' }
+      implFinItem(st)
     ].filter(x => !(x.off && off.includes(x.off)) && !(['agenda', 'pix', 'kids', 'escala', 'fin'].includes(x.k) && (st[x.k] === undefined || st[x.k] === null)))
      .map(x => ({ ...x, ok: !!x.ok, na: x.na ? 1 : 0, nao: !x.ok && ((st.cfg && st.cfg.na) || []).includes(x.k) }));
+  }
+  // 1.81 · Financeiro em 5 passos com a contadora (SQL 65; sem ele, st.fin é true/false como no 58)
+  function implFinPassos(F) {
+    const dt = x => x ? new Date(x + (x.length === 10 ? 'T12:00' : '')).toLocaleDateString('pt-BR') : '';
+    return [
+      { k: 'plano', t: 'Plano de contas conferido com a contadora', s: F.plano ? 'Marcado em ' + dt(F.plano.em) : 'Mostre o plano (Financeiro → Cadastros → Plano de contas) e ajuste o que ela pedir', ok: !!F.plano, man: 1 },
+      { k: 'formato', t: 'Formato do arquivo para a contadora', s: F.formato ? F.formato.v : 'Pergunte qual formato de arquivo o sistema dela aceita e anote aqui', ok: !!F.formato, txt: 1 },
+      { k: 'corte', t: 'Data de corte definida', s: F.corte ? 'Desde ' + dt(F.corte) : 'Escolha a data em que o Financeiro começa', ok: !!F.corte, auto: 1 },
+      { k: 'saldos', t: 'Saldos iniciais lançados', s: F.saldos ? 'Lançado em Caixas e bancos → Saldo inicial' : F.sem_saldo ? 'Marcado: a igreja começou sem saldo' : 'Financeiro → Cadastros → Caixas e bancos → Saldo inicial', ok: !!(F.saldos || F.sem_saldo), auto: 1, sem: !F.saldos },
+      { k: 'paralelo', t: '1º mês conferido com a contadora', s: F.paralelo ? 'Marcado em ' + dt(F.paralelo.em) : 'Use o Financeiro junto com o controle atual por 1 mês e confira com ela', ok: !!F.paralelo, man: 1 }
+    ];
+  }
+  function implFinItem(st) {
+    const F = st.fin && typeof st.fin === 'object' ? st.fin : null, base = { k: 'fin', ic: 'fin', t: 'Financeiro', aba: 'fin', na: 1, op: 1, off: 'financeiro' };
+    if (!F) return { ...base, s: 'Data de corte, plano de contas, caixa e banco', ok: st.fin };
+    if (!F.iniciado) return { ...base, s: 'Comece pela data de corte; depois são 5 passos com a contadora', ok: false, finP: [] };
+    const P = implFinPassos(F), n = P.filter(x => x.ok).length;
+    return { ...base, s: F.ok ? 'Os 5 passos com a contadora estão feitos' : `${n} de 5 passos com a contadora · fica "em teste" até completar`, ok: F.ok, finP: P };
+  }
+  async function implFinMarcar(k, v) {
+    const { data, error } = await sb.rpc('implantacao_fin', { p_passo: k, p_valor: v });
+    if (error) { BS.alerta(error.message); return false; }
+    const era = finTeste; finTeste = !!(data && data.iniciado && !data.ok);
+    await implLer(); implLista(); if ($('implIni')) implCard(); if ($('igImplBox')) implIgreja();
+    if (era !== finTeste) { render(); BS.aviso(finTeste ? 'Financeiro voltou a ficar "em teste".' : 'Financeiro pronto: saiu do "em teste".'); }
+    return true;
   }
   const implConta = L => ({ feitos: L.filter(x => x.ok || x.nao).length, total: L.length });
   async function implLer() { const { data, error } = await sb.rpc('implantacao_status'); implSt = error ? null : data; return implSt; }
@@ -2523,7 +2553,14 @@
     const L = implItens(st), { feitos, total } = implConta(L), na = (st.cfg && st.cfg.na) || [], oculto = !!(st.cfg && st.cfg.oculto);
     const item = x => `<li class="impl-it ${x.ok ? 'ok' : x.nao ? 'na' : ''}"><span class="impl-ck"><span class="tt-ic" data-i="${x.ok ? 'check' : x.ic}"></span></span>
       <span class="impl-c"><b>${esc(x.t)}</b><small>${x.nao ? 'Marcado como "não se aplica"' : esc(x.s)}</small></span>
-      <span class="impl-a">${!x.ok && !x.nao ? `<button class="btn pri peq" data-igo="${x.k}">Fazer agora</button>` : ''}${x.na && !x.ok ? `<button class="btn peq" data-ina="${x.k}">${x.nao ? 'Desfazer' : 'Não se aplica'}</button>` : ''}${x.ok && (x.imp || x.conv) ? `<button class="btn peq" data-igo="${x.k}">Abrir</button>` : ''}</span></li>`;
+      <span class="impl-a">${!x.ok && !x.nao ? `<button class="btn pri peq" data-igo="${x.k}">Fazer agora</button>` : ''}${x.na && !x.ok ? `<button class="btn peq" data-ina="${x.k}">${x.nao ? 'Desfazer' : 'Não se aplica'}</button>` : ''}${x.ok && (x.imp || x.conv) ? `<button class="btn peq" data-igo="${x.k}">Abrir</button>` : ''}</span></li>${x.finP && x.finP.length && !x.nao ? implFinHtml(x.finP) : ''}`;
+    function implFinHtml(P) {
+      return `<li class="impl-fin"><ol>${P.map(p => `<li class="${p.ok ? 'ok' : ''}"><span class="impl-ck">${p.ok ? '<span class="tt-ic" data-i="check"></span>' : ''}</span>
+        <span class="impl-c"><b>${esc(p.t)}</b><small>${esc(p.s)}</small></span><span class="impl-a">${p.man ? `<button class="btn peq ${p.ok ? '' : 'pri'}" data-ifin="${p.k}" data-v="${p.ok ? '' : 'sim'}">${p.ok ? 'Desmarcar' : 'Marcar como feito'}</button>`
+          : p.txt ? `<button class="btn peq ${p.ok ? '' : 'pri'}" data-ifmt>${p.ok ? 'Editar' : 'Anotar'}</button>`
+          : p.k === 'saldos' && p.sem ? (p.ok ? '<button class="btn peq" data-ifin="sem_saldo" data-v="">Desfazer</button>' : '<button class="btn pri peq" data-igo="fin">Abrir</button><button class="btn peq" data-ifin="sem_saldo" data-v="sim">Começou sem saldo</button>')
+          : !p.ok ? '<button class="btn pri peq" data-igo="fin">Abrir</button>' : ''}</span></li>`).join('')}</ol></li>`;
+    }
     abrirModal(`<div class="impl-w"><div class="impl-mh">${implRing(feitos, total)}<div><h2>Implantação da igreja</h2><p class="mut">${feitos === total ? 'Tudo pronto. A igreja pode começar a usar.' : 'O que falta para a igreja começar a usar o app. Comece pelos líderes e a equipe; depois convide todos.'}</p></div></div>
       <h3 class="impl-g">Essencial</h3><ul class="impl-l">${L.filter(x => !x.op).map(item).join('')}</ul>
       ${L.some(x => x.op) ? `<h3 class="impl-g">Quando a igreja estiver pronta</h3><ul class="impl-l">${L.filter(x => x.op).map(item).join('')}</ul>` : ''}
@@ -2533,6 +2570,10 @@
     document.querySelectorAll('[data-ina]').forEach(b => b.onclick = async () => { const k = b.dataset.ina; b.disabled = true;
       if (await implSalvar(na.includes(k) ? na.filter(x => x !== k) : [...na, k], oculto)) { implLista(); if ($('implIni')) implCard(); if ($('igImplBox')) implIgreja(); } else b.disabled = false; });
     $('implMos').onchange = async e => { if (await implSalvar(na, !e.target.checked)) { if ($('implIni')) implCard(); implLista(); } };
+    document.querySelectorAll('[data-ifin]').forEach(b => b.onclick = async () => { b.disabled = true; if (!await implFinMarcar(b.dataset.ifin, b.dataset.v || null)) b.disabled = false; });
+    document.querySelectorAll('[data-ifmt]').forEach(b => b.onclick = async () => {
+      const F = st.fin || {}, v = await BS.perguntar('Formato do arquivo para a contadora', { l: 'Qual formato o sistema dela aceita? (deixe em branco para desmarcar)', v: F.formato ? F.formato.v : '', max: 200 }, { sim: 'Salvar' });
+      if (v === null) return implLista(); await implFinMarcar('formato', v); });
   }
   async function implIgreja() {
     const b = $('igImplBox'); if (!b || !souAdmin) return;
@@ -2681,7 +2722,7 @@
   function cmdItens() {
     const L = [], vistos = new Set();
     if (!eu.restrito) membros.forEach(r => L.push({ t: r.nome, k: 'pessoa', pessoa: r.membro_id }));
-    const tmp = document.createElement('div'); tmp.innerHTML = abas();
+    const tmp = document.createElement('div'); tmp.innerHTML = abas(); tmp.querySelectorAll('.fin-teste').forEach(x => x.remove());
     tmp.querySelectorAll('[data-aba],a[href]').forEach(b => { const t = b.textContent.trim(); if (!t || vistos.has(t)) return; vistos.add(t); L.push({ t, k: 'tela', aba: b.dataset.aba, href: b.dataset.aba ? null : b.getAttribute('href') }); });
     dshNovoItens().forEach(o => L.push({ ...o, k: 'ação' }));
     const ct = alLer().culto; L.push({ t: 'Abrir alertas', ic: 'bell', k: 'ação', fn: () => alAbrir() }, { t: ct ? 'Desligar o Modo culto' : 'Ligar o Modo culto por 2 horas', ic: 'belloff', k: 'ação', fn: () => alCulto(ct ? 0 : 2) });

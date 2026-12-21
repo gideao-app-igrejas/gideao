@@ -2457,3 +2457,16 @@ html.mfa-on body{overflow:hidden}
 .mfa-i{padding:8px 0;border-top:1px solid var(--lin)}
 .mfa-i:first-child{border-top:0}
 .mfa-i small{display:block;margin-top:2px;font-size:var(--t12)}
+
+/* 1.81 · Financeiro no checklist de implantação + "em teste" */
+.impl-fin{list-style:none;padding:0 12px 12px 60px;border-top:0}
+.impl-fin ol{list-style:none;margin:0;padding:0;border-left:2px solid var(--lin);display:flex;flex-direction:column}
+.impl-fin ol>li{display:flex;gap:10px;align-items:center;padding:8px 0 8px 12px}
+.impl-fin .impl-ck{width:24px;height:24px;border-radius:50%;background:var(--sf2);border:1.5px solid var(--lin)}
+.impl-fin li.ok .impl-ck{background:var(--okc);border-color:transparent;color:var(--ok)}
+.impl-fin .impl-c b{font-size:var(--t14)}.impl-fin li.ok .impl-c b{color:var(--mut)}
+.fin-teste{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:var(--am100);color:var(--am800);font:700 var(--t11) var(--fb);vertical-align:middle;letter-spacing:.2px}
+html[data-tema="escuro"] .fin-teste{background:var(--am900);color:var(--am200)}
+.fn-teste{margin:0 0 14px;padding:10px 14px;border-radius:12px;background:var(--am50);color:var(--am900);font-size:var(--t14)}
+html[data-tema="escuro"] .fn-teste{background:var(--am950);color:var(--am100)}
+@media(max-width:600px){.impl-fin{padding-left:12px}.impl-fin ol>li{flex-wrap:wrap}.impl-fin .impl-a{width:100%;padding-left:34px;justify-content:flex-start}}

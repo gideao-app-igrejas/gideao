@@ -92,8 +92,8 @@
     const nav = !E.nivel && !E.folha ? '' : `<nav class="fn-nav">${NAV.filter(([k]) => k === 'folha' ? E.folha : E.nivel || (k === 'culto' && E.contar)).map(([k, t]) => `<button type="button" class="${sub === k ? 'on' : ''}" data-fsub="${k}">${t}${k === 'pagar' && venc ? ` <span class="fn-bdg">${venc}</span>` : ''}${k === 'banco' && bcPend ? ` <span class="fn-bdg az">${bcPend}</span>` : ''}</button>`).join('')}
       ${!E.nivel ? '' : `<span class="fn-sp"></span><div class="fn-ddw fn-dir"><button type="button" class="${cadOn ? 'on' : ''}" data-fdd>${ic('cfg')} ${cadOn ? cadOn[1] : 'Cadastros'} ${ic('baixo')}</button>${ddHtml(CAD.map(([k, t, d]) => [`data-fsub="${k}"`, '', t, d]))}</div>`}</nav>`;
     const papel = E.nivel >= 3 ? 'Tesouraria' : E.nivel === 2 ? 'Lançamentos' : E.nivel ? 'Consulta' : E.contar ? 'Contagem do culto' : 'Folha';
-    return `<div class="fn-hd"><div class="fn-hic">${ic('carteira')}</div><div class="fn-ht"><h1>Financeiro</h1><p>${papel}${X.unidGestor ? ' · ' + e(nomeU(X.unidGestor)) : ''} · desde ${dBR(E.data_corte)}</p></div>
-      <div class="fn-hac">${mesH}${selU}${novo}</div></div>${nav}<div id="finCorpo">${BS.esq('lista')}</div>`;
+    return `<div class="fn-hd"><div class="fn-hic">${ic('carteira')}</div><div class="fn-ht"><h1>Financeiro${X.finTeste ? ' <span class="fin-teste">em teste</span>' : ''}</h1><p>${papel}${X.unidGestor ? ' · ' + e(nomeU(X.unidGestor)) : ''} · desde ${dBR(E.data_corte)}</p></div>
+      <div class="fn-hac">${mesH}${selU}${novo}</div></div>${nav}${X.finTeste ? '<p class="fn-teste"><b>Em teste.</b> Ainda faltam passos com a contadora (o admin acompanha em Igreja → Implantação da igreja). Até lá, mantenha o controle atual em paralelo.</p>' : ''}<div id="finCorpo">${BS.esq('lista')}</div>`;
   }
   // sub-abas compactas (segmentado) + botão Configurar à direita
   function segHtml(tabs, cur, attr, cfg) {
