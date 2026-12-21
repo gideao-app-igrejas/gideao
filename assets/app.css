@@ -2470,3 +2470,8 @@ html[data-tema="escuro"] .fin-teste{background:var(--am900);color:var(--am200)}
 .fn-teste{margin:0 0 14px;padding:10px 14px;border-radius:12px;background:var(--am50);color:var(--am900);font-size:var(--t14)}
 html[data-tema="escuro"] .fn-teste{background:var(--am950);color:var(--am100)}
 @media(max-width:600px){.impl-fin{padding-left:12px}.impl-fin ol>li{flex-wrap:wrap}.impl-fin .impl-a{width:100%;padding-left:34px;justify-content:flex-start}}
+
+/* 1.82 · LGPD: privacidade e meus dados */
+.lgpd-aviso{display:flex;flex-direction:column;gap:6px;align-items:flex-start;margin-top:14px;padding:12px 14px;border:1px solid var(--lin);border-left:4px solid var(--vm600);border-radius:12px;background:var(--sf2);color:var(--ink)}
+.lgpd-aviso span{color:var(--mut);font-size:var(--t14)}
+.lgpd-aviso .btn{margin-top:4px}

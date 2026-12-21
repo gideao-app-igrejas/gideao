@@ -2453,6 +2453,7 @@
         <p style="margin:14px 0 4px"><b>Tamanho da letra</b></p><div class="linha-acoes"><button class="btn" id="cfMenos">A− Diminuir</button><button class="btn" id="cfMais">A+ Aumentar</button></div>
         <p style="margin:14px 0 4px"><b>Aparência</b></p><div class="linha-acoes" id="cfTema">${[['claro', '☀️ Claro'], ['creme', '📜 Creme'], ['escuro', '🌙 Escuro']].map(([k, t]) => `<button class="btn${(document.documentElement.dataset.tema || 'claro') === k ? ' pri' : ''}" data-tema="${k}">${t}</button>`).join('')}</div></div>
       <div class="card" id="cDados" style="margin-top:14px"><h2 style="margin-top:0">Meus dados</h2><div id="cDadosC">${BS.esq('mini')}</div></div>
+      <div class="card" id="cLgpd" style="margin-top:14px"><h2 style="margin-top:0">Privacidade e meus dados</h2><div id="cLgpdC">${BS.esq('mini')}</div></div>
       <div class="card oculto" id="cCarros" style="margin-top:14px"><h2 style="margin-top:0">🚗 Meus carros</h2><p class="mut" style="font-size:13px">Se o seu carro estiver com farol aceso ou bloqueando a saída durante o culto, a equipe do estacionamento consegue te avisar aqui no app. Só o estacionamento e a mídia consultam, e toda consulta fica registrada.</p><div id="cCarrosC"></div></div>
       <div class="card" id="cNotif" style="margin-top:14px"></div>
       <div class="card" style="margin-top:14px"><h2 style="margin-top:0">🛟 Relatar um problema</h2><p class="mut" style="margin-top:0">Algo não funcionou? Conte o que aconteceu. Vai para a equipe da sua igreja e para o suporte do app.</p>
@@ -2462,7 +2463,7 @@
         <form id="fSenha"><label for="s1">Nova senha (mínimo 6 caracteres)</label><input id="s1" type="password" minlength="6" autocomplete="new-password" required>
         <label for="s2">Repita a nova senha</label><input id="s2" type="password" minlength="6" autocomplete="new-password" required>
         <p class="erro" id="sErro"></p><p class="okmsg" id="sOk"></p><button class="btn pri">Salvar nova senha</button></form></div>`;
-    ligarFoto(); cartaoNotificacoes(); meusDados(); meusCarros();
+    ligarFoto(); cartaoNotificacoes(); meusDados(); meusCarros(); privacidade();
     $('rpEnviar').onclick = async () => { const t = $('rpTxt').value.trim(); $('rpErro').textContent = ''; if (t.length < 5) return ($('rpErro').textContent = 'Descreva o problema em poucas palavras.');
       $('rpEnviar').disabled = true; const r = await BS.registrarErro('relato', t, ''); $('rpEnviar').disabled = false;
       if (r && r.error) return ($('rpErro').textContent = 'Não foi possível enviar agora.'); $('rpTxt').value = ''; $('rpOk').textContent = 'Recebido, obrigado! 🙏'; };
@@ -2483,6 +2484,57 @@
     };
   }
 
+  // 1.82 · LGPD: baixar os próprios dados e pedir a exclusão da conta (7 dias para desistir)
+  async function privacidade() {
+    const box = $('cLgpdC'); if (!box) return;
+    const { data: st, error } = await sb.rpc('lgpd_status'); if (!box.isConnected) return;
+    if (error) { $('cLgpd').classList.add('oculto'); return; }
+    const ped = st && st.pedido, dia = ped ? new Date(ped.executar_em).toLocaleDateString('pt-BR') : '';
+    box.innerHTML = `<p class="mut" style="margin-top:0">Você pode baixar tudo o que o Gideão guarda sobre você. <a href="termos.html" target="_blank" rel="noopener">Termos e privacidade</a></p>
+      <div class="linha-acoes"><button class="btn" id="lgJson">Baixar meus dados (arquivo)</button><button class="btn" id="lgVer">Ver para ler ou imprimir</button></div>
+      ${ped ? `<div class="lgpd-aviso"><b>Sua conta será excluída em ${esc(dia)}.</b><span>Até lá, você pode desistir. Depois disso, os dados pessoais são apagados e não dá para recuperar.</span>
+        <button class="btn pri" id="lgCancelar">Desistir da exclusão</button></div>`
+      : `<p style="margin:16px 0 4px"><b>Excluir minha conta</b></p><p class="mut" style="margin-top:0">Seus dados pessoais são apagados 7 dias depois do pedido. O que a igreja precisa guardar (como dízimos já registrados) fica, mas sem o seu nome.</p>
+        ${st && st.bloqueio ? `<p class="mut">${esc(st.bloqueio)}</p>` : '<button class="btn exc" id="lgExcluir">Pedir exclusão da conta</button>'}`}
+      <p class="erro" id="lgErro"></p>`;
+    const erro = t => { const e = $('lgErro'); if (e) e.textContent = t; };
+    const ler = async () => { const { data, error: e } = await sb.rpc('lgpd_meus_dados'); if (e) { erro('Não foi possível juntar os dados agora: ' + BS.erroTx(e.message)); return null; } return data; };
+    $('lgJson').onclick = async () => {
+      erro(''); const b = $('lgJson'); b.disabled = true; const d = await ler(); b.disabled = false; if (!d) return;
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' }));
+      a.download = 'meus-dados-gideao-' + new Date().toISOString().slice(0, 10) + '.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    };
+    $('lgVer').onclick = async () => {
+      erro(''); const w = window.open('', '_blank'); if (!w) return BS.alerta('Libere as janelas (pop-up) para ver os dados.');
+      w.document.write('<p style="font:16px system-ui;margin:28px">Juntando os seus dados…</p>');
+      const d = await ler(); if (!d) { w.close(); return; }
+      w.document.open(); w.document.write(lgpdPagina(d)); w.document.close();
+      const bp = w.document.querySelector('.bt'); if (bp) bp.addEventListener('click', () => w.print()); // sem onclick (CSP)
+    };
+    if ($('lgExcluir')) $('lgExcluir').onclick = async () => {
+      if (!await BS.excluir('Excluir a sua conta?', 'Daqui a 7 dias, seu login, cadastro, anotações, leituras, contribuições e o resto dos seus dados pessoais são apagados. Até lá, dá para desistir aqui. Se quiser, baixe os seus dados antes.',
+        { sim: 'Pedir exclusão', marcar: 'Entendo que, depois de 7 dias, não dá para recuperar' })) return;
+      const { error: e } = await sb.rpc('lgpd_pedir_exclusao'); if (e) return erro(BS.erroTx(e.message));
+      BS.aviso('Pedido registrado. Você tem 7 dias para desistir.'); privacidade();
+    };
+    if ($('lgCancelar')) $('lgCancelar').onclick = async () => {
+      const { error: e } = await sb.rpc('lgpd_cancelar'); if (e) return erro(BS.erroTx(e.message));
+      BS.aviso('Pronto, sua conta não será excluída.'); privacidade();
+    };
+  }
+  function lgpdPagina(d) {
+    const rot = k => k.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
+    const val = v => v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
+    const tab = lista => {
+      if (!Array.isArray(lista)) return `<p>${esc(val(lista))}</p>`;
+      if (!lista.length) return '<p class="v">Nada guardado.</p>';
+      const cols = [...new Set(lista.flatMap(o => Object.keys(o || {})))];
+      return `<table><tr>${cols.map(c => `<th>${esc(rot(c))}</th>`).join('')}</tr>${lista.map(o => `<tr>${cols.map(c => `<td>${esc(val(o[c]))}</td>`).join('')}</tr>`).join('')}</table>`;
+    };
+    const secs = Object.entries(d.dados || {}).map(([k, v]) => `<h2>${esc(rot(k))}</h2>${tab(v)}`).join('');
+    return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Meus dados no Gideão</title><style>body{font:14px/1.45 system-ui,sans-serif;color:#17233E;margin:28px}h1{font-size:22px;margin:0}h2{font-size:16px;margin:22px 0 6px;border-bottom:1px solid #ccd3e0;padding-bottom:4px}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border-bottom:1px solid #e3e8f0;padding:4px 6px;text-align:left;vertical-align:top;word-break:break-word}th{background:#f4f6fb}.v{color:#6B778E}.bt{margin:12px 0;padding:8px 16px;font:inherit;cursor:pointer}@media print{.bt{display:none}}</style></head>
+      <body><h1>Meus dados no Gideão</h1><p class="v">Gerado em ${esc(new Date(d.gerado_em).toLocaleString('pt-BR'))}. ${esc(d.sobre || '')}</p><button class="bt">Imprimir ou salvar em PDF</button>${secs}</body></html>`;
+  }
   async function meusCarros() {
     const box = $('cCarrosC'); if (!box) return;
     const { data, error } = await sb.from('membro_placas').select('id,placa,descricao').order('criado_em'); if (error || !box.isConnected) return;
