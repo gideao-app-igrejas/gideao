@@ -567,8 +567,20 @@
       c.innerHTML = `<div class="card"><b>Gerar a partir da Agenda</b><p class="mut" style="margin:4px 0">Programação semanal: cria um culto do Infantil para cada dia e horário do mês. Evento de um dia só: cria o culto na data dele.</p>
           <div class="grade" style="align-items:end"><div><label for="crA">Programação</label><select id="crA">${ag.map(a => `<option value="${a.id}">${esc(a.titulo)} · ${a.data ? dataBR(a.data) + ' ' + String(a.hora).slice(0, 5) : esc(hzTxt(agHorarios(a)))}${unTx(a)}</option>`).join('')}</select></div><div id="crMB"><label for="crM">Mês</label><input id="crM" type="month" value="${hj.slice(0, 7)}"></div><div><button class="btn pri" id="crGerar" ${ag.length ? '' : 'disabled'}>Gerar</button></div></div></div>
         <form id="fCr" class="grade card" style="margin-top:12px;align-items:end"><div><label for="crT">Ou adicione um culto</label><input id="crT" maxlength="120" required placeholder="Ex.: Culto da Família"></div><div><label for="crD">Data</label><input id="crD" type="date" required value="${hj}"></div><div><label for="crH">Hora</label><input id="crH" type="time" required value="18:00"></div>${selUnid('crU', unidGestor() || '', true)}<div><button class="btn">Adicionar</button></div></form>
-        <div class="lista" style="margin-top:12px">${sR.data.map(x => `<div class="item" style="cursor:default"><span class="dot">${+x.data.slice(8)}</span><span style="flex:1"><b>${esc(x.titulo)}</b><br><span class="mut">${new Date(x.data + 'T12:00').toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'short' })} · ${String(x.hora).slice(0, 5)}${unTx(x)}</span></span><button class="btn peq" data-sd="${x.id}">Excluir</button></div>`).join('') || '<p class="mut">Nenhum culto programado.</p>'}</div>`;
+        <div class="lista" style="margin-top:12px">${sR.data.map(x => `<div class="item" style="cursor:default"><span class="dot">${+x.data.slice(8)}</span><span style="flex:1"><b>${esc(x.titulo)}</b><br><span class="mut">${new Date(x.data + 'T12:00').toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'short' })} · ${String(x.hora).slice(0, 5)}${unTx(x)}</span></span><span class="linha-acoes"><button class="btn peq" data-se="${x.id}">Editar</button><button class="btn peq perigo" data-sd="${x.id}">Excluir</button></span></div>`).join('') || '<p class="mut">Nenhum culto programado.</p>'}</div>`;
       $('fCr').onsubmit = async e => { e.preventDefault(); const { error: er } = await sb.from('infantil_sessoes').insert({ igreja_id: eu.igreja_id, unidade_id: $('crU') ? $('crU').value || null : unidGestor() || null, titulo: $('crT').value.trim(), data: $('crD').value, hora: $('crH').value }); if (er) return BS.alerta(/duplicate|unique/.test(er.message) ? 'Esse culto já está no cronograma.' : er.message); telaInfantil(); };
+      // 1.85 · editar culto do cronograma (SQL 69 cria a política de edição se faltar)
+      c.querySelectorAll('[data-se]').forEach(b => b.onclick = () => { const x = sR.data.find(y => y.id === b.dataset.se); if (!x) return;
+        abrirModal(`<h2 style="margin-top:0">Editar culto do Infantil</h2><label for="seT">Nome</label><input id="seT" maxlength="120" value="${esc(x.titulo)}">
+          <div class="grade"><div><label for="seD">Data</label><input id="seD" type="date" value="${x.data}"></div><div><label for="seH">Hora</label><input id="seH" type="time" value="${String(x.hora).slice(0, 5)}"></div>${selUnid('seU', x.unidade_id || '', true)}</div>
+          <p class="mut" style="font-size:13px">Os check-ins já feitos continuam ligados a este culto.</p><div class="linha-acoes"><button class="btn pri" id="seOk">Salvar</button><button class="btn" data-fechar>Cancelar</button></div>`);
+        $('seOk').onclick = async () => { const t = $('seT').value.trim(), d = $('seD').value, h = $('seH').value; if (!t || !d || !h) return BS.alerta('Preencha nome, data e hora.');
+          const v = { titulo: t, data: d, hora: h }; if ($('seU')) v.unidade_id = $('seU').value || null;
+          const bt = $('seOk'); bt.disabled = true;
+          const { data: ok, error: er } = await sb.from('infantil_sessoes').update(v).eq('id', x.id).select('id'); bt.disabled = false;
+          if (er) return BS.alerta(/duplicate|unique/.test(er.message) ? 'Já existe um culto do Infantil nesse dia e horário.' : er.message);
+          if (!ok || !ok.length) return BS.alerta('Não foi possível salvar. Rode o 69_secretaria_mais.sql no Supabase.');
+          fecharModal(); BS.aviso('Culto salvo'); telaInfantil(); }; });
       c.querySelectorAll('[data-sd]').forEach(b => b.onclick = async () => { if (!await BS.excluir('Excluir este culto do cronograma?', 'Os check-ins dele também saem.', { sim: 'Excluir culto' })) return; await sb.from('infantil_sessoes').delete().eq('id', b.dataset.sd); telaInfantil(); });
       const crMes = () => { const a = ag.find(x => x.id === $('crA').value); $('crMB').classList.toggle('oculto', !!(a && a.data)); }; $('crA').onchange = crMes; crMes();
       if ($('crGerar')) $('crGerar').onclick = async () => { const a = ag.find(x => x.id === $('crA').value), [y, m] = $('crM').value.split('-').map(Number), regs = [];
@@ -2710,7 +2722,7 @@
   let dshTab = null, dshTabs = [], dshP = null, dshInt = null, dshExtraEl = null;
   const dshTabChave = () => 'gid-dsh-aba-' + (eu && eu.id || '');
   const podeAcomp = () => souAdmin || PF.has('lider') || PF.has('pastor') || PF.has('presidente');
-  const AL_TAB = { recem: 'pessoas', aus: 'pessoas', disc: 'pessoas', conv: 'pessoas', ani: 'pessoas', pedcel: 'pessoas', acret: 'pessoas', integ: 'geral', finvenc: 'geral', finprox: 'geral', finrec: 'geral', invatr: 'geral', invped: 'geral', celsem: 'celulas', cem: 'celulas', kids: 'kids', sala: 'kids', cuidesp: 'kids', envios: 'sis', erros: 'sis' };
+  const AL_TAB = { recem: 'pessoas', aus: 'pessoas', disc: 'pessoas', conv: 'pessoas', ani: 'pessoas', pedcel: 'pessoas', acret: 'pessoas', integ: 'geral', finvenc: 'geral', finprox: 'geral', finrec: 'geral', invatr: 'geral', invped: 'geral', lgpd: 'geral', celsem: 'celulas', cem: 'celulas', kids: 'kids', sala: 'kids', cuidesp: 'kids', envios: 'sis', erros: 'sis' };
   const alTab = id => AL_TAB[id] || (/^(pres_|hojecel_)/.test(id) ? 'celulas' : '');
   const dshVz = t => `<div class="dsh-vz">${t}</div>`;
   const dshAddPessoa = () => adicionarMembro({ depois: async () => { await carregarMembros(); render(); } });
@@ -3229,6 +3241,7 @@
     acR: () => sb.rpc('acomp_retomar'),
     finA: () => sb.rpc('fin_pagar_alertas'),
     invA: () => sb.rpc('inv_alertas'),
+    lgpdP: () => sb.rpc('lgpd_pedidos_abertos'), // 1.85 (SQL 69)
     modo: () => sb.from('igrejas').select('vinculo_modo').eq('id', eu.igreja_id).maybeSingle().then(r => ({ data: r.data && r.data.vinculo_modo })) };
   let iniSem = false; // true = o banco ainda não tem o inicio_dados
   async function iniDados(ch) {
@@ -3248,6 +3261,7 @@
     S(past && (souAdmin || PF.has('lider') || PF.has('pastor') || PF.has('presidente')), 'acR');
     S(finPode() && (souAdmin || perms.has('fin_lancar') || perms.has('fin_gerir')), 'finA'); // 1.66
     S(invPode, 'invA'); // 1.77
+    S(souAdmin, 'lgpdP'); // 1.85 · pedidos de exclusão de conta (LGPD)
     return c;
   }
   // ja: o que o telaInicio já buscou (d) ou está buscando (resto)
@@ -3258,8 +3272,8 @@
     const vMid = podeCentral(), kEmb = vInf && pode('infantil'); // 1.44: Líder do Kids / admin veem o Painel do Kids no Início
     const hj = hojeISO(), agoraD = new Date();
     const ch = iniChaves(), DD = ja ? { ...ja.d, ...await ja.resto } : await iniDados(ch);
-    const [cels, pes, encs, integ, ora, peds, disc, ag, env, errs, cuid, sU, sP, cav, anis, tst, escA, acR, finA, infL, invA] =
-      ['cels', 'pes', 'encs', 'integ', 'ora', 'peds', 'disc', 'ag', 'env', 'errs', 'cuid', 'sU', 'sP', 'cav', 'anis', 'tst', 'escA', 'acR', 'finA', 'infL', 'invA'].map(k => ch.includes(k) ? DD[k] ?? null : null);
+    const [cels, pes, encs, integ, ora, peds, disc, ag, env, errs, cuid, sU, sP, cav, anis, tst, escA, acR, finA, infL, invA, lgpdP] =
+      ['cels', 'pes', 'encs', 'integ', 'ora', 'peds', 'disc', 'ag', 'env', 'errs', 'cuid', 'sU', 'sP', 'cav', 'anis', 'tst', 'escA', 'acR', 'finA', 'infL', 'invA', 'lgpdP'].map(k => ch.includes(k) ? DD[k] ?? null : null);
     if (!so && !$(box.id)) return alUlt ? undefined : alAtualizar(); // saiu da tela enquanto carregava
     // 1.70: recusas da escala → quem pode substituir (e se a vaga já foi preenchida por outra pessoa)
     const recA = (escA || []).filter(x => x.tipo === 'recusa'), escD = [];
@@ -3389,6 +3403,13 @@
         atr.map(x => x.id + x.prazo), [B('Abrir empréstimos', 'data-aba="inventario" data-invsub="emp"', 1)], atr.map(x => [dd(x.prazo), `${esc(x.codigo)} · ${esc(x.item)} · ${esc(x.dono)} → ${esc(x.para)}${x.retirou ? ' · ' + esc(x.retirou) : ''}`]), { trava: 1 });
       if (ped.length) A('invped', 'hoje', 'repeat', ped.length === 1 ? `${esc(ped[0].para)} pediu ${esc(ped[0].item)}` : ped.length + ' pedidos de empréstimo', 'Esperando você aprovar', ped.map(x => x.id),
         [B('Ver pedidos', 'data-aba="inventario" data-invsub="emp"', 1)], ped.map(x => [dd(x.prazo), `${esc(x.codigo)} · ${esc(x.item)} · ${esc(x.para)}${x.por ? ' · ' + esc(x.por) : ''}`]), { trava: 1 });
+    }
+    // 1.85 · pedidos de exclusão de conta (LGPD): só aviso, a pessoa pode desistir em 7 dias (sem botão de cancelar para o admin)
+    if (Array.isArray(lgpdP) && lgpdP.length) {
+      const dd = d => new Date(d).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+      A('lgpd', 'hoje', 'shield', lgpdP.length === 1 ? `${esc(lgpdP[0].nome)} pediu para excluir a conta` : lgpdP.length + ' pedidos de exclusão de conta',
+        lgpdP.length === 1 ? `Será excluída em ${dd(lgpdP[0].executar_em)}, se não desistir` : `O primeiro será excluído em ${dd(lgpdP[0].executar_em)}`,
+        lgpdP.map(x => x.id), [], lgpdP.map(x => [dd(x.executar_em), `${esc(x.nome)}${x.unidade ? ' · ' + esc(x.unidade) : ''} · pediu em ${dd(x.pedido_em)}`]), { trava: 1 });
     }
     dshAL = AL; alUlt = Date.now(); await Promise.all([alNvLer(), alAcLer(AL)]); alNovos();
     if (so) return alPintar();

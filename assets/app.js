@@ -1316,7 +1316,7 @@
     v('mtDisc', !!meuDisc);
     v('mtEsc', !!((minhasEsc || []).length || trocasP().length || escResp || (minhasInd && (minhasInd.dep || (minhasInd.itens || []).length))));
     v('mtRec', temRec);
-    v('mtDoc', !!(secDocs && (secDocs.carteira || secDocs.registros.length || secDocs.cartas.length)));
+    v('mtDoc', !!(secDocs && (secDocs.carteira || secDocs.credencial || secDocs.registros.length || secDocs.cartas.length)));
     { const mm = (minApp && minApp.ministerios) || []; v('mtMin', mm.length > 0); if ($('mtMin')) $('mtMin').textContent = mm.length === 1 ? mm[0].nome : 'Meus ministérios'; }
     v('mtPassos', !!(meusPassos && meusPassos.length && meusPassos.some(x => !x.feito)));
     v('mtSala', !!soEquipeInfantil());
@@ -1607,13 +1607,15 @@
     if (location.hash !== '#documentos') return;
     if (r.error || !r.data || !window.GID_SEC) { app.innerHTML = topoIg(T) + H + '<p class="mut">Não foi possível carregar agora.</p>'; return; }
     const D = secDocs = r.data, S = window.GID_SEC, dt = d => String(d).split('-').reverse().join('/'), n4 = x => String(x.numero).padStart(4, '0') + '/' + x.ano;
-    const docs = [...D.registros.map((x, i) => ({ k: 'cert', i, t: S.TIPO[x.tipo][1] + (x.tipo === 'curso' ? ' · ' + x.curso : ''), s: dt(x.data) + ' · Nº ' + n4(x) })),
+    const docs = [...D.registros.map((x, i) => ({ k: 'cert', i, t: S.TIPO[x.tipo][1] + (x.tipo === 'curso' ? ' · ' + x.curso : x.filho ? ' · ' + x.nome : x.tipo === 'casamento' ? ' · ' + x.nome + ' e ' + (x.nome2 || '') : ''), s: dt(x.data) + ' · Nº ' + n4(x) })),
       ...D.cartas.map((x, i) => ({ k: 'carta', i, t: 'Carta de transferência', s: dt(x.data) + ' · para ' + x.outra_igreja }))];
-    app.innerHTML = topoIg(T) + H + `<p class="mut">Documentos que a secretaria da igreja emitiu para você. Cada um tem um QR Code que confirma se é válido.</p>
+    app.innerHTML = topoIg(T) + H + `<p class="mut">Documentos que a secretaria da igreja emitiu para você${D.registros.some(x => x.filho) ? ' e para seus filhos' : ''}. Cada um tem um QR Code que confirma se é válido.</p>
       ${D.carteira ? `<div class="card"><h2 style="margin-top:0">Carteira de membro</h2><div id="docCart"></div><button type="button" class="btn" id="docCartImp" style="margin-top:10px">Imprimir</button></div>` : ''}
+      ${D.credencial ? `<div class="card"><h2 style="margin-top:0">Credencial de ministro</h2><div id="docCred"></div><button type="button" class="btn" id="docCredImp" style="margin-top:10px">Imprimir</button></div>` : ''}
       ${docs.length ? `<div class="card"><h2 style="margin-top:0">Certificados e cartas</h2>${docs.map(d => `<div class="rec-it"><div><b>${esc(d.t)}</b><br><small class="mut">${esc(d.s)}</small></div><button type="button" class="btn peq" data-doc="${d.k}:${d.i}">Ver e imprimir</button></div>`).join('')}</div>` : ''}
-      ${!D.carteira && !docs.length ? '<div class="card"><p class="mut">Nenhum documento ainda.</p></div>' : ''}`;
+      ${!D.carteira && !D.credencial && !docs.length ? '<div class="card"><p class="mut">Nenhum documento ainda.</p></div>' : ''}`;
     if (D.carteira) { S.cartao($('docCart'), D.carteira, D.igreja); $('docCartImp').onclick = () => S.imprimir('cart', [D.carteira], D.igreja); }
+    if (D.credencial) { S.cartao($('docCred'), D.credencial, D.igreja, true); $('docCredImp').onclick = () => S.imprimir('cred', [D.credencial], D.igreja); } // 1.85
     app.querySelectorAll('[data-doc]').forEach(b => b.onclick = () => { const [k, i] = b.dataset.doc.split(':'); S.imprimir(k, [(k === 'cert' ? D.registros : D.cartas)[+i]], D.igreja); });
   }
   async function escalasTela() {
@@ -2518,7 +2520,16 @@
         ${st && st.bloqueio ? `<p class="mut">${esc(st.bloqueio)}</p>` : '<button class="btn exc" id="lgExcluir">Pedir exclusão da conta</button>'}`}
       <p class="erro" id="lgErro"></p>`;
     const erro = t => { const e = $('lgErro'); if (e) e.textContent = t; };
-    const ler = async () => { const { data, error: e } = await sb.rpc('lgpd_meus_dados'); if (e) { erro('Não foi possível juntar os dados agora: ' + BS.erroTx(e.message)); return null; } return data; };
+    const ler = async () => {
+      const [{ data, error: e }, sd] = await Promise.all([sb.rpc('lgpd_meus_dados'), sb.rpc('sec_meus')]);
+      if (e) { erro('Não foi possível juntar os dados agora: ' + BS.erroTx(e.message)); return null; }
+      // 1.85 · documentos da secretaria (SQL 68/69): sem código do QR, que é a "chave" do documento
+      if (data && !sd.error && sd.data) { const x = sd.data, sem = o => { const { codigo, foto, ...r } = o || {}; return r; };
+        data.dados = data.dados || {};
+        data.dados.documentos_da_secretaria = [...(x.registros || []).map(r => ({ documento: r.tipo, ...sem(r) })), ...(x.cartas || []).map(r => ({ documento: 'carta de transferência', ...sem(r) })),
+          ...(x.carteira ? [{ documento: 'carteira de membro', ...sem(x.carteira) }] : []), ...(x.credencial ? [{ documento: 'credencial de ministro', ...sem(x.credencial) }] : [])]; }
+      return data;
+    };
     $('lgJson').onclick = async () => {
       erro(''); const b = $('lgJson'); b.disabled = true; const d = await ler(); b.disabled = false; if (!d) return;
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' }));
