@@ -548,7 +548,7 @@
     box.innerHTML = topo; box.querySelectorAll('[data-ia]').forEach(b => b.onclick = () => { infAba = b.dataset.ia; telaInfantil(); });
     const c = $('infC'), hj = hojeISO();
     if (infAba === 'turmas') {
-      const { data, error } = await sb.from('infantil_turmas').select('*').order('idade_min');
+      const { data, error } = await sb.from('infantil_turmas').select('*').order('idade_min'); if (!c.isConnected) return; // 1.85.1: trocou de aba/tela enquanto carregava
       if (error) { c.innerHTML = '<p class="erro">Rode o arquivo supabase/24_infantil.sql no Supabase.</p>'; return; }
       c.innerHTML = `<div class="lista">${data.map(t => `<div class="item" style="cursor:default${t.ativo ? '' : ';opacity:.55'}"><span style="flex:1"><b>${esc(t.nome)}</b><br><span class="mut">${t.idade_min} a ${t.idade_max} anos${t.sala ? ' · ' + esc(t.sala) : ''}</span></span><button class="btn peq" data-te="${t.id}">✏️ Editar</button><button class="btn peq" data-td="${t.id}">Excluir</button></div>`).join('') || '<p class="mut">Nenhuma turma. Crie por idade, ex.: Berçário 0–2, Kids 3–5, Juniores 6–9.</p>'}</div>
         <form id="fTu" class="grade card" style="margin-top:12px;align-items:end"><div><label for="tuN">Nova turma</label><input id="tuN" maxlength="60" required placeholder="Ex.: Kids 3–5"></div><div><label for="tuA">Idade de</label><input id="tuA" type="number" min="0" max="17" value="3"></div><div><label for="tuB">até</label><input id="tuB" type="number" min="0" max="17" value="5"></div><div><label for="tuS">Sala</label><input id="tuS" maxlength="60"></div><div><button class="btn pri">Adicionar</button></div></form>`;
@@ -561,7 +561,7 @@
       return;
     }
     if (infAba === 'cronograma') {
-      const [sR, aR] = await Promise.all([sb.from('infantil_sessoes').select('*').gte('data', hj).order('data').order('hora').limit(120), sb.from('agenda').select('*').eq('ativo', true)]);
+      const [sR, aR] = await Promise.all([sb.from('infantil_sessoes').select('*').gte('data', hj).order('data').order('hora').limit(120), sb.from('agenda').select('*').eq('ativo', true)]); if (!c.isConnected) return; // 1.85.1: trocou de aba/tela enquanto carregava
       if (sR.error) { c.innerHTML = '<p class="erro">Rode o arquivo supabase/24_infantil.sql no Supabase.</p>'; return; }
       const ag = (aR.data || []).filter(a => a.data ? a.data >= hj && a.hora : agHorarios(a).length); // 1.73: também evento de um dia só
       c.innerHTML = `<div class="card"><b>Gerar a partir da Agenda</b><p class="mut" style="margin:4px 0">Programação semanal: cria um culto do Infantil para cada dia e horário do mês. Evento de um dia só: cria o culto na data dele.</p>
@@ -596,16 +596,16 @@
       return;
     }
     if (infAba === 'presenca') {
-      const { data: ss, error } = await sb.from('infantil_sessoes').select('*').lte('data', hj).order('data', { ascending: false }).order('hora', { ascending: false }).limit(30);
+      const { data: ss, error } = await sb.from('infantil_sessoes').select('*').lte('data', hj).order('data', { ascending: false }).order('hora', { ascending: false }).limit(30); if (!c.isConnected) return; // 1.85.1: trocou de aba/tela enquanto carregava
       if (error) { c.innerHTML = '<p class="erro">Rode o arquivo supabase/24_infantil.sql no Supabase.</p>'; return; }
       c.innerHTML = `<div class="linha-acoes"><select id="prS">${ss.map(x => `<option value="${x.id}">${dataBR(x.data)} · ${String(x.hora).slice(0, 5)} · ${esc(x.titulo)}${unTx(x)}</option>`).join('')}</select></div><div id="prL" style="margin-top:10px"></div>`;
-      const pinta = async () => { if (!ss.length) return ($('prL').innerHTML = '<p class="mut">Nenhum culto ainda.</p>'); const { data: l, error: e2 } = await sb.rpc('infantil_lista', { p_sessao: $('prS').value }); if (e2) return ($('prL').innerHTML = `<p class="erro">${esc(e2.message)}</p>`);
+      const pinta = async () => { if (!ss.length) return ($('prL').innerHTML = '<p class="mut">Nenhum culto ainda.</p>'); const { data: l, error: e2 } = await sb.rpc('infantil_lista', { p_sessao: $('prS').value }); if (!$('prL')) return; if (e2) return ($('prL').innerHTML = `<p class="erro">${esc(e2.message)}</p>`);
         const st = { reservado: 'não veio', presente: 'ainda na sala', saiu: 'presente' };
         $('prL').innerHTML = `<div class="resumo"><div class="card"><b>${l.filter(x => x.status !== 'reservado').length}</b>presentes</div><div class="card"><b>${l.filter(x => x.status === 'reservado').length}</b>geraram QR e não vieram</div></div>
           <div class="lista" style="margin-top:10px">${l.map(x => `<div class="item" style="cursor:default"><span style="flex:1"><b>${esc(x.nome)}</b> ${x.tem_alerta ? '⚠️' : ''}<br><span class="mut">${x.idade} anos · ${esc(x.turma || '—')}${x.unidade ? ' · ⛪ ' + esc(x.unidade) : ''}${x.entrada_em ? ' · entrou ' + new Date(x.entrada_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : ''}${x.saida_em ? ' · saiu ' + new Date(x.saida_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : ''}</span></span><span class="pill ${x.status === 'reservado' ? '' : 'ok'}">${st[x.status]}</span></div>`).join('') || '<p class="mut">Nenhum check-in.</p>'}</div>`; };
       if ($('prS')) $('prS').onchange = pinta; pinta(); return;
     }
-    const { data, error } = await BS.todos(() => sb.from('criancas').select('*').order('nome').order('id'));
+    const { data, error } = await BS.todos(() => sb.from('criancas').select('*').order('nome').order('id')); if (!c.isConnected) return; // 1.85.1: trocou de aba/tela enquanto carregava
     if (error) { c.innerHTML = '<p class="erro">Rode o arquivo supabase/24_infantil.sql no Supabase.</p>'; return; }
     const idade = n => Math.floor((Date.now() - new Date(n + 'T12:00')) / 31557600000);
     c.innerHTML = `<div class="linha-acoes"><input id="crQ" placeholder="Buscar criança…" style="flex:1"><button class="btn pri" id="crNova">+ Criança visitante</button></div>
@@ -3413,6 +3413,7 @@
     }
     dshAL = AL; alUlt = Date.now(); await Promise.all([alNvLer(), alAcLer(AL)]); alNovos();
     if (so) return alPintar();
+    if (!$(box.id)) return; // 1.85.1: saiu da tela enquanto carregava
     const agoraHtml = alHtml();
 
     // ---- 2) indicadores (1.58: 4 KPIs numa linha; clicar leva à aba)
@@ -3566,6 +3567,7 @@
     const box = $('inicioAdm');
     // 1.74: 2 chamadas ao mesmo tempo. A primeira abre a tela; a segunda completa os cartões e os alertas
     const ch1 = ['anis', 'peds', 'disc', 'cels', 'pes', 'modo'], resto = iniDados(iniChaves().filter(k => !ch1.includes(k))), d1 = await iniDados(ch1);
+    if (!box || !box.isConnected) return; // 1.85.1: saiu da tela enquanto carregava
     const [aR, pR, dR, cR] = ['anis', 'peds', 'disc', 'cels'].map(k => ({ data: d1[k] }));
     if (d1.modo) igrejaModo = d1.modo;
     const anis = (aR.data || []).map(a => ({ ...a, falta: diasAte(a.dia, a.mes) })), mesAtual = new Date().getMonth() + 1;
