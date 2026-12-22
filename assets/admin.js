@@ -1983,14 +1983,14 @@
     const pres = PF.has('presidente') && !souAdmin, pastor = (PF.has('pastor') || pres) && !souAdmin, cuidLk = lk('index.html#cuidado', pastor ? 'Cuidado pastoral' : 'Pedidos protegidos', 'cuidado');
     if (souAdmin) return `${voltar}<div class="linha-acoes abas-adm" style="margin-bottom:8px">
       ${g('Principal', `${bt('inicio', 'Início')}${lk('index.html', 'Estudo e Bíblia', 'biblia')}${lk('index.html#contribuicoes', 'Minhas contribuições', 'contrib')}${podeCentral() ? bt('central', 'Central') : ''}${bt('avisar', 'Avisar a mídia')}${cuidLk}${bt('membros', 'Membros')}${bt('recados', 'Recados')}${bt('cargos', 'Cargos')}`)}
-      ${g('Pastoreio', `${bt('acomp', 'Acompanhamento')}${off('celulas') ? '' : bt('celulas', 'Células')}${off('discipulado') ? '' : bt('discipulado', 'Discipulado')}${off('integracao') ? '' : bt('integracao', 'Integração')}${bt('oracao', 'Oração')}${bt('testemunhos', 'Testemunhos')}`)}
+      ${g('Pastoreio', `${bt('acomp', 'Acompanhamento')}${off('celulas') ? '' : bt('relpas', 'Relatório')}${off('celulas') ? '' : bt('celulas', 'Células')}${off('discipulado') ? '' : bt('discipulado', 'Discipulado')}${off('integracao') ? '' : bt('integracao', 'Integração')}${bt('oracao', 'Oração')}${bt('testemunhos', 'Testemunhos')}`)}
       ${g('Operação', `${bt('inscricoes', 'Inscrições')}${off('infantil') ? '' : bt('infantil', 'Infantil') + bt('sala', 'Leitor de QR')}${off('departamentos') ? '' : bt('escala', 'Escala')}${off('inventario') ? '' : bt('inventario', 'Inventário')}${bt('secretaria', 'Secretaria')}${bt('biblioteca', 'Biblioteca')}${bt('agenda', 'Agenda')}${bt('placa', 'Buscar placa')}`)}
       ${g('Ministérios', off('ministerios') ? '' : minMeus.map(x => bt('min:' + x.id + ':geral', x.nome)).join(''))}
       ${g('Administração', bt('igreja', 'Igreja') + (off('ministerios') ? '' : bt('ministerios', 'Ministérios')) + (off('financeiro') ? '' : bt('fin', finRot())) + bt('planos', 'Planos') + bt('saude', 'Saúde'))}
       ${g('Plataforma', souSuper ? bt('erros', 'Erros') + bt('igrejas', 'Igrejas') + bt('planosApp', 'Planos do app') + bt('conteudo', 'Conteúdo') : '')}</div>`;
     const pri = `${bt('inicio', 'Início')}${lk('index.html', 'Estudo e Bíblia', 'biblia')}${lk('index.html#contribuicoes', 'Minhas contribuições', 'contrib')}${podeAvisar() && !vKids ? bt('avisar', 'Avisar a mídia') : ''}${pastor ? '' : cuidLk}${eu.restrito ? '' : bt('recados', 'Recados')}`;
-    const lid = PF.has('lider') ? `${bt('acomp', 'Acompanhamento')}${off('celulas') ? '' : bt('celulas', 'Minha célula')}${bt('membros', pode('membros') ? 'Membros' : 'Meus liderados')}${off('discipulado') ? '' : bt('discipulado', 'Discipulado')}${off('integracao') ? '' : bt('integracao', 'Integração')}` : '';
-    const pas = pastor ? `${bt('acomp', 'Acompanhamento')}${bt('membros', pres ? 'Membros' : 'Membros da unidade')}${cuidLk}${off('celulas') ? '' : bt('celulas', pres ? 'Células' : 'Células da unidade')}${off('discipulado') ? '' : bt('discipulado', 'Discipulado')}${off('integracao') ? '' : bt('integracao', 'Integração')}` : '';
+    const lid = PF.has('lider') ? `${bt('acomp', 'Acompanhamento')}${off('celulas') ? '' : bt('relpas', 'Relatório')}${off('celulas') ? '' : bt('celulas', 'Minha célula')}${bt('membros', pode('membros') ? 'Membros' : 'Meus liderados')}${off('discipulado') ? '' : bt('discipulado', 'Discipulado')}${off('integracao') ? '' : bt('integracao', 'Integração')}` : '';
+    const pas = pastor ? `${bt('acomp', 'Acompanhamento')}${off('celulas') ? '' : bt('relpas', 'Relatório')}${bt('membros', pres ? 'Membros' : 'Membros da unidade')}${cuidLk}${off('celulas') ? '' : bt('celulas', pres ? 'Células' : 'Células da unidade')}${off('discipulado') ? '' : bt('discipulado', 'Discipulado')}${off('integracao') ? '' : bt('integracao', 'Integração')}` : '';
     const kLid = vKids && pode('infantil'); // Líder do Kids = perfil Kids + Gestão do Infantil
     const kid = vKids ? `${bt('sala', 'Leitor de QR')}${podeAvisar() ? bt('avisar', 'Chamar responsável') : ''}${kLid ? bt('infantil', 'Crianças, turmas e cronograma') : ''}` : '';
     const mid = vMid ? `${bt('central', 'Central ao vivo')}${bt('placa', 'Buscar placa')}` : vEst ? `${bt('placa', 'Buscar placa')}${bt('avisar', 'Avisar a mídia')}` : '';
@@ -2064,6 +2064,19 @@
     return window.GID_SEC.abrir(box, { sb, esc, abrirModal, fecharModal, unidades, multi: multiUnid(), unidGestor: unidGestor(), eu,
       podeInativar: souAdmin || perms.has('membros'), depoisInativar: () => carregarMembros().catch(() => {}) });
   }
+  // 1.86 · pastor.js (Relatório do pastor, SQL 70) só é baixado por quem abre a aba
+  const relPode = () => !recursosOff.includes('celulas') && (souAdmin || PF.has('lider') || PF.has('pastor') || PF.has('presidente'));
+  let pasArq = null;
+  async function abrirPas() {
+    const box = $('pasAdm');
+    if (!window.GID_PAS) {
+      box.innerHTML = BS.esq('cartoes');
+      try { await (pasArq ||= baixarJs('pastor.js')); if (!window.GID_PAS) throw new Error('pastor.js'); }
+      catch (e) { pasArq = null; if (box.isConnected) { box.innerHTML = '<p class="erro">Não foi possível carregar o Relatório. Confira a internet.</p><button type="button" class="btn pri" id="pasDeNovo">Tentar de novo</button>'; $('pasDeNovo').onclick = abrirPas; } return; }
+      if (!box.isConnected) return;
+    }
+    return window.GID_PAS.abrir(box, { sb, esc, zap, nomeIgreja, acomp: id => { acSel = id; acAba = 'geral'; acD = null; irAba('acomp'); } });
+  }
   // 1.78 · ministerios.js só é baixado por quem abre um ministério ou o cadastro
   async function minJs(box) {
     if (window.GID_MIN) return true;
@@ -2092,6 +2105,7 @@
     if (aba === 'inventario' && invPode) return tela('invAdm', abrirInv); // 1.77
     if (aba === 'inicio' && eu.restrito && secPode() && !finPode() && !podeSala() && !podeCentral() && !podeAvisar() && !escPode && !invPode && !minLid().length) aba = 'secretaria'; // 1.84: só secretaria
     if (aba === 'secretaria' && secPode()) return tela('secAdm', abrirSec); // 1.84
+    if (aba === 'relpas' && relPode()) return tela('pasAdm', abrirPas); // 1.86
     if (!aba.startsWith('min:') && window.GID_MIN) window.GID_MIN.parar();
     if (aba === 'inicio' && eu.restrito && minLid().length && !finPode() && !podeSala() && !podeCentral() && !podeAvisar() && !escPode && !invPode) aba = 'min:' + minLid()[0].id + ':geral'; // 1.78: só líder de ministério
     if (aba.startsWith('min:')) { const [, mid, sub] = aba.split(':'); if (minVejo(mid)) return tela('minAdm', () => abrirMin(mid, sub || 'geral')); aba = 'inicio'; return render(); }
