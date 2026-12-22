@@ -2531,3 +2531,17 @@ html[data-tema="escuro"] .fn-teste{background:var(--am950);color:var(--am100)}
 .ps-pt{flex:1;min-width:200px;display:flex;flex-direction:column;gap:2px}.ps-pt small{color:var(--mut);font-size:var(--t13)}.ps-pes .linha-acoes{margin:0}
 .ps-print{padding:16px;background:var(--card)}.ps-print h1{font:800 var(--t22) var(--ft);margin:0 0 4px}.ps-print .ps-c,.ps-print .ps-kpi{break-inside:avoid}
 @media print{.ps-print .ps-g2{grid-template-columns:1fr 1fr}.ps-print .ps-tw{overflow:visible}}
+
+/* 1.87 · eventos pagos */
+.menutopo a[data-r=eventos],.tt-ic[data-i=ticket]{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 9V6a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v3a3 3 0 0 0 0 6v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-3a3 3 0 0 0 0-6zM14 5v3M14 11v2M14 16v3'/%3E%3C/svg%3E")}
+.ev-c{margin-bottom:12px}.ev-c h4{margin:0 0 8px;font:700 var(--t16) var(--ft)}.ev-c p{margin:6px 0}.ev-c h2{margin-top:0}
+.ev-op{display:grid;grid-template-columns:1fr 120px auto;gap:8px;margin-bottom:8px;align-items:center}
+.ev-op [hidden],#evBox[hidden],#evPxB[hidden],#evFb[hidden],#evPl[hidden],[data-evx][hidden],#pxC[hidden],textarea[hidden],label[hidden]{display:none}
+.ev-k b{font-size:var(--t20);white-space:nowrap}.ev-av{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-color:var(--az)}
+.ev-f{margin-bottom:10px}.btn.on:not(.pri):not(.ok):not(.zap):not(.perigo){background-color:var(--azc);color:var(--az2);border-color:var(--az)}
+.ev-i{cursor:default;flex-wrap:wrap}.ev-t{flex:1 1 260px;min-width:0}.ev-i .linha-acoes{margin:0}.pill.ev-n{background:var(--azc);color:var(--az2)}
+.ev-b{display:block;margin:8px 0 4px;max-width:420px}
+.ev-d{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--lin);font-size:var(--t15);overflow-wrap:anywhere}.ev-d:last-child{border-bottom:0}.ev-d>:last-child{text-align:right;flex:none;max-width:60%}
+.ev-es{opacity:.6}.ev-es b{text-decoration:line-through}.ev-fs{border:0;padding:0;margin:0}.ev-fs legend{font-weight:600;font-size:var(--t15);padding:0}
+.ev-av2{background:var(--okc);color:var(--ok);border-radius:12px;padding:10px 12px;font-weight:600}
+@media(max-width:600px){.ev-k{grid-template-columns:1fr 1fr}.ev-op{grid-template-columns:1fr 100px}.ev-op .btn{grid-column:1/-1;justify-self:start}}

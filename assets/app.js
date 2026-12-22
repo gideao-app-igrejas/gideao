@@ -519,6 +519,7 @@
     else if (h === 'contribuicoes') contribuicoesTela();
     else if (h === 'recibos') recibosTela();
     else if (h === 'documentos') documentosTela(); // 1.84
+    else if (h === 'eventos') eventosTela(); // 1.87
     else if (h === 'presenca') presencaQrTela();
     else if (h === 'passos') passosTela();
     else if (h === 'discipulado') discipuladoTela();
@@ -1226,7 +1227,7 @@
 
   // ---------------- vida da igreja: recados (com aviso de novo), agenda, oração e testemunhos ----------------
   let souAniversariante = false, nParabens = 0;
-  let temRec = false, secDocs = null; // 1.71 · 1.84
+  let temRec = false, secDocs = null, meusEv = null; // 1.71 · 1.84 · 1.87
   let recados = null, recadosLidos = new Set(), agendaIg = null, minhaCel = null, meusPassos = null, meuDisc = null, meusPedidos = [], meuPerfil = null;
   var minApp = null, minParar = null; // 1.78 · ministérios
   var minhasEsc = [], escResp = false, refazPainel = null, minhasInd = null, minhasTrocas = null, trocaItem = null; // 1.53 · escala de serviço · 1.54 indisponibilidade
@@ -1239,8 +1240,9 @@
       sb.rpc('integracao_situacao', { p_membro: membro.id }),
       sb.rpc('meu_discipulado')
     ]);
-    const [pv, pf, me, er, mi, tr, rc, mn, sd] = await Promise.all([sb.rpc('vinculo_pedidos_lista'), sb.rpc('meu_perfil'), sb.rpc('minhas_escalas'), sb.rpc('esc_entra'), sb.rpc('minhas_indisp'), sb.rpc('esc_trocas'),
-      sb.rpc('fin_folha_meus', { p_ano: null }), sb.rpc('min_app'), sb.rpc('sec_meus')]);
+    const [pv, pf, me, er, mi, tr, rc, mn, sd, ev] = await Promise.all([sb.rpc('vinculo_pedidos_lista'), sb.rpc('meu_perfil'), sb.rpc('minhas_escalas'), sb.rpc('esc_entra'), sb.rpc('minhas_indisp'), sb.rpc('esc_trocas'),
+      sb.rpc('fin_folha_meus', { p_ano: null }), sb.rpc('min_app'), sb.rpc('sec_meus'), sb.rpc('evento_meus')]);
+    meusEv = ev.error ? null : ev.data; // 1.87 · eventos e retiros (SQL 71)
     { const l0 = minLidApp().map(x => x.id).join(); minApp = mn.error ? null : mn.data; if (l0 !== minLidApp().map(x => x.id).join() && refazPainel) refazPainel(); } // 1.78
     secDocs = sd.error ? null : sd.data; // 1.84 · Meus documentos (SQL 68)
     temRec = !rc.error && !!(rc.data && rc.data.length); // 1.71 · Meus recibos só aparece para quem recebe pela folha
@@ -1316,6 +1318,7 @@
     v('mtDisc', !!meuDisc);
     v('mtEsc', !!((minhasEsc || []).length || trocasP().length || escResp || (minhasInd && (minhasInd.dep || (minhasInd.itens || []).length))));
     v('mtRec', temRec);
+    v('mtEv', !!(meusEv && (meusEv.minhas.length || meusEv.abertos.length))); // 1.87
     v('mtDoc', !!(secDocs && (secDocs.carteira || secDocs.credencial || secDocs.registros.length || secDocs.cartas.length)));
     { const mm = (minApp && minApp.ministerios) || []; v('mtMin', mm.length > 0); if ($('mtMin')) $('mtMin').textContent = mm.length === 1 ? mm[0].nome : 'Meus ministérios'; }
     v('mtPassos', !!(meusPassos && meusPassos.length && meusPassos.some(x => !x.feito)));
@@ -1598,6 +1601,18 @@
         <div class="rec-v"><b>${brl(r.liquido)}</b><button type="button" class="btn peq" data-rci="${i}">Recibo</button></div></div>`).join('') : `<div class="card"><p class="mut">Nada em ${ano}.</p></div>`}`;
     app.querySelectorAll('[data-rca]').forEach(b => b.onclick = () => { recAno = +b.dataset.rca; recibosTela(); });
     app.querySelectorAll('[data-rci]').forEach(b => b.onclick = () => BS.reciboFolha(L[+b.dataset.rci]));
+  }
+  // 1.87 · Eventos: minhas inscrições e os que estão abertos. A inscrição e o PIX ficam na página inscricao.html.
+  async function eventosTela() {
+    const T = 'Eventos', H = '<h1>Eventos</h1>'; app.innerHTML = topoIg(T) + H + BS.esq('lista');
+    const { data: D, error } = await sb.rpc('evento_meus'); if (location.hash !== '#eventos') return;
+    if (error || !D) { app.innerHTML = topoIg(T) + H + '<p class="mut">Não foi possível carregar agora.</p>'; return; }
+    meusEv = D; pintarMenuIg();
+    const brl = c => 'R$ ' + (c / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 }), dt = d => String(d).split('-').reverse().join('/');
+    const st = x => ['cancelada', 'recusada'].includes(x.status) ? ['parado', x.status] : x.espera ? ['pend', 'lista de espera'] : x.total && x.pago >= x.total ? ['ok', 'pago'] : x.total ? ['pend', brl(x.pago) + ' de ' + brl(x.total)] : ['ok', 'inscrito'];
+    app.innerHTML = topoIg(T) + H + `${D.minhas.length ? `<h2>Minhas inscrições</h2>${D.minhas.map(x => { const s = st(x), viva = !['cancelada', 'recusada'].includes(x.status); return `<div class="card ev-c"><b>${esc(x.titulo)}</b> <span class="pill ${s[0]}">${esc(s[1])}</span><p class="mut">${esc(x.nome)}${x.data ? ' · ' + dt(x.data) : ''}${viva && !x.espera && x.prox ? `<br>Próxima parcela: ${brl(x.prox.valor)} até ${dt(x.prox.vence)}` : ''}</p><a class="btn ${viva && !x.espera && x.prox ? 'pri' : ''} peq" href="inscricao.html?c=${encodeURIComponent(x.codigo)}">${viva && !x.espera && x.prox ? 'Pagar com PIX' : 'Ver inscrição'}</a></div>`; }).join('')}` : ''}
+      ${D.abertos.length ? `<h2>Inscrições abertas</h2>${D.abertos.map(x => `<div class="card ev-c"><b>${esc(x.titulo)}</b>${x.espera ? ' <span class="pill pend">lotado</span>' : ''}<p class="mut">${[x.data && dt(x.data), x.local && esc(x.local), x.pago ? 'a partir de ' + brl(x.desde) : 'gratuito', !x.espera && x.vagas != null && x.vagas + (x.vagas === 1 ? ' vaga' : ' vagas')].filter(Boolean).join(' · ')}</p>${x.descricao ? `<p style="white-space:pre-wrap">${esc(x.descricao)}</p>` : ''}<a class="btn pri peq" href="inscricao.html?f=${encodeURIComponent(x.token)}">${x.espera ? 'Entrar na lista de espera' : 'Fazer inscrição'}</a></div>`).join('')}` : ''}
+      ${!D.minhas.length && !D.abertos.length ? '<div class="card"><p class="mut">Nenhum evento aberto agora.</p></div>' : ''}`;
   }
   // 1.84 · Meus documentos: carteirinha, certificados e cartas emitidos pela secretaria (secretaria.js baixado só aqui)
   async function documentosTela() {

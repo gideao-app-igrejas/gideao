@@ -236,16 +236,7 @@
     if ($('mcJu')) $('mcJu').onclick = () => { D.close(); grava('contrib_ligar', { p_chave: x.k, p_acao: 'desfazer' }); };
   }
   // 1.79 · PIX com QR (BR Code do Banco Central), montado no aparelho. Precisa da cidade (SQL 63); sem ela, só a chave.
-  const ascii = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9 .-]/g, ' ').replace(/\s+/g, ' ').trim().toUpperCase();
-  const crc16 = s => { let c = 0xFFFF; for (let i = 0; i < s.length; i++) { c ^= s.charCodeAt(i) << 8; for (let j = 0; j < 8; j++) c = c & 0x8000 ? ((c << 1) ^ 0x1021) & 0xFFFF : (c << 1) & 0xFFFF; } return c.toString(16).toUpperCase().padStart(4, '0'); };
-  const tlv = (id, v) => id + p2(v.length) + v;
-  function brCode(x, c) {
-    const nm = ascii(x.titular).slice(0, 25).trim(), cid = ascii(x.cidade).slice(0, 15).trim();
-    if (!x.chave || x.chave.length > 77 || !nm || !cid) return null;
-    const s = tlv('00', '01') + tlv('26', tlv('00', 'br.gov.bcb.pix') + tlv('01', x.chave)) + tlv('52', '0000') + tlv('53', '986')
-      + (c > 0 ? tlv('54', `${Math.floor(c / 100)}.${p2(c % 100)}`) : '') + tlv('58', 'BR') + tlv('59', nm) + tlv('60', cid) + tlv('62', tlv('05', '***')) + '6304';
-    return s + crc16(s);
-  }
+  const brCode = BS.brCode; // 1.87: mudou para o comum.js, os eventos também usam
   async function copiar(t, ok, tit) { try { await navigator.clipboard.writeText(t); avisar(ok); } catch (e) { BS.janela({ t: tit, ic: 'key', campos: [{ l: 'Selecione e copie', v: t, so: 1 }], nao: null, sim: 'Pronto' }); } }
   async function verPix() {
     let x = X().pix; try { const q = await rpc('igreja_pix_qr'); if (q && q.chave) x = q; } catch (e) {} // sem o SQL 63 ou sem internet: só a chave

@@ -422,16 +422,27 @@
   const PAG = { pendente: 'a pagar', parcial: 'parcial', pago: 'pago', isento: 'isento' };
   let inscVer = null, inscFiltro = '', checkParar = null;
   const linkForm = f => new URL('inscricao.html?f=' + f.token, location.href).href;
+  // 1.87 · eventos.js (pagamento e inscritos, SQL 71) só é baixado por quem abre um evento
+  let evArq = null;
+  async function abrirEv() {
+    if (window.GID_EV) return window.GID_EV;
+    try { await (evArq ||= baixarJs('eventos.js')); if (!window.GID_EV) throw new Error('eventos.js'); return window.GID_EV; }
+    catch (e) { evArq = null; BS.alerta('Não foi possível abrir os eventos. Confira a internet.'); return null; }
+  }
   async function telaInscricoes() {
     const box = $('inscAdm');
-    const [fR, iR] = await Promise.all([sb.from('formularios').select('*').order('criado_em', { ascending: false }), sb.from('inscricoes').select('formulario_id,status')]);
+    const [fR, eR] = await Promise.all([sb.from('formularios').select('*').order('criado_em', { ascending: false }), sb.rpc('evento_lista')]);
+    const ev = Object.fromEntries((!eR.error && eR.data || []).map(x => [x.id, x])), iR = eR.error ? await sb.from('inscricoes').select('formulario_id,status') : null; // sem o SQL 71: conta como antes
+    if (!box || !box.isConnected) return;
     if (fR.error) { box.innerHTML = BS.cab('clipboard', 'Inscrições', '') + '<p class="erro">Rode o arquivo supabase/23_inscricoes.sql no Supabase.</p>'; return; }
-    const forms = fR.data || [], cont = id => (iR.data || []).filter(x => x.formulario_id === id && !['cancelada', 'recusada'].includes(x.status)).length;
+    const forms = fR.data || [], cont = id => ev[id] ? ev[id].inscritos : ((iR && iR.data) || []).filter(x => x.formulario_id === id && !['cancelada', 'recusada'].includes(x.status)).length;
     if (inscVer) { const f = forms.find(x => x.id === inscVer); if (f) return telaInscritos(f); inscVer = null; }
+    const din = f => { const x = ev[f.id]; if (!x || !x.pago) return ''; const r = c => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+      return `<span class="barra ev-b"><i style="width:${x.previsto ? Math.min(100, Math.round(x.recebido / x.previsto * 100)) : 0}%"></i></span><span class="mut">${r(x.recebido)} recebidos de ${r(x.previsto)}</span>${x.conferir ? ` <span class="pill pend">${x.conferir} para conferir</span>` : ''}`; };
     box.innerHTML = `${BS.cab('clipboard', 'Inscrições por link', 'A pessoa abre o link e se inscreve sozinha', { ajuda: 'Crie um formulário, mande o link no WhatsApp e as pessoas se inscrevem sozinhas, com foto pela câmera e CEP. Tudo já entra no sistema.' })}
       <div class="linha-acoes">${Object.entries(MODELOS_INSC).filter(([k, m]) => m[1] === 'membro' ? pode('membros') : pode('eventos')).map(([k, m]) => `<button class="btn ${k === 'encontro' ? 'pri' : ''}" data-novo="${k}">+ ${esc(m[0])}</button>`).join('')}</div>
       <div class="lista" style="margin-top:12px">${forms.map(f => `<div class="item" style="cursor:default"><span style="flex:1"><b>${esc(f.titulo)}</b> <span class="pill ${f.aberto ? 'ok' : ''}">${f.aberto ? 'aberto' : 'fechado'}</span> <span class="tag">${f.tipo === 'membro' ? 'cadastro de membro' : esc((MODELOS_INSC[f.modelo] || ['evento'])[0])}</span><br>
-        <span class="mut">${cont(f.id)} inscrito(s)${f.vagas ? ' de ' + f.vagas + ' vagas' : ''}${f.data_evento ? ' · ' + dataBR(f.data_evento) : ''}${f.unidade_id && multiUnid() ? ' · ' + esc(nomeUnid(f.unidade_id)) : ''}</span></span>
+        <span class="mut">${cont(f.id)} inscrito(s)${f.vagas ? ' de ' + f.vagas + ' vagas' : ''}${f.data_evento ? ' · ' + dataBR(f.data_evento) : ''}${f.unidade_id && multiUnid() ? ' · ' + esc(nomeUnid(f.unidade_id)) : ''}${ev[f.id] && ev[f.id].espera ? ' · ' + ev[f.id].espera + ' na espera' : ''}</span>${din(f)}</span>
         <button class="btn pri peq" data-ver="${f.id}">Inscritos</button><button class="btn peq" data-link="${f.id}">🔗 Link</button><button class="btn peq" data-edf="${f.id}">✏️ Editar</button></div>`).join('') || '<p class="mut">Nenhum formulário ainda.</p>'}</div>`;
     box.querySelectorAll('[data-novo]').forEach(b => b.onclick = () => formInscricao(null, b.dataset.novo));
     box.querySelectorAll('[data-edf]').forEach(b => b.onclick = () => formInscricao(forms.find(f => f.id === b.dataset.edf)));
@@ -445,10 +456,14 @@
       <div class="linha-acoes"><a class="btn zap" target="_blank" rel="noopener" href="https://api.whatsapp.com/send?text=${encodeURIComponent(`📝 ${f.titulo}\nFaça sua inscrição pelo link:\n${l}`)}">Enviar no WhatsApp</a><button class="btn" id="lkCp">Copiar link</button><button class="btn" data-fechar>Fechar</button></div>`);
     $('lkCp').onclick = async () => { try { await navigator.clipboard.writeText(l); alertaRapido('Link copiado ✓'); } catch (e) {} };
   }
-  function formInscricao(f, modelo) {
+  async function formInscricao(f, modelo) {
     const md = f ? f.modelo : modelo, M = MODELOS_INSC[md], tipo = f ? f.tipo : M[1];
     const cs = f ? f.campos : M[2].map(([k, o]) => ({ k, obr: !!o })), on = k => cs.find(c => c.k === k), info = f ? f.info || {} : {};
     const custom = cs.filter(c => /^x\d$/.test(c.k)).concat([{}, {}, {}]).slice(0, 5);
+    let EV = null, evD = null; // 1.87 · pagamento do evento
+    if (tipo === 'evento') { const r = await sb.rpc('evento_cfg_ler', { p_form: f ? f.id : null });
+      if (r.error && r.error.code !== 'PGRST202') return BS.alerta(r.error.message);
+      if (!r.error) { EV = await abrirEv(); if (!EV) return; evD = r.data; } }
     abrirModal(`<h2 style="margin-top:0">${f ? '✏️ ' + esc(f.titulo) : '📝 ' + esc(M[0])}</h2>
       <label for="fmT">Título</label><input id="fmT" maxlength="120" value="${esc(f ? f.titulo : M[0] + (tipo === 'evento' ? ' ' + new Date().getFullYear() : ''))}">
       <label for="fmD">Descrição (aparece no topo do formulário)</label><textarea id="fmD" maxlength="3000" style="min-height:70px">${esc(f ? f.descricao : '')}</textarea>
@@ -456,24 +471,41 @@
         <div><label for="fmAte">Inscrições até (opcional)</label><input id="fmAte" type="datetime-local" value="${f && f.inscricoes_ate ? localISO(new Date(f.inscricoes_ate)) : ''}"></div>${selUnid('fmU', f ? f.unidade_id : unidGestor() || '', true)}</div>
       <label class="perm"><input type="checkbox" id="fmAb" ${!f || f.aberto ? 'checked' : ''}><span><b>Inscrições abertas</b></span></label>
       <h3>Campos do formulário</h3><p class="mut" style="margin-top:0;font-size:13px">Nome e WhatsApp sempre são pedidos. Marque o que mais quer pedir e o que é obrigatório.</p>
-      <div class="lista">${CAMPOS.map(([k, t]) => `<div class="item" style="cursor:default;padding:8px 12px"><label style="flex:1;display:flex;gap:8px;align-items:center;margin:0"><input type="checkbox" data-cp="${k}" ${on(k) ? 'checked' : ''}> ${esc(t)}</label><label style="display:flex;gap:6px;align-items:center;margin:0;font-size:13px"><input type="checkbox" data-ob="${k}" ${on(k) && on(k).obr ? 'checked' : ''}> obrigatório</label></div>`).join('')}</div>
+      <div class="lista">${CAMPOS.filter(([k]) => !(EV && k === 'autorizacao')).map(([k, t]) => `<div class="item" style="cursor:default;padding:8px 12px"><label style="flex:1;display:flex;gap:8px;align-items:center;margin:0"><input type="checkbox" data-cp="${k}" ${on(k) ? 'checked' : ''}> ${esc(t)}</label><label style="display:flex;gap:6px;align-items:center;margin:0;font-size:13px"><input type="checkbox" data-ob="${k}" ${on(k) && on(k).obr ? 'checked' : ''}> obrigatório</label></div>`).join('')}</div>
       <label>Perguntas extras (opcional)</label>${custom.map((c, i) => `<div class="linha-acoes" style="margin-bottom:6px"><input data-xr="${i}" maxlength="80" placeholder="Ex.: Qual sua expectativa?" value="${esc(c.rot || '')}" style="flex:1"><label style="display:flex;gap:6px;align-items:center;margin:0;font-size:13px"><input type="checkbox" data-xo="${i}" ${c.obr ? 'checked' : ''}> obrigatória</label></div>`).join('')}
+      ${EV ? EV.formHtml(evD, cs, !f) : ''}
       ${tipo === 'evento' ? `<h3>Informações para quem se inscreve</h3>${INFO.map(([k, t]) => `<label for="fi_${k}">${t}</label><textarea id="fi_${k}" maxlength="1500" style="min-height:${['levar', 'nao_levar', 'avisos'].includes(k) ? 70 : 44}px">${esc(info[k] || '')}</textarea>`).join('')}` : ''}
       <p class="erro" id="fmErro"></p><div class="linha-acoes"><button class="btn pri" id="fmSalvar">Salvar</button>${f ? '<button class="btn" id="fmApagar">Excluir formulário</button>' : ''}<button class="btn" data-fechar>Cancelar</button></div>`);
+    if (EV) EV.formLigar();
+    let novo = !f; // 1.87: se o evento for salvo e o pagamento não, o próximo Salvar só atualiza
     $('fmSalvar').onclick = async () => {
-      const campos = CAMPOS.filter(([k]) => document.querySelector(`[data-cp="${k}"]`).checked).map(([k]) => ({ k, obr: document.querySelector(`[data-ob="${k}"]`).checked }))
+      const ec = EV ? EV.formLer() : null; if (ec && ec.erro) return ($('fmErro').textContent = ec.erro);
+      let campos = CAMPOS.filter(([k]) => document.querySelector(`[data-cp="${k}"]`)).filter(([k]) => document.querySelector(`[data-cp="${k}"]`).checked).map(([k]) => ({ k, obr: document.querySelector(`[data-ob="${k}"]`).checked }))
         .concat([...document.querySelectorAll('[data-xr]')].map((el, i) => ({ k: 'x' + (i + 1), rot: el.value.trim(), obr: document.querySelector(`[data-xo="${i}"]`).checked })).filter(c => c.rot));
+      if (EV) campos = EV.camposMenor(campos);
       const reg = { titulo: $('fmT').value.trim(), descricao: $('fmD').value.trim(), campos, aberto: $('fmAb').checked, inscricoes_ate: $('fmAte').value ? new Date($('fmAte').value).toISOString() : null,
         unidade_id: $('fmU') ? $('fmU').value || null : null, info: tipo === 'evento' ? Object.fromEntries(INFO.map(([k]) => [k, $('fi_' + k).value.trim()]).filter(([, v]) => v)) : {} };
-      if (tipo === 'evento') { reg.data_evento = $('fmDt').value || null; reg.vagas = +$('fmV').value || null; }
+      if (tipo === 'evento') { reg.data_evento = $('fmDt').value || null; reg.vagas = +$('fmV').value || null; if (ec && ec.p.pago) { delete reg.info.valor; delete reg.info.pix; } }
+      const bs = $('fmSalvar'); if (bs.disabled) return; bs.disabled = true;
       const { data: g, error } = f ? await sb.from('formularios').update(reg).eq('id', f.id).select().single() : await sb.from('formularios').insert({ ...reg, igreja_id: eu.igreja_id, tipo, modelo: md }).select().single();
-      if (error) return ($('fmErro').textContent = error.message);
-      fecharModal(); alertaRapido('Formulário salvo ✓'); await telaInscricoes(); if (!f) compartilharForm(g);
+      if (error) { bs.disabled = false; return ($('fmErro').textContent = error.message); }
+      if (EV) { f = g; const { error: e2 } = await sb.rpc('evento_cfg_salvar', { p_form: g.id, p: ec.p }); if (e2) { bs.disabled = false; return ($('fmErro').textContent = 'O evento foi salvo, mas o pagamento não: ' + BS.erroTx(e2.message)); } }
+      fecharModal(); alertaRapido('Formulário salvo ✓'); await telaInscricoes(); if (novo) compartilharForm(g);
     };
     if ($('fmApagar')) $('fmApagar').onclick = async () => { if (!await BS.excluir('Excluir o formulário ' + f.titulo + '?', 'Todas as inscrições dele são apagadas junto.', { sim: 'Excluir tudo', marcar: 'Entendo que não dá para desfazer' })) return; const { error } = await sb.from('formularios').delete().eq('id', f.id); if (error) return BS.alerta(error.message); fecharModal(); telaInscricoes(); };
   }
+  // 1.87 · leitor de QR do check-in (usado pela tela nova e pela antiga)
+  async function evCheckin(f, bt, cam, res, depois) {
+    if (checkParar) { checkParar(); checkParar = null; bt.textContent = 'Check-in'; if (depois) depois(); return; }
+    try { checkParar = await BS.lerQR(cam, async cod => { const { data: r, error: er } = await sb.rpc('evento_checkin', { p_form: f.id, p_codigo: cod }); const x = r && r[0];
+      res.innerHTML = er ? `<div class="alerta-cri">❌ ${esc(er.message)}</div>` : `<div class="card" style="border:2px solid var(--ok);margin:10px 0"><h2 style="margin:0">${x.ja_estava ? '⚠️ Já tinha feito check-in' : '✅ Check-in feito'}</h2><p style="font-size:20px;margin:6px 0"><b>${esc(x.nome)}</b></p><p class="mut" style="margin:0">Pagamento: <b>${PAG[x.pagamento]}</b></p>${x.saude && (x.saude.alergias || x.saude.condicoes) ? `<div class="alerta-cri">⚠️ ${esc([x.saude.alergias, x.saude.condicoes].filter(Boolean).join(' · '))}</div>` : ''}</div>`; });
+      bt.textContent = 'Fechar câmera'; } catch (err) { BS.alerta(err.message || 'Não foi possível abrir a câmera.'); }
+  }
   async function telaInscritos(f) {
     const box = $('inscAdm');
+    if (f.tipo === 'evento') { const EV = await abrirEv(); if (!EV) { inscVer = null; return telaInscricoes(); } if (!box.isConnected) return;
+      const voltar = () => { inscVer = null; if (checkParar) { checkParar(); checkParar = null; } box.innerHTML = ''; telaInscricoes(); };
+      if (await EV.inscritos(box, f, { zap, abrirModal, fecharModal, voltar, link: () => compartilharForm(f), crachas: l => imprimirCrachas(f, l), checkin: (...a) => evCheckin(f, ...a), saude: souAdmin || perms.has('eventos_saude') })) return; } // sem o SQL 71, segue a tela antiga
     const { data, error } = await sb.from('inscricoes').select('*').eq('formulario_id', f.id).order('criado_em', { ascending: false });
     if (error) { box.innerHTML = `<p class="erro">${esc(error.message)}</p>`; return; }
     const todos = data || [], q = inscFiltro, lista = todos.filter(x => !q || (q === 'presentes' ? x.presente_em : x.status === q || x.pagamento === q));
@@ -2209,7 +2241,7 @@
             <button class="btn zap peq" data-acao="msg" data-id="${r.membro_id}">💬 WhatsApp</button>${r.ativado && r.membro_id !== eu.id && (pode('avisos') || r.lider_id === eu.id) ? `<button class="btn peq" data-acao="recado" data-id="${r.membro_id}">✉️ Recado</button>` : ''}
             ${!r.ativado && r.convite_token ? `<button class="btn peq" data-acao="copiar" data-id="${r.membro_id}">Copiar link</button>` : ''}${!r.ativado && (souAdmin || r.papel === 'membro') ? `<button class="btn peq" data-acao="novolink" data-id="${r.membro_id}">Novo link</button>` : ''}
             ${souAdmin && r.ativado ? `<button class="btn peq" data-acao="senha" data-id="${r.membro_id}">Nova senha</button>` : ''}
-            ${souAdmin ? `<button class="btn peq" data-acao="editar" data-id="${r.membro_id}">Editar</button>` : ''}
+            ${souAdmin ? `<button class="btn peq" data-acao="editar" data-id="${r.membro_id}">Editar</button>` : secPode() ? `<button class="btn peq" data-acao="docs" data-id="${r.membro_id}">Documentos</button>` : ''}
             ${souAdmin && r.membro_id !== eu.id ? `<button class="btn peq" data-acao="remover" data-id="${r.membro_id}">Inativar</button>` : ''}
           </div></td></tr>`;
       }).join('')}</tbody></table></div>`;
@@ -2266,6 +2298,19 @@
       .replaceAll('{lider}', eu.nome.split(' ')[0]);
   }
 
+  // 1.87 · Documentos da Secretaria na ficha (SQL 71). Só abre para quem tem acesso à Secretaria; o banco confere.
+  async function fichaDocs(id) {
+    const el = $('eDocL'); el.innerHTML = BS.esq('mini');
+    const [{ data: D, error }] = await Promise.all([sb.rpc('sec_da_pessoa', { p_membro: id }), window.GID_SEC ? 0 : (secArq ||= baixarJs('secretaria.js')).catch(() => { secArq = null; })]);
+    if (!el.isConnected) return;
+    const G = window.GID_SEC;
+    if (error || !G) { el.innerHTML = `<p class="mut">${error && error.code === 'PGRST202' ? 'Disponível depois de rodar o 71_eventos_pagos.sql.' : error ? esc(BS.erroTx(error.message)) : 'Não foi possível carregar agora.'}</p>`; return; }
+    const n4 = x => 'Nº ' + String(x.numero).padStart(4, '0') + (x.ano ? '/' + x.ano : ''), dt = d => String(d).split('-').reverse().join('/'), val = x => x.validade ? 'vale até ' + dt(x.validade) : 'sem validade';
+    const L = [...(D.carteira ? [['cart', D.carteira, 'Carteirinha de membro', n4(D.carteira) + ' · ' + val(D.carteira)]] : []), ...(D.credencial ? [['cred', D.credencial, 'Credencial de ministro', n4(D.credencial) + ' · ' + val(D.credencial)]] : []),
+      ...D.registros.map(x => ['cert', x, G.TIPO[x.tipo][1] + (x.tipo === 'curso' ? ' · ' + x.curso : ''), n4(x) + ' · ' + dt(x.data)]), ...D.cartas.map(x => [x.tipo === 'saida' ? 'carta' : '', x, x.tipo === 'saida' ? 'Carta de transferência' : 'Carta de entrada', n4(x) + ' · ' + dt(x.data) + ' · ' + x.outra_igreja])];
+    el.innerHTML = L.map(([k, , t, s], i) => `<div class="ev-d"><span><b>${esc(t)}</b><br><small class="mut">${esc(s)}</small></span>${k ? `<button type="button" class="btn peq" data-dcm="${i}">Imprimir</button>` : ''}</div>`).join('') || '<p class="mut">Nenhum documento emitido.</p>';
+    el.querySelectorAll('[data-dcm]').forEach(b => b.onclick = () => { const [k, x] = L[+b.dataset.dcm]; G.imprimir(k, [x], D.igreja); });
+  }
   async function acao(tipo, r) {
     if (tipo === 'recado') return irRecado({ pessoa: r.membro_id });
     if (!r) return;
@@ -2305,6 +2350,7 @@
           <div class="linha-acoes"><a class="btn zap" target="_blank" rel="noopener" href="${esc(zap(r.telefone, txt))}">💬 Enviar pelo WhatsApp</a><button class="btn" data-fechar>Fechar</button></div>`);
       };
     }
+    if (tipo === 'docs') { abrirModal(`<h2 style="margin-top:0">Documentos de ${esc(r.nome)}</h2><div id="eDocL"></div><div class="linha-acoes" style="margin-top:12px"><button type="button" class="btn" data-fechar>Fechar</button></div>`); return fichaDocs(r.membro_id); } // 1.87: a secretaria que não é admin não tem o Editar
     if (tipo === 'editar') {
       // perfis e permissões da pessoa (SQL 35)
       let ac = null;
@@ -2339,7 +2385,9 @@
         ${cargos.some(c => c.ativo) ? `<label style="margin-top:12px">Cargo na igreja</label><div class="perms" id="eCargos">${cargos.filter(c => c.ativo || cargosDe(r.membro_id).includes(c)).map(c => `<label class="perm"><input type="checkbox" value="${c.id}" ${cargosDe(r.membro_id).includes(c) ? 'checked' : ''}><span><b>${esc(c.nome)}</b></span></label>`).join('')}</div><p class="mut" style="font-size:13px;margin:2px 0 0">O cargo é o título na igreja. O que a pessoa pode fazer no sistema são os Perfis e as Permissões acima.</p>` : ''}
         <div id="eTroca"></div><p class="erro" id="eErro"></p>
         <div class="linha-acoes"><button class="btn pri" id="eSalvar">Salvar</button><button class="btn" data-fechar>Cancelar</button></div>
+        ${secPode() ? '<details style="margin-top:14px" id="eDocs"><summary><b>Documentos</b></summary><div id="eDocL" style="margin-top:8px"></div></details>' : ''}
         <details style="margin-top:14px"><summary><b>🕘 Histórico</b></summary><div id="eHist" class="mut" style="margin-top:8px">Carregando…</div></details>`);
+      if ($('eDocs')) $('eDocs').ontoggle = () => { if ($('eDocs').open && !$('eDocL').innerHTML) fichaDocs(r.membro_id); }; // 1.87
       sb.rpc('historico_membro', { p_membro: r.membro_id }).then(({ data: h, error: eh }) => { const el = $('eHist'); if (!el) return;
         el.innerHTML = eh ? 'Disponível depois de rodar o 20_unidades.sql.' : (h || []).map(x => `<div style="padding:4px 0;border-bottom:1px solid var(--lin)">${esc(new Date(x.em).toLocaleDateString('pt-BR'))} · ${esc(x.texto)}${x.por ? ' <span style="font-size:12px">(por ' + esc(x.por.split(' ')[0]) + ')</span>' : ''}</div>`).join('') || 'Sem registros.'; });
       const pintarPf = () => {

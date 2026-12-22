@@ -10,7 +10,7 @@
     removeItem: k => { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch (e) {} }
   };
   // ---------- log de erros: vai para a igreja da pessoa e para a plataforma ----------
-  const VERSAO = '1.86';
+  const VERSAO = '1.87';
   const origemErro = () => /\/admin(\.html)?$/.test(location.pathname) ? 'painel' : 'app';
   const errosEnviados = new Map(); let errosSessao = 0;
   function registrarErro(origem, mensagem, detalhe) {
@@ -495,7 +495,19 @@
     }
     return { data: tudo, error: null };
   }
-  window.BS = { sb, todos, VERSAO, reciboFolha, vigiarAcesso, ESCUDO, marcaIgreja, heroGideao, registrarErro, TIPOS_LINK, ytId, dominio, urlOk, tipoSugerido, camposLinks, ligarLinks, lerLinks, cartaoLink, ligarYouTube, salvarLinks, urlDe, carregarScript, qrSvg, lerQR, buscarCep, campoFoto, ligarCampoFoto, esc, norm, telefoneLimpo, emailInterno, telefoneFormatado, markdown, diasDesde, quando, mudarFonte, mudarTema, CORES_IGREJA, aplicarCorIgreja, redimensionar, urlArquivo, esquecerUrl, enviarImagem, carregarConteudo, carregarArquivo, montarAlias, lembrar, setLembrar };
+  // 1.79 · código PIX com valor (BR Code do Banco Central), montado no aparelho. Sem cidade ou titular, devolve nulo. (1.87: veio do contrib.js)
+  const p2 = n => String(n).padStart(2, '0');
+  const ascii = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9 .-]/g, ' ').replace(/\s+/g, ' ').trim().toUpperCase();
+  const crc16 = s => { let c = 0xFFFF; for (let i = 0; i < s.length; i++) { c ^= s.charCodeAt(i) << 8; for (let j = 0; j < 8; j++) c = c & 0x8000 ? ((c << 1) ^ 0x1021) & 0xFFFF : (c << 1) & 0xFFFF; } return c.toString(16).toUpperCase().padStart(4, '0'); };
+  const tlv = (id, v) => id + p2(v.length) + v;
+  function brCode(x, c) {
+    const nm = ascii(x.titular).slice(0, 25).trim(), cid = ascii(x.cidade).slice(0, 15).trim();
+    if (!x.chave || x.chave.length > 77 || !nm || !cid) return null;
+    const s = tlv('00', '01') + tlv('26', tlv('00', 'br.gov.bcb.pix') + tlv('01', x.chave)) + tlv('52', '0000') + tlv('53', '986')
+      + (c > 0 ? tlv('54', `${Math.floor(c / 100)}.${p2(c % 100)}`) : '') + tlv('58', 'BR') + tlv('59', nm) + tlv('60', cid) + tlv('62', tlv('05', '***')) + '6304';
+    return s + crc16(s);
+  }
+  window.BS = { brCode, sb, todos, VERSAO, reciboFolha, vigiarAcesso, ESCUDO, marcaIgreja, heroGideao, registrarErro, TIPOS_LINK, ytId, dominio, urlOk, tipoSugerido, camposLinks, ligarLinks, lerLinks, cartaoLink, ligarYouTube, salvarLinks, urlDe, carregarScript, qrSvg, lerQR, buscarCep, campoFoto, ligarCampoFoto, esc, norm, telefoneLimpo, emailInterno, telefoneFormatado, markdown, diasDesde, quando, mudarFonte, mudarTema, CORES_IGREJA, aplicarCorIgreja, redimensionar, urlArquivo, esquecerUrl, enviarImagem, carregarConteudo, carregarArquivo, montarAlias, lembrar, setLembrar };
 })();
 
 // ---------- 1.75 · janelas, avisos, Desfazer, cabeçalho e esqueleto (no lugar de alert, confirm, prompt e "Carregando…") ----------
